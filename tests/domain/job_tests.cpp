@@ -1444,12 +1444,21 @@ void testRunChoices() {
     choices.setModel(&sd, settings);
     CHECK(choices.run().images == 4 && choices.run().sheet);
 
-    // Keep: the image's seed, for one image; the count comes back after.
-    choices.keepSeed(77);
-    CHECK(choices.keeps() && choices.run().seed == 77 && choices.run().images == 1 && !choices.run().sheet);
+    // A locked seed: for one image; the count comes back after.
+    choices.lockSeed(77);
+    CHECK(choices.seedLocked() && choices.seedText() == "77" && choices.run().seed == 77 && choices.run().images == 1 && !choices.run().sheet);
     CHECK(!choices.imagesFixed().empty() && !choices.setImages(2));
-    choices.keepSeed(std::nullopt);
+    choices.lockSeed(std::nullopt);
     CHECK(!choices.run().seed && choices.run().images == 4 && choices.run().sheet && choices.imagesFixed().empty());
+
+    // Typed: a whole number from 0, under what a run's sums need; nothing else
+    // changes it, and an empty text lets it go.
+    CHECK(choices.setSeed(" 42 ") && choices.run().seed == 42);
+    for (const char* bad : {"-1", "4.5", "12a", "x", "4611686018427387904", "99999999999999999999"})
+        CHECK(!choices.setSeed(bad) && choices.run().seed == 42);
+    CHECK(choices.setSeed("4611686018427387903") && choices.seedText() == "4611686018427387903");
+    CHECK(choices.setSeed("0") && choices.run().seed == 0);
+    CHECK(choices.setSeed(" ") && !choices.seedLocked() && choices.seedText().empty());
 
     // Sharpened during the run: not at first, a model's own, none on one size.
     CHECK(!choices.run().sharpen && choices.setSharpens(true) && choices.run().sharpen);

@@ -55,7 +55,7 @@ QString ImageActions::whyNotVary() const {
         vary::requestFromRecord(record_ ? &*record_ : nullptr, session_.models.list(), loras_(), 0, {}).whyNot);
 }
 
-QString ImageActions::whyNotKeep() const {
+QString ImageActions::whyNotSeed() const {
     if (const QString none = whyNotShown(); !none.isEmpty()) return none;
     return record_ ? QString() : QStringLiteral("This image has no settings of the app.");
 }

@@ -213,11 +213,19 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        [&question] {
                                            return question.open() ? QString() : QStringLiteral("Nothing was asked.");
                                        }});
-    commands.give("create.keep", {[&run, &actions](const QString&) {
-                                      run.keepSeed(run.keeps() ? std::nullopt : actions.seed());
-                                      return Ran::Done;
-                                  },
-                                  [&run, &actions] { return run.keeps() ? QString() : actions.whyNotKeep(); }});
+    commands.give("create.useseed", {[&run, &actions](const QString&) {
+                                         run.lockSeed(actions.seed());
+                                         return Ran::Done;
+                                     },
+                                     [&actions] { return actions.whyNotSeed(); }});
+    commands.give("create.randomseed", {[&run](const QString&) {
+                                            run.lockSeed(std::nullopt);
+                                            return Ran::Done;
+                                        },
+                                        [&run] {
+                                            return run.seedLocked() ? QString()
+                                                                    : QStringLiteral("The seed is not locked.");
+                                        }});
     commands.give("create.copy", {[&actions](const QString&) { return actions.copy() ? Ran::Done : Ran::Failed; },
                                   [&actions] { return actions.whyNotShown(); }});
     commands.give("create.delete", {[&actions, &tools](const QString&) {
@@ -434,7 +442,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        return Ran::Done;
                                    },
                                    [&run] {
-                                       if (run.keeps()) return run.imagesFixed();
+                                       if (run.seedLocked()) return run.imagesFixed();
                                        return run.images() > 1 ? QString()
                                                                : QStringLiteral("One image has no sheet.");
                                    }});
@@ -590,7 +598,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // A field behind a fold is in sight before the assistant types there.
     QObject::connect(&hand, &AssistantHand::controlChanged, &run, [&hand, &run, &draft] {
         if (hand.control() == QLatin1String("create.negative")) draft.setNegativeOpen(true);
-        if (hand.control() == QLatin1String("create.steps") || hand.control() == QLatin1String("create.guidance"))
+        if (hand.control() == QLatin1String("create.steps") || hand.control() == QLatin1String("create.guidance")
+            || hand.control() == QLatin1String("create.seed"))
             run.setTuneOpen(true);
     });
     ShownImage    shown(raise);

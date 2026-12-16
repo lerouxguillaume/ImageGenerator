@@ -1,7 +1,7 @@
 #pragma once
 // What the toolbar of Create does with the image shown, but for the runs
 // (JobQueue's): copy it, delete it, bring back the last one deleted, and its
-// data, which Vary and Keep go by. Each action is a command, with why it is not
+// data, which Vary and the reuse of its seed go by. Each action is a command, with why it is not
 // offered; the pages read only what a tip says of the image. The rules are
 // gallery::Trash's, vary::requestFromRecord's, sharpen::requestFromRecord's and
 // create::ImageStrip's.
@@ -56,7 +56,7 @@ public:
     // Why each is not offered; "" when it is.
     QString whyNotShown() const;
     QString whyNotVary() const;
-    QString whyNotKeep() const;
+    QString whyNotSeed() const;
     QString whyNotFaces() const;
     QString whyNotSharpen() const;
     QString whyNotDelete() const;

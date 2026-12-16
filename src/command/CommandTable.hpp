@@ -94,6 +94,13 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.tune", .title = "Show or hide Fine-tune", .screen = Screen::Create, .icon = "settings"},
     {.id = "create.steps", .title = "Set the steps", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.guidance", .title = "Set the guidance", .screen = Screen::Create, .takes = Takes::Typed},
+    // The seed of every run, typed (empty: a new one for each), the one of the
+    // image shown, or none.
+    {.id = "create.seed", .title = "Set the seed", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.useseed", .title = "Use this image's seed", .screen = Screen::Create, .control = false,
+     .icon = "lock"},
+    {.id = "create.randomseed", .title = "Random seed for each run", .screen = Screen::Create, .control = false,
+     .icon = "x"},
     {.id = "create.sharpenrun", .title = "Sharpen during the run, on or off", .screen = Screen::Create,
      .control = false, .icon = "sharpen"},
     // How many images a press of Generate makes ("3"), and their sheet.
@@ -175,7 +182,6 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.stopredraw", .title = "Stop redrawing", .screen = Screen::Create, .icon = "x"},
     // What is done with the image shown.
     {.id = "create.vary", .title = "Vary the image", .screen = Screen::Create, .kind = Kind::Job, .icon = "vary"},
-    {.id = "create.keep", .title = "Keep its composition, or not", .screen = Screen::Create, .icon = "lock"},
     {.id = "create.sharpen", .title = "Sharpen the detail of the image", .screen = Screen::Create, .kind = Kind::Job,
      .icon = "sharpen"},
     {.id = "create.faces", .title = "Fix the faces of the image", .screen = Screen::Create, .kind = Kind::Job,

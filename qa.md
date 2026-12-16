@@ -68,6 +68,11 @@ Windows. "Windows" means it has to be seen there.
      move, the area before is gone, and the next run starts from that result (its row's
      tile shows it). A right-button stroke on a result does nothing; `Show the source`,
      before any stroke, shows the area again.
+   - Fine-tune's Seed line. Expected: `Random` at each start; a number typed there, or
+     `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
+     the image, Fine-tune closed says `seed locked` and the count of images is faint at
+     1; the cross of the field or of the chip goes back to `Random`. A seed typed and
+     Ctrl+Enter at once: the run has it. No `Keep` in the image's toolbar.
 
 ## To report if ever seen
 

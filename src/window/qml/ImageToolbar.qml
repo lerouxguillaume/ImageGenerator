@@ -6,8 +6,6 @@ import ImageGenerator
 Rectangle {
     id: bar
 
-    // The composition of an image is kept for the next runs.
-    property bool keeps: false
     // The runs start from the image shown.
     property bool redraws: false
     // How wide it may be: past that the tools go on a second line.
@@ -40,13 +38,6 @@ Rectangle {
             path: Icons.vary
             tip: "Another of this image: its settings, a new seed"
             command: "create.vary"
-        }
-        ImageTool {
-            text: "Keep"
-            path: Icons.lock
-            tip: "Keep the composition: change the prompt, then Generate"
-            command: "create.keep"
-            checked: bar.keeps
         }
         ImageTool {
             path: Icons.redraw

@@ -169,18 +169,17 @@ Item {
             }
         }
         Item {
-            visible: row.run.keeps
+            visible: row.run.seedLocked
             width: kept.implicitWidth
             height: Theme.control
 
             Chip {
                 id: kept
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Composition kept"
+                text: "Seed locked"
                 checked: true
                 cross: true
-                command: "create.keep"
-                // The Keep of the toolbar has the name.
+                command: "create.randomseed"
                 controlName: ""
             }
         }

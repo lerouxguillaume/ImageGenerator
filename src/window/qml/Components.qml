@@ -347,7 +347,7 @@ Window {
                 Heading { text: "Tools of an image: with a word, on, an icon alone" }
                 Row {
                     ImageTool { text: "Vary"; path: Icons.vary; tip: "Another of this image" }
-                    ImageTool { text: "Keep"; path: Icons.lock; tip: "Keep the composition"; checked: true }
+                    ImageTool { text: "Redraw"; path: Icons.redraw; tip: "On"; checked: true }
                     ImageTool { path: Icons.down; slim: true; tip: "Its list" }
                     ImageTool { path: Icons.copy; tip: "Copy" }
                 }

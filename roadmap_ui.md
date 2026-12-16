@@ -393,11 +393,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       and during a run an earlier one can be looked at, the run's own square coming back
       to it. The toolbar, over the image's foot: Vary (the shown image's own recorded
       settings with a new seed, one image, the panel not touched:
-      `vary::requestFromRecord`), Keep (the shown image's seed for the next runs, with
-      the panel's prompt, one image a run; lit, and a chip says "Composition kept"),
-      Copy, Delete with Undo on its notice (the session's deletions, the last first). A
+      `vary::requestFromRecord`), Copy, Delete with Undo on its notice (the session's deletions, the last first). A
       tool that is not offered says why in its tip. Left out: the prototype's keys for
-      Vary and Keep (N, K: letters, which a text takes), "All in Library" (step 6).
+      Vary (N: a letter, which a text takes), "All in Library" (step 6). Keep was there
+      until 2026-12-16: after QA pass 42 it is the Seed line of Fine-tune (Random, a seed
+      typed, or "Use this image's seed"; one image a run, and a chip says "Seed locked"),
+      which undoes "seed out of the panel" at Guillaume's word.
    6. **The waiting line** (decided 2026-12-13): built. Generate and Vary are offered
       during a generation, and a press adds the request behind it, whole: with the prompt
       and the choices of that moment (`jobs::WaitingLine`); the button says how many wait,
@@ -444,7 +445,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    change of runtime. The size in step 4's pieces is given after each:
    1. **The tools beside the image:** built, with piece 2. Their bar at the left of the
       image (Select; a tool joins it when it is built), the row above the image (its name
-      and size, or the redraw's, and the "Composition kept" chip), which wraps in a
+      and size, or the redraw's, and the "Seed locked" chip), which wraps in a
       narrow window. The item `canvas` of `ImageArea.qml` lies exactly on the image as it
       is drawn: the next tools draw there.
    2. **Redraw from this:** built. A button of the image's toolbar (pressed again on the

@@ -98,7 +98,7 @@ public:
         std::function<void(const std::string&)> over;
     };
 
-    // `seed`: the seed of every Generate that keeps none (the command's
+    // `seed`: the seed of every Generate when none is locked (the command's
     // --debug-seed); none: a fresh one each.
     JobQueue(Session& session, Create create, Raise raise, Made made,
              std::optional<std::int64_t> seed, QObject* parent = nullptr);

@@ -45,8 +45,13 @@ void RunSettings::setSheet(bool sheet) {
     emit changed();
 }
 
-void RunSettings::keepSeed(std::optional<std::int64_t> seed) {
-    choices_.keepSeed(seed);
+void RunSettings::lockSeed(std::optional<std::int64_t> seed) {
+    choices_.lockSeed(seed);
+    emit changed();
+}
+
+void RunSettings::setSeed(const QString& typed) {
+    choices_.setSeed(typed.toStdString());
     emit changed();
 }
 
@@ -75,9 +80,10 @@ QString RunSettings::sizeText() const {
 }
 
 QString RunSettings::tuneText() const {
-    return QStringLiteral("%1 steps, guidance %2%3")
+    return QStringLiteral("%1 steps, guidance %2%3%4")
         .arg(choices_.steps())
         .arg(QString::fromStdString(slider::Value::textOf(guidance())),
+             seedLocked() ? QStringLiteral(", seed locked") : QString(),
              sharpens() ? QStringLiteral(", sharpened") : QString());
 }
 

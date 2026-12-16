@@ -5,6 +5,7 @@
 #include "../sheet/SheetLayout.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <system_error>
@@ -29,12 +30,30 @@ std::string shownAfter(const std::string& outputPath, const Run& run) {
 }
 
 std::string RunChoices::imagesFixed() const {
-    return kept_ ? std::string("The composition is kept: one image.") : std::string();
+    return seed_ ? std::string("The seed is locked: one image.") : std::string();
 }
 
 bool RunChoices::setImages(int images) {
-    if (kept_ || images < 1 || images > kMaxImages) return false;
+    if (seed_ || images < 1 || images > kMaxImages) return false;
     images_ = images;
+    return true;
+}
+
+bool RunChoices::setSeed(std::string_view typed) {
+    while (!typed.empty() && (typed.front() == ' ' || typed.front() == '\t')) typed.remove_prefix(1);
+    while (!typed.empty() && (typed.back() == ' ' || typed.back() == '\t')) typed.remove_suffix(1);
+    if (typed.empty()) {
+        seed_.reset();
+        return true;
+    }
+    std::int64_t seed = 0;
+    const char* const end = typed.data() + typed.size();
+    const auto [stop, error] = std::from_chars(typed.data(), end, seed);
+    // Past it a run's own sums (the image's number, the streams of its passes)
+    // would leave the numbers there are: sd::seedFromEntropy draws below it too.
+    constexpr std::int64_t kMost = (std::int64_t{1} << 62) - 1;
+    if (error != std::errc{} || stop != end || seed < 0 || seed > kMost) return false;
+    seed_ = seed;
     return true;
 }
 

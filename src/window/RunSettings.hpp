@@ -44,8 +44,9 @@ class RunSettings : public QObject {
     Q_PROPERTY(int images READ images NOTIFY changed)
     Q_PROPERTY(int imagesMost READ imagesMost CONSTANT)
     Q_PROPERTY(bool sheet READ sheet NOTIFY changed)
-    // The composition of an image is kept (its seed).
-    Q_PROPERTY(bool keeps READ keeps NOTIFY changed)
+    // Every run has the same seed; and which, "" for a new one each time.
+    Q_PROPERTY(bool seedLocked READ seedLocked NOTIFY changed)
+    Q_PROPERTY(QString seed READ seed NOTIFY changed)
     // Fine-tune is open; and its values in a few words, for when it is not.
     Q_PROPERTY(bool tuneOpen READ tuneOpen NOTIFY changed)
     Q_PROPERTY(QString tuneText READ tuneText NOTIFY changed)
@@ -77,8 +78,11 @@ public:
     // The size of the image to redraw and the sides it is extended by; none:
     // the runs start from nothing.
     void    setSource(std::optional<imagesize::Size> source, const outpaint::Sides& extend);
-    // Keep: the seed of an image; none lets it go.
-    void    keepSeed(std::optional<std::int64_t> seed);
+    // The seed of an image for every run; none: a new one for each.
+    void    lockSeed(std::optional<std::int64_t> seed);
+    // As typed; empty: a new one for each. What is no seed changes nothing,
+    // and the field shows what is kept.
+    Q_INVOKABLE void setSeed(const QString& typed);
 
     QStringList sizes() const;
     int         size() const { return choices_.sizeIndex(); }
@@ -95,7 +99,8 @@ public:
     int         images() const { return choices_.images(); }
     int         imagesMost() const { return create::kMaxImages; }
     bool        sheet() const { return choices_.sheetTicked(); }
-    bool        keeps() const { return choices_.keeps(); }
+    bool        seedLocked() const { return choices_.seedLocked(); }
+    QString     seed() const { return QString::fromStdString(choices_.seedText()); }
     bool        tuneOpen() const { return tuneOpen_; }
     QString     tuneText() const;
 

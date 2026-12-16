@@ -15,9 +15,11 @@
 //    at one size cannot have.
 //  - The count of images and their sheet are the same for every model, and
 //    are 1 and none at each start: a run of four is asked for, not found.
-//  - Keep: the seed of an image, which the next runs use until it is let go.
-//    A run is then of one image: another one would need another seed, and
-//    so be another composition.
+//  - The seed: a new one for each run, or one that is locked, typed or taken
+//    from an image, which every run uses until it is let go, whatever the
+//    model (QA pass 42: it was the "Keep" of the image's toolbar, which said
+//    nothing of a seed). A run is then of one image: another one would need
+//    another seed, and so be another composition.
 //  - An image to redraw (edit::Session's source): the run has its size, as
 //    the model can run it, with what is added on its sides, and no pass that sharpens. What was chosen comes
 //    back when it is let go.
@@ -42,7 +44,7 @@ struct Run {
     float           guidance = 0.0f;
     int             images   = 1;
     bool            sheet    = false;   // the images side by side in one more file
-    std::optional<std::int64_t> seed = std::nullopt;   // the one kept; none: a fresh one
+    std::optional<std::int64_t> seed = std::nullopt;   // the one locked; none: a fresh one
     bool            sharpen  = false;   // each image sharpened as it is made (sharpen::duringRun)
     bool operator==(const Run&) const = default;
 };
@@ -60,7 +62,7 @@ public:
     // The model now selected; null: none, and the choices stay as they are.
     void setModel(const models::Entry* model, const AppConfig& settings);
 
-    Run run() const { return {size(), steps(), guidance(), images(), sheet(), kept_, sharpens()}; }
+    Run run() const { return {size(), steps(), guidance(), images(), sheet(), seed_, sharpens()}; }
 
     imagesize::Size size() const;
     // Which of imagesize::named() it is; -1: none of them (a source's).
@@ -79,7 +81,7 @@ public:
     // False, and nothing changed: the model has one size, or an image is redrawn.
     bool sharpens() const;
     bool setSharpens(bool sharpens);
-    int  images() const { return kept_ ? 1 : images_; }
+    int  images() const { return seed_ ? 1 : images_; }
     // Why no other count can be chosen; "" when one can.
     std::string imagesFixed() const;
     // False, and nothing changed: not 1 to kMaxImages.
@@ -88,9 +90,14 @@ public:
     bool sheet() const { return sheet_ && images() > 1; }
     bool sheetTicked() const { return sheet_; }
     void setSheet(bool sheet) { sheet_ = sheet; }
-    // Keep: the seed of an image, or none to let it go.
-    void keepSeed(std::optional<std::int64_t> seed) { kept_ = seed; }
-    bool keeps() const { return kept_.has_value(); }
+    // The seed of every run; none: a new one for each.
+    void lockSeed(std::optional<std::int64_t> seed) { seed_ = seed; }
+    // As typed: a whole number from 0; an empty text lets it go. False, and
+    // nothing changed: not one.
+    bool setSeed(std::string_view typed);
+    bool seedLocked() const { return seed_.has_value(); }
+    // "" when it is not locked.
+    std::string seedText() const { return seed_ ? std::to_string(*seed_) : std::string(); }
     // The size of the image the runs start from, and the sides they extend it
     // by; none: they start from nothing.
     void setSource(std::optional<imagesize::Size> source, outpaint::Sides extend = {}) {
@@ -120,7 +127,7 @@ private:
     float                        ownGuidance_ = 7.0f;
     int                          images_ = 1;
     bool                         sheet_  = false;
-    std::optional<std::int64_t>  kept_;
+    std::optional<std::int64_t>  seed_;
     std::map<std::string, Tuned> tuned_;            // what was changed here, by model id
 };
 

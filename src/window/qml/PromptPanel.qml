@@ -152,6 +152,71 @@ Rectangle {
                         value: panel.run.guidance
                         onEdited: (value) => panel.run.guidance = value
                     }
+                    Item {
+                        width: parent.width
+                        height: reuse.height
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Seed"
+                        }
+                        PushButton {
+                            id: reuse
+                            anchors.right: parent.right
+                            // Its text in line with the field under it.
+                            anchors.rightMargin: -sidePadding
+                            text: "Use this image's seed"
+                            look: PushButton.Look.Ghost
+                            size: PushButton.Size.Small
+                            command: "create.useseed"
+                            controlName: ""
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: seed.height
+
+                        Field {
+                            id: seed
+                            anchors.left: parent.left
+                            anchors.right: unlock.visible ? unlock.left : parent.right
+                            anchors.rightMargin: unlock.visible ? Theme.space6 : 0
+                            name: "Random"
+                            Accessible.name: "Seed"
+                            controlName: "create.seed"
+                            onCommitted: (typed) => {
+                                panel.run.setSeed(typed)
+                                show()
+                            }
+                            // As it is typed, for a run asked by its keys
+                            // meanwhile; Escape's text too.
+                            onTextChanged: if (activeFocus) panel.run.setSeed(text)
+                            Component.onCompleted: show()
+
+                            // The seed that is locked, whatever was typed.
+                            function show() {
+                                text = panel.run.seed
+                                before = text
+                            }
+                            Connections {
+                                target: panel.run
+
+                                // Not while another one is being typed.
+                                function onChanged() { if (!seed.activeFocus || seed.text === seed.before) seed.show() }
+                            }
+                        }
+                        IconButton {
+                            id: unlock
+                            visible: panel.run.seedLocked
+                            anchors.right: parent.right
+                            anchors.verticalCenter: seed.verticalCenter
+                            side: Theme.controlField
+                            path: Icons.x
+                            tip: "Random seed for each run"
+                            command: "create.randomseed"
+                            controlName: ""
+                        }
+                    }
                     TickBox {
                         // Its mark in line with the labels above it.
                         x: -sidePadding

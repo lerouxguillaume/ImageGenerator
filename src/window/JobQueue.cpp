@@ -133,7 +133,7 @@ bool JobQueue::generate(std::string_view command) {
     screen.panel.contactSheet  = run.sheet;
     if (run.sharpen) screen.panel.hires = sharpen::duringRun(run.size, model->type, create_.cardMb());
     screen.loras      = create_.loras();
-    // The seed of the image whose composition is kept, before the harness's.
+    // The seed that is locked, before the harness's.
     const std::optional<std::int64_t> seed = run.seed ? run.seed : seed_;
     screen.seedLocked = seed.has_value();
     screen.seedText   = seed ? std::to_string(*seed) : std::string();

@@ -248,7 +248,6 @@ Item {
         anchors.horizontalCenterOffset: (place.anchors.leftMargin - place.anchors.rightMargin) / 2
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
-        keeps: area.run.keeps
         redraws: area.tools.sourceShown
         room: place.width
         upscale: area.upscale
