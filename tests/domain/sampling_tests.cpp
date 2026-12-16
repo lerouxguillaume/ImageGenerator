@@ -470,6 +470,22 @@ void testNoise() {
     CHECK(sd::seedFromEntropy(0, 4) == 1);
     CHECK(sd::seedFromEntropy(0xFFFFFFFFu, 0xFFFFFFFFu) == (int64_t{1} << 62) - 1);
     CHECK(sd::seedFromEntropy(0xFFFFFFFFu, 0xFFFFFFFFu) + 0x9E3779B9LL + 1000 > 0);
+    // An Edit's: the same for the same seed and source, another for another of
+    // either, never the generation's own, never negative.
+    {
+        const std::uint8_t red[] = {1, 2, 3, 4, 5, 6}, blue[] = {1, 2, 3, 4, 5, 7};
+        const auto markOf = [](const std::uint8_t* px, int w, int h) {
+            return sd::imageMark(w, h, static_cast<std::size_t>(w), [px, w](int y) { return px + y * w; });
+        };
+        const std::uint64_t one = markOf(red, 3, 2), other = markOf(blue, 3, 2);
+        CHECK(one == markOf(red, 3, 2) && one != other && one != markOf(red, 2, 3));
+        CHECK(sd::editNoiseSeed(3, one) == sd::editNoiseSeed(3, one));
+        CHECK(sd::editNoiseSeed(3, one) != sd::editNoiseSeed(3, other));
+        CHECK(sd::editNoiseSeed(3, one) != sd::editNoiseSeed(4, one));
+        CHECK(sd::editNoiseSeed(3, 0) != 3);
+        for (const std::uint64_t mark : {one, other, std::uint64_t{0}, ~std::uint64_t{0}})
+            CHECK(sd::editNoiseSeed((std::int64_t{1} << 62) - 1, mark) >= 0);
+    }
     // Same seed, same sequence; seed() restarts it, also in the middle of a pair.
     {
         sd::NoiseRng rng(42);

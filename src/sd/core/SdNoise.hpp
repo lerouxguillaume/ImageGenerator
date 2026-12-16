@@ -2,6 +2,7 @@
 // Gaussian noise for the diffusion pipeline. Header-only and free of ONNX
 // Runtime / OpenCV so the domain tests cover it.
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <random>
 
@@ -67,6 +68,38 @@ inline int64_t randomSeed() {
     const uint32_t hi = rd();
     const uint32_t lo = rd();
     return seedFromEntropy(hi, lo);
+}
+
+// What tells one image from another: FNV-1a (64 bits) of its size and pixels,
+// row by row, as `rowAt(y)` gives them (`rowBytes` bytes each).
+template <class RowAt>
+uint64_t imageMark(int width, int height, std::size_t rowBytes, const RowAt& rowAt) {
+    uint64_t   mark = 14695981039346656037ULL;
+    const auto add  = [&mark](uint8_t byte) { mark = (mark ^ byte) * 1099511628211ULL; };
+    for (const int side : {width, height})
+        for (int shift = 0; shift < 32; shift += 8) add(static_cast<uint8_t>(static_cast<uint32_t>(side) >> shift));
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* row = rowAt(y);
+        for (std::size_t i = 0; i < rowBytes; ++i) add(row[i]);
+    }
+    return mark;
+}
+
+// The seed of the noise of an Edit: from the seed of the image and its source's
+// mark together, the same two giving the same noise.
+//
+// The source is often this app's own image of the same seed (the seed locked).
+// With the noise of the seed alone, the one that image was made from is added
+// back to it: the UNet cannot tell the two apart, and draws a mosaic of
+// coloured specks. Seen from a generation to its Edit (QA pass 4), then from an
+// Edit to the Edit of its result (QA pass 43), which an offset of the seed, the
+// same for every Edit, did not part.
+//
+// Never negative: that would ask for a random one.
+inline int64_t editNoiseSeed(int64_t seed, uint64_t sourceMark) {
+    // Adds a constant of its own: a mark of 0 is no plain generation's noise.
+    const uint64_t sum = static_cast<uint64_t>(seed) + sourceMark + 0x85EBCA6BULL;
+    return static_cast<int64_t>(sum & 0x7FFFFFFFFFFFFFFFULL);
 }
 
 } // namespace sd

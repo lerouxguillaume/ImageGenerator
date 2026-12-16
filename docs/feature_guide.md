@@ -442,6 +442,9 @@ fix is not applied to an Edit. The `×` of the card leaves Edit.
 result has the size of its source and no hires pass: `--width`, `--height` and `--hires`
 are not used, with a warning.
 
+The same source, settings and seed give the same image, and the result can be edited
+again with the seed kept. An Edit made before 2026-12-17, run again, gives another image.
+
 The model needs a VAE encoder (`vae_encoder.onnx`); without it Edit is greyed and the
 headless run stops with an error.
 

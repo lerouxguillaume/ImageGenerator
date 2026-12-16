@@ -56,15 +56,6 @@ namespace sd {
 
 namespace {
 
-// Offset added to a per-image seed to source the img2img base-pass noise. The
-// usual source image is this app's own txt2img output, and reusing its seed
-// (seed lock on) adds back the exact noise that image was denoised from: the
-// noise is then correlated with the image and the UNet cannot separate the two
-// (blocky / mosaic, crushed-contrast output; QA pass 4, SD 1.5 and SDXL). With
-// its own stream, img2img at seed S never shares noise with txt2img at seed S.
-// Distinct from kHiresSeedOffset so an img2img + hires run keeps two streams.
-constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
-
 // Per-image pipeline seams: the hires pass is a refinement pass, the paste-back
 // of inpainting a post-processor, and neither touches the control flow in
 // generateOneImage(). A refinement pass maps a latent to a latent (at a
@@ -154,7 +145,7 @@ void Pipeline::withModelsReleased(const std::function<void()>& action) {
 // Ort::Exception is NOT caught here — it propagates to runPipeline's handler so
 // cancellation via SetTerminate() is classified there exactly as before.
 struct ImageJob {
-    int64_t                          seed = 0;
+    int64_t                          noiseSeed = 0;      // of the base pass
     std::string                      outPath;
     const gallery::GenerationRecord* record = nullptr;   // null = no generation data
     cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
@@ -175,10 +166,8 @@ static bool generateOneImage(GenerationContext&         ctx,
                              NoiseRng&                  noise,
                              const DebugDumps&          debug) {
     // Seed immediately before the base pass. Nothing between here and the first
-    // draw inside denoiseLatent consumes the RNG. txt2img
-    // draws from the image's seed itself; img2img (an init latent is present)
-    // draws from its own offset stream, see kImg2ImgSeedOffset.
-    seedRng(noise, initLatent.empty() ? job.seed : job.seed + kImg2ImgSeedOffset);
+    // draw inside denoiseLatent consumes the RNG.
+    seedRng(noise, job.noiseSeed);
 
     // ── base pass ──
     Latent latent;
@@ -240,6 +229,7 @@ struct PreparedRun {
     InpaintSetup                    inpainting;
     std::vector<ImagePostProcessor> postProcessors;
     Latent                          initLatent;      // an Edit's source, encoded; empty = from noise
+    uint64_t                        sourceMark = 0;  // that source's imageMark
     HiresPlan                       hires;
     // What the generation data of each image records besides the settings.
     controlnet::ImageSpec           controlSpec;
@@ -491,6 +481,9 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
             initLatent = encodeImage(ctx.requireVaeEncoder(),
                                      inpainting.filledSource.empty() ? sources.init : inpainting.filledSource,
                                      cfg.image_w, cfg.image_h, ctx);
+            run.sourceMark = imageMark(sources.init.cols, sources.init.rows,
+                                       sources.init.cols * sources.init.elemSize(),
+                                       [&sources](int y) { return sources.init.ptr<std::uint8_t>(y); });
             Logger::info("img2img: strength=" + std::to_string(clampedStrength)
                          + "  startStep=" + std::to_string(startStep)
                          + "/" + std::to_string(num_steps));
@@ -615,7 +608,8 @@ static bool runPipelineImpl(PipelineState&     state,
                                             controlSpec, added, regions, regionBase);
             // Multi-image runs write <stem>_N<ext> for every image.
             const ImageJob job{
-                .seed    = imgSeed,
+                // An Edit has noise of its own: its source may be of this seed.
+                .noiseSeed = initLatent.empty() ? imgSeed : editNoiseSeed(imgSeed, prepared->sourceMark),
                 .outPath = memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),
                 .record  = record ? &*record : nullptr,
                 .into    = memory ? &memory->result : nullptr,

@@ -69,6 +69,10 @@ Windows. "Windows" means it has to be seen there.
      shown. The lock closed there: that seed, and the next run has it (one image, `Seed
      locked` over the image). Opened again, or the field emptied: a new seed. A seed typed
      closes the lock.
+   - Paint on a plain background, strength 0.5, the seed locked: `Redraw painted area`,
+     then the same area again on the result, twice. Expected: what the prompt asks each
+     time, no large shape of coloured specks. The same on a face with `Fix faces` run
+     twice (on Linux it was tried on a helmet only).
 4. Compare, an image of 512 and its upscale, by Guillaume's hand: a double click on the
    smaller one. Expected: both zoom. (Pass 43: nothing happened on that side, twice; on
    Linux the same two images zoom from both sides.)

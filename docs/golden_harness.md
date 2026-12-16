@@ -91,6 +91,10 @@ change that can reach one of these.
   table below), each capture followed by a `verify-features`: the 19 combos give the
   same bytes twice on both models. A capture or a verify takes 1 min 20 s on the
   SD 1.5 model and 4 min on the SDXL one.
+- `c4`, `f_inpaint`, `f_inpaint_noise`, `f_outpaint`, `f_detail` and `f_recolour` were
+  captured again on 2026-12-17: the noise of an Edit comes from its seed and its source
+  (`sd::editNoiseSeed`), and Recolour computes its colours in another way (`8b8ab09`).
+  A build from before gives other bytes on these, the same on the others.
 - The goldens say that an image did not change, not that it is good. Seen in the
   captured images and left as they are: `f_rescale` is harsher than the plain run on
   both models, the SDXL `f_pose` has a green halo round the helmet, and the default
