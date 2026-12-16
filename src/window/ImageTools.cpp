@@ -24,8 +24,8 @@ void ImageTools::tell() {
     emit changed();
 }
 
-void ImageTools::select() {
-    tools_.select();
+void ImageTools::putDown() {
+    tools_.putDown();
     emit changed();
 }
 

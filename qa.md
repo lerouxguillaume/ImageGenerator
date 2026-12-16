@@ -57,8 +57,8 @@ Windows. "Windows" means it has to be seen there.
      for each box first.`
    - A `Pose` guide on an SD 1.5 model, then an SDXL model, and back. Expected: Pose
      stays, each time with the family's own ControlNet.
-   - The window as small as it goes (980 x 640), each tool in hand, with and without a
-     source. Expected: nothing lies over the tools, the five can be clicked.
+   - The window as small as it goes (980 x 640), each tool in hand and none, with and
+     without a source. Expected: nothing lies over the tools, the four can be clicked.
    - Ctrl K: about eight rows, the wheel and the arrows go to the others; opened again,
      it is on its first row.
    - An image deleted, its notice gone, then Activity. Expected: Undo on the latest
@@ -68,6 +68,9 @@ Windows. "Windows" means it has to be seen there.
      move, the area before is gone, and the next run starts from that result (its row's
      tile shows it). A right-button stroke on a result does nothing; `Show the source`,
      before any stroke, shows the area again.
+   - The bar beside the image has four tools, none lit at the start. Expected: a tool
+     pressed again is put down, the image's toolbar is back, and what it made (the area,
+     the sides, the guide, the boxes) stays and counts; its tip says `Put Paint down`.
    - Fine-tune's Seed line. Expected: `Random` at each start; a number typed there, or
      `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
      the image, Fine-tune closed says `seed locked` and the count of images is faint at

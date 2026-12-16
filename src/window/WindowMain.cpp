@@ -237,7 +237,14 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                     [&actions] { return actions.whyNotDelete(); }});
     commands.give("create.undodelete", {[&actions](const QString&) { return actions.undo() ? Ran::Done : Ran::Failed; },
                                         [&actions] { return actions.whyNotUndo(); }});
-    instant("create.select", [&tools] { tools.select(); });
+    commands.give("create.putdown", {[&tools](const QString&) {
+                                         tools.putDown();
+                                         return Ran::Done;
+                                     },
+                                     [&tools] {
+                                         return tools.tool().isEmpty() ? QStringLiteral("No tool is in hand.")
+                                                                       : QString();
+                                     }});
     commands.give("create.paint", {[&tools](const QString&) {
                                        tools.takePaint();
                                        return Ran::Done;
@@ -619,7 +626,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&tools, &ImageTools::changed, &guide, [&tools, &guide] { guide.setInHand(tools.guide()); });
     // Its ControlNets are gone, with the model or from the folder.
     QObject::connect(&guide, &Guide::changed, &tools, [&tools, &guide] {
-        if (tools.guide() && !guide.installed()) tools.select();
+        if (tools.guide() && !guide.installed()) tools.putDown();
     });
     // The preview has the size of the run.
     const auto guideRun = [&run, &guide] {

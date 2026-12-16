@@ -42,13 +42,13 @@ bool Toolbox::modelCannotEdit() {
 bool Toolbox::modelCannotExtend() {
     const bool had = tool_ == Tool::Extend || edit_.extend().any();
     edit_.clearExtend();
-    if (tool_ == Tool::Extend) tool_ = Tool::Select;
+    if (tool_ == Tool::Extend) tool_ = Tool::None;
     return had;
 }
 
 bool Toolbox::lookAtImage() {
     if (tool_ != Tool::Guide) return false;
-    tool_ = Tool::Select;
+    tool_ = Tool::None;
     return true;
 }
 

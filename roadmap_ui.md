@@ -444,7 +444,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    window reaches them through jobs, but their pixels are to be checked again after a
    change of runtime. The size in step 4's pieces is given after each:
    1. **The tools beside the image:** built, with piece 2. Their bar at the left of the
-      image (Select; a tool joins it when it is built), the row above the image (its name
+      image (the tool in hand, pressed again, is put down: Select, which did nothing else,
+      was taken out on 2026-12-16, after QA pass 42), the row above the image (its name
       and size, or the redraw's, and the "Seed locked" chip), which wraps in a
       narrow window. The item `canvas` of `ImageArea.qml` lies exactly on the image as it
       is drawn: the next tools draw there.
@@ -458,7 +459,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       erases), the right one erases; `[` and `]` change the brush's size and Ctrl+Z takes
       back a stroke (the last 20), but while a text has the keyboard. The row has the
       brush, Clear, what the area starts from, the soft edge and how much may change
-      (0.75 at first). The area belongs to its source, counts with Select in hand too,
+      (0.75 at first). The area belongs to its source, counts with no tool in hand too,
       and goes with Clear or Stop. With Paint in hand and nothing painted, Generate waits
       for an area. A stroke on a result (or any other image shown) makes it the source,
       with an area of its own (decided 2026-12-16, after QA pass 42); "Show the source"
@@ -483,7 +484,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       hand the middle shows the picture as the model will read it, at the run's size;
       with another tool a chip says that it is on. It comes back at the next start, and is
       on hold with a family that has no ControlNet. Left out: the hands on a pose.
-      Guide is put down (Select in hand, the guide still on) when a run asked for starts
+      Guide is put down (the guide still on) when a run asked for starts
       at once, and when an image of the strip is clicked; not when a run that waited
       starts.
    7. **Regions:** built. Up to four boxes drawn, moved and sized on what a run will make

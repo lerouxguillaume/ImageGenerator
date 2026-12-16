@@ -34,7 +34,7 @@ class ImageTools : public QObject {
     Q_PROPERTY(QString runName READ runName NOTIFY changed)
     // Why it cannot be pressed for the tool in hand; "" when it can.
     Q_PROPERTY(QString whyNotRun READ whyNotRun NOTIFY changed)
-    // The tool in hand, by its name ("select").
+    // The tool in hand, by its name ("paint"); "": none.
     Q_PROPERTY(QString tool READ tool NOTIFY changed)
     // The runs start from an image: the image, its name, and whether it is
     // the one shown.
@@ -100,7 +100,7 @@ public:
 
     const edit::Session& edit() const { return tools_.edit(); }
 
-    void select();
+    void putDown();
     void takePaint();
     void takeExtend();
     void takeGuide();

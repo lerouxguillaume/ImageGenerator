@@ -102,7 +102,7 @@ Window {
                     IconButton { path: Icons.trash; tip: "Delete"; enabled: false }
                 }
                 Heading { text: "The tools beside the image" }
-                ToolColumn { tool: "select" }
+                ToolColumn { tool: "paint" }
                 Heading { text: "Chip: off, on, one that opens a menu, not offered; with a value, one that adds" }
                 Row {
                     spacing: Theme.space8

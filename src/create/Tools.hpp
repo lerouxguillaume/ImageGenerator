@@ -12,27 +12,28 @@
 
 namespace create {
 
-// Select: the image is looked at, and the mouse changes nothing on it.
+// None: the image is looked at, with its toolbar, and the mouse changes nothing
+// on it. It is how Create starts; the tool in hand, pressed again, is put down.
 // Paint: the mouse paints the area to redraw on the image the runs start from.
 // Extend: that image gets more room on the sides chosen, which a run draws.
 // Guide: a picture is read as a pose, edges or depth, which the run follows
 // (controlnet::CardState holds it); it needs no image to start from.
 // Regions: boxes are drawn on what a run will make, each with a text of its
 // own (region::Boxes holds them); it needs no image either.
-enum class Tool { Select, Paint, Extend, Guide, Regions };
+enum class Tool { None, Paint, Extend, Guide, Regions };
 
 struct ToolSpec {
     Tool             tool;
     std::string_view id;   // its command is create.<id>
 };
 inline constexpr ToolSpec kTools[] = {
-    {Tool::Select, "select"},
     {Tool::Paint, "paint"},
     {Tool::Extend, "extend"},
     {Tool::Guide, "guide"},
     {Tool::Regions, "regions"},
 };
 
+// "" for none.
 constexpr std::string_view idOf(Tool tool) {
     for (const ToolSpec& spec : kTools)
         if (spec.tool == tool) return spec.id;
@@ -48,9 +49,9 @@ public:
     // one is not in hand without it.
     edit::Session& edit() { return edit_; }
 
-    // Select is put in hand; what is painted and the sides to extend stay, and
+    // No tool is in hand; what is painted and the sides to extend stay, and
     // count in the runs.
-    void select() { tool_ = Tool::Select; }
+    void putDown() { tool_ = Tool::None; }
     // Paint is put in hand, on the image shown, which becomes the source; an
     // area painted on another one, or its sides to extend, are not lost by it:
     // that source stays. With it in hand already nothing changes.
@@ -67,7 +68,7 @@ public:
     // The image shown becomes the source, with the tool in hand.
     void redraw(const std::string& shown, imagesize::Size size);
 
-    // The ways out: no source, and Select in hand, but for Guide and
+    // The ways out: no source, and no tool in hand, but for Guide and
     // Regions, which need none.
     void stop();
     bool imageDeleted(const std::filesystem::path& deleted);
@@ -97,10 +98,10 @@ public:
 
 private:
     void start(const std::string& image, imagesize::Size size);
-    void dropTool() { if (tool_ == Tool::Paint || tool_ == Tool::Extend) tool_ = Tool::Select; }
+    void dropTool() { if (tool_ == Tool::Paint || tool_ == Tool::Extend) tool_ = Tool::None; }
     void take(Tool tool, const std::string& shown, imagesize::Size size);
 
-    Tool          tool_ = Tool::Select;
+    Tool          tool_ = Tool::None;
     edit::Session edit_;
 };
 

@@ -515,9 +515,9 @@ void testToolbox(const fs::path& tmp) {
     const auto dot = [](create::Toolbox& t) { t.edit().mask().stroke(50, 50, 60, 60, 8, true); };
 
     create::Toolbox t;
-    CHECK(t.tool() == Tool::Select && t.runName() == "Generate" && t.whyNotRun(ModelType::SD15).empty());
+    CHECK(t.tool() == Tool::None && t.runName() == "Generate" && t.whyNotRun(ModelType::SD15).empty());
     t.paint("", {});                             // no image: nothing to paint on
-    CHECK(t.tool() == Tool::Select && !t.edit().active());
+    CHECK(t.tool() == Tool::None && !t.edit().active());
 
     // Paint takes the image shown as the source; a run waits for an area.
     t.paint(a, size);
@@ -529,13 +529,13 @@ void testToolbox(const fs::path& tmp) {
     // In hand already, a result shown: nothing changes.
     t.paint(b, size);
     CHECK(t.edit().source() == a && t.edit().painted());
-    // Select: the area stays, and counts. Paint again beside a result: not lost.
-    t.select();
+    // Put down: the area stays, and counts. Paint again beside a result: not lost.
+    t.putDown();
     CHECK(!t.paintsOn(a) && t.edit().painted() && t.runName() == "Redraw painted area");
     t.paint(b, size);
     CHECK(t.edit().source() == a && t.edit().painted() && t.tool() == Tool::Paint);
     // With nothing painted, the image shown is the source.
-    t.select();
+    t.putDown();
     t.edit().clearMask();
     CHECK(t.runName() == "Redraw" && t.whyNotRun(ModelType::SD15).empty());
     t.paint(b, size);
@@ -560,7 +560,7 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.edit().mask().width() > t.edit().mask().height() && !t.edit().extend().any());
     CHECK(t.edit().brushSize() == 20 && t.edit().fill() == MaskFill::Noise && t.edit().softEdge() == 12);
     CHECK(t.edit().strength() == 0.6f);
-    t.select();
+    t.putDown();
     CHECK(!t.beginStroke(b, size, false) && t.edit().source() == a);
     t.paint(b, size);
     CHECK(t.edit().source() == b && t.edit().brushSize() == edit::kBrushStartSize);
@@ -570,22 +570,22 @@ void testToolbox(const fs::path& tmp) {
     t.redraw(a, size);
     CHECK(t.paintsOn(a) && !t.edit().painted() && t.edit().mask().hasCanvas());
 
-    // The ways out: Select in hand, no source.
+    // The ways out: no tool in hand, no source.
     t.stop();
-    CHECK(t.tool() == Tool::Select && !t.edit().active() && t.runName() == "Generate");
+    CHECK(t.tool() == Tool::None && !t.edit().active() && t.runName() == "Generate");
     t.paint(a, size);
     CHECK(!t.imageDeleted(b) && t.tool() == Tool::Paint);
-    CHECK(t.imageDeleted(a) && t.tool() == Tool::Select && !t.edit().active());
+    CHECK(t.imageDeleted(a) && t.tool() == Tool::None && !t.edit().active());
     t.paint(b, size);
-    CHECK(t.modelCannotEdit() && t.tool() == Tool::Select);
+    CHECK(t.modelCannotEdit() && t.tool() == Tool::None);
     t.redraw(b, size);
-    CHECK(t.tool() == Tool::Select && t.runName() == "Redraw" && t.edit().strength() == 0.5f);
+    CHECK(t.tool() == Tool::None && t.runName() == "Redraw" && t.edit().strength() == 0.5f);
 
     // Extend takes the image shown; a run waits for a side.
     const ModelType sd = ModelType::SD15;
     t.stop();
     t.extend("", {});
-    CHECK(t.tool() == Tool::Select);
+    CHECK(t.tool() == Tool::None);
     t.extend(a, size);
     CHECK(t.tool() == Tool::Extend && t.edit().source() == a && !t.paintsOn(a) && t.edit().strength() == 0.5f);
     CHECK(t.runName() == "Extend" && !t.whyNotRun(sd).empty());
@@ -593,15 +593,15 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.whyNotRun(sd).empty() && t.edit().strength() == outpaint::kStartStrength);
     // The sides stay and count with another tool, and keep their source; Paint
     // with nothing painted does not stop the run then.
-    t.select();
+    t.putDown();
     CHECK(t.runName() == "Extend" && t.whyNotRun(sd).empty());
     t.paint(b, size);
     CHECK(t.edit().source() == a && t.edit().extend().right == 256 && t.paintsOn(a) && t.whyNotRun(sd).empty());
     dot(t);
     t.extend(b, size);
     CHECK(t.edit().source() == a && t.edit().painted() && t.tool() == Tool::Extend);
-    // A model of one size: no side, Select in hand, and the rest stays.
-    CHECK(t.modelCannotExtend() && t.tool() == Tool::Select && !t.edit().extend().any());
+    // A model of one size: no side, no tool in hand, and the rest stays.
+    CHECK(t.modelCannotExtend() && t.tool() == Tool::None && !t.edit().extend().any());
     CHECK(t.edit().source() == a && t.edit().painted() && !t.modelCannotExtend());
     // Guide needs no source, and the ways out leave it in hand.
     t.guide();
@@ -612,18 +612,18 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.tool() == Tool::Guide);
     // An image to look at puts Guide down, and no other tool; nor does
     // Regions need a source.
-    CHECK(t.lookAtImage() && t.tool() == Tool::Select && !t.lookAtImage());
+    CHECK(t.lookAtImage() && t.tool() == Tool::None && !t.lookAtImage());
     t.regions();
     CHECK(!t.lookAtImage() && t.tool() == Tool::Regions && t.runName() == "Generate" && t.whyNotRun(sd).empty());
     t.stop();
     CHECK(t.tool() == Tool::Regions);
-    t.select();
+    t.putDown();
     // An image as large as the family takes, with any tool.
     t.stop();
     t.extend(b, {1024, 1024});
     t.edit().toggleExtend(0);
     CHECK(!t.whyNotRun(sd).empty() && t.whyNotRun(ModelType::SDXL).empty());
-    t.select();
+    t.putDown();
     CHECK(!t.whyNotRun(sd).empty());
 }
 

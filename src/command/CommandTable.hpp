@@ -110,8 +110,10 @@ inline constexpr Spec kCommands[] = {
     // The two answers when other programs hold the card: the user's to give.
     {.id = "create.runanyway", .title = "Run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
     {.id = "create.dontrun", .title = "Do not run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
-    // The tools beside the image, one in hand (create::Tools).
-    {.id = "create.select", .title = "Select", .screen = Screen::Create, .icon = "select"},
+    // The tools beside the image, one in hand or none (create::Tools). The
+    // button of the one in hand puts it down.
+    {.id = "create.putdown", .title = "Put the tool down", .screen = Screen::Create, .control = false,
+     .icon = "x"},
     {.id = "create.paint", .title = "Paint the area to redraw", .screen = Screen::Create, .icon = "brush"},
     {.id = "create.extend", .title = "Extend the image", .screen = Screen::Create, .icon = "extend"},
     // Extend's own: a side on or off ("left", "right", "top" or "bottom"), and
