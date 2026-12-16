@@ -543,7 +543,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       Ctrl and Shift with a click, Space, Ctrl+A, Escape; a bar with Sheet and Delete.
       What a search hides is no longer selected. Several deleted are one deletion, with
       one Undo. A sheet waits in the line as any job (Guillaume's choice), and leaves
-      Create as it is: not in its strip. The trash: a chip "Trash 12" while it
+      Create as it is: not in its strip. The trash: an icon beside the search while it
       holds something, the last deleted first, with how long ago; a click ticks one,
       Restore puts those ticked back, and a name taken since is not replaced. What was
       deleted more than 30 days ago is removed at the start, as in the old window. Left

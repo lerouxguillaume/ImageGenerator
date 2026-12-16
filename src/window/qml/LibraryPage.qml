@@ -80,7 +80,7 @@ Item {
     Text {
         anchors.left: heading.right
         anchors.leftMargin: Theme.space12
-        anchors.right: search.left
+        anchors.right: toTrash.left
         anchors.rightMargin: Theme.space12
         anchors.baseline: heading.baseline
         visible: page.atGrid && page.images.ready && page.images.total > 0
@@ -88,6 +88,18 @@ Item {
         color: Theme.textDim
         font.pixelSize: Theme.textBody
         elide: Text.ElideRight
+    }
+    // While it holds something; beside the search, which does not move for it.
+    IconButton {
+        id: toTrash
+        visible: page.atGrid && page.trash.count > 0
+        anchors.right: search.left
+        anchors.rightMargin: Theme.space8
+        anchors.verticalCenter: search.verticalCenter
+        path: Icons.trash
+        tip: "Trash"
+        tipSide: Tooltip.Side.Below
+        command: "library.trash"
     }
     Field {
         id: search
@@ -163,11 +175,6 @@ Item {
             text: "From other tools"
             checked: page.images.otherToolsOnly
             command: "library.othertools"
-        }
-        Chip {
-            visible: page.trash.count > 0
-            text: "Trash " + page.trash.count
-            command: "library.trash"
         }
     }
     Column {

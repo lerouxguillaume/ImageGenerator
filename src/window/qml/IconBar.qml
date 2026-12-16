@@ -11,14 +11,14 @@ import ImageGenerator
 Rectangle {
     id: bar
 
-    readonly property list<string> labels: ["Assistant", "Create", "Train", "Library", "Models", "Settings"]
-    readonly property list<string> commands: ["nav.assistant", "nav.create", "nav.train", "nav.library",
+    readonly property list<string> labels: ["Assistant", "Create", "Library", "Train", "Models", "Settings"]
+    readonly property list<string> commands: ["nav.assistant", "nav.create", "nav.library", "nav.train",
                                               "nav.models", "nav.settings"]
     // The screen of each entry, for its light. The first entry is the
     // assistant's, which shows none: its place in the list is not read.
-    readonly property list<int> screens: [Shell.Create, Shell.Create, Shell.Train, Shell.Library, Shell.Models,
+    readonly property list<int> screens: [Shell.Create, Shell.Create, Shell.Library, Shell.Train, Shell.Models,
                                           Shell.Settings]
-    readonly property list<string> paths: [Icons.chat, Icons.create, Icons.train, Icons.library, Icons.models,
+    readonly property list<string> paths: [Icons.chat, Icons.create, Icons.library, Icons.train, Icons.models,
                                            Icons.settings]
 
     component Entry: T.Button {

@@ -43,6 +43,9 @@ Windows. "Windows" means it has to be seen there.
      notice says what was not; Fix faces, Vary and Sharpen are faint with their reason.
    - All the images shown in Create deleted at once from the Library. Expected: no
      `QFSFileEngine::open: No file name specified` in the log.
+   - The icon bar: Library directly under Create, then Train and Models. The trash is an
+     icon at the left of the Library's search. Expected: no count, the tip `Trash`; not
+     there while the trash is empty, and the search does not move when it comes.
 4. Compare, an image of 512 and its upscale, by Guillaume's hand: a double click on the
    smaller one. Expected: both zoom. (Pass 43: nothing happened on that side, twice; on
    Linux the same two images zoom from both sides.)
