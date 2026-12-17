@@ -66,7 +66,12 @@ JobQueue::JobQueue(Session& session, Create create, Raise raise, Made made,
     });
 }
 
+QString JobQueue::cardHeld() const {
+    return holder_ ? QString::fromStdString(holder_()) : QString();
+}
+
 QString JobQueue::whyNot() const {
+    if (const QString held = cardHeld(); !held.isEmpty()) return held;
     if (!session_.models.current()) return "No model yet: import one first.";
     return {};
 }
@@ -101,6 +106,12 @@ QString JobQueue::timeLeft() const {
 std::string JobQueue::newOutput(const std::string& failedTitle, std::string (*nameAt)(std::int64_t)) {
     // The output folder is made when missing; one that cannot be used stops
     // the run here, with its reason for the user.
+    // The card is another's (a LoRA training): nothing is asked of it.
+    if (const QString held = cardHeld(); !held.isEmpty()) {
+        Logger::info(failedTitle + ": refused, " + held.toStdString());
+        raise_(notice::Kind::Error, failedTitle, held.toStdString());
+        return {};
+    }
     const std::string& folder = session_.settings.get().outputDir;
     if (const std::string problem = gallery::outputDirProblem(folder, platform::executableDir()); !problem.empty()) {
         Logger::error(failedTitle + ": output directory not usable: " + folder);

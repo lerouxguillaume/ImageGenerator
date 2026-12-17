@@ -126,6 +126,11 @@ public:
     // Images side by side in a new file, which sheetMade tells of. It leaves
     // Create as it is: it is neither watched nor in the strip there.
     bool sheet(std::string_view command, const std::vector<std::string>& images);
+    // Who else holds the graphics card (a LoRA training): its words, "" when
+    // nobody does. While it holds it every job is refused with them, here and
+    // in each job command's whyNot (cardHeld()).
+    void    setCardHolder(std::function<std::string()> holder) { holder_ = std::move(holder); }
+    QString cardHeld() const;
     // The job that runs; the next of the line starts.
     void cancel();
     // A request that waits, by its number. False: it is not in the line.
@@ -173,6 +178,7 @@ private:
     void tellWritten(int upTo);
 
     Session&                    session_;
+    std::function<std::string()> holder_;
     Create                      create_;
     Raise                       raise_;
     Made                        made_;

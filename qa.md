@@ -181,6 +181,30 @@ Windows. "Windows" means it has to be seen there.
       the step.
     - The `.txt` of the image shown made read-only, a caption typed, `Next`: a notice,
       the image stays.
+12. Train, the Train step (`roadmap_ui.md`, step 8, piece 3), on Windows, with `kael`
+    and Animagine XL 4.0:
+    - The step: the name proposed replaces nothing (`kael_tw_2` beside `kael_tw`), the
+      trigger word and It learns those of the last training; the checks, each with its
+      details on hover; a name typed, then the length: the checks again after a pause.
+    - `kael_tw` typed: a warning that it is there, and Start asks once more ("Replace it
+      and start"); a length `abc`: refused under the field, Start says why.
+    - With a model loaded by a generation, the step opened: the log's `Image model
+      unloaded for the Train page (loaded again by the next generation)`. A generation
+      running, the step opened: the card's line, Start refused; at its end the checks
+      run again by themselves.
+    - A short training (`10` steps): the bar, the step and the time left, the files
+      written; Activity has it with Stop; Create's Generate, Upscale and the Library's
+      Sheet refused with `A LoRA training is using the graphics card.`; Import and the
+      Python packages refused too. Its end: a notice, the LoRA in the list, the row
+      first in the earlier trainings, the checks again.
+    - Another short one, Stop asked then confirmed: stopped, its files kept, a notice.
+    - The window closed during a training: the log's `training ended (stopped)`.
+    - An earlier training's `Remove its files` and `Delete`: each asks in place, goes back
+      by itself after 4 seconds, and removes on the second click (notice, the list).
+    - Left from QA passes 34 and 36: a dataset with more trainings than fit: the rows
+      scroll; the list of a dataset with a training made before the record and an
+      `_epochs` folder without a log, as `train list` shows it.
+    - On Captions: the trigger word's chip above the field.
 
 ## To report if ever seen
 

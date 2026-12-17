@@ -84,6 +84,8 @@ public:
     // settings.python, settings.pythonother: the row's first or second button.
     bool pythonButton(bool first);
     QString whyNotPython(bool first) const;
+    // A change of the packages is running.
+    bool pythonRunning() const { return python_.isRunning(); }
 
     QVariantList folders() const;
     int          folderCount() const { return static_cast<int>(std::size(settings::kFolders)); }

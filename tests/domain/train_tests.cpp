@@ -12,6 +12,7 @@
 #include "train/TrainImageFacts.hpp"
 #include "train/TrainScreen.hpp"
 #include "train/TrainSetup.hpp"
+#include "train/TrainStep.hpp"
 
 #include <chrono>
 #include <functional>
@@ -403,6 +404,139 @@ void testTrainCaptioning() {
     moved.images.erase(moved.images.begin() + 3);
     CHECK(!c.follow(moved) && !c.isOpen());
     CHECK(!c.follow(d));
+}
+
+void testTrainStep() {
+    using namespace train;
+
+    // The fields a dataset opens with: the free name, the length of the
+    // preset; the trigger word, the preset and the model of its last training.
+    Form first = firstForm("kael_2", std::nullopt);
+    CHECK(first.name == "kael_2" && first.trigger.empty() && first.preset == Preset::Character
+          && first.length == "2300" && first.modelId.empty());
+    RunRecord last;
+    last.trigger = "kael_tw";
+    last.preset  = "outfit";
+    last.modelId = "animagine";
+    first = firstForm("kael_3", last);
+    CHECK(first.trigger == "kael_tw" && first.preset == Preset::OutfitOrObject && first.modelId == "animagine"
+          && first.length == std::to_string(numbersOf(Preset::OutfitOrObject).steps));
+    last.preset = "";
+    CHECK(firstForm("", last).preset == Preset::Character && firstForm("", last).name.empty());
+
+    // The length as typed.
+    CHECK(stepsTyped("") == 0 && stepsTyped("  ") == 0 && stepsTyped("2300") == 2300 && stepsTyped(" 2,300 ") == 2300);
+    CHECK(!stepsTyped("0") && !stepsTyped("-5") && !stepsTyped("12a") && !stepsTyped("1.5") && !stepsTyped("100001"));
+    CHECK(stepsTyped("100000") == kMaxSteps);
+    CHECK(lengthRefusal("10").empty() && lengthRefusal("ten") == "The length is a number of steps, from 1 to 100,000.");
+    Form form{" kael ", " kael_tw ", Preset::OutfitOrObject, "10", "m"};
+    Settings settings = settingsOf(form);
+    CHECK(settings.name == "kael" && settings.trigger == "kael_tw" && settings.preset == Preset::OutfitOrObject
+          && settings.steps == 10);
+    form.length = "";
+    CHECK(settingsOf(form).steps == 0);
+
+    // The model shown.
+    const std::vector<std::string> sdxl{"a", "b", "c"};
+    CHECK(modelFor(sdxl, "b", "c") == "b" && modelFor(sdxl, "gone", "c") == "c" && modelFor(sdxl, "", "sd15") == "a");
+    CHECK(modelFor({}, "b", "c").empty());
+
+    // Start: the first reason.
+    CheckReport ready;
+    CheckReport blocked;
+    blocked.blockers.push_back({Finding::LightPackages, "The training needs the CUDA Python packages."});
+    StartFacts facts;
+    facts.model  = true;
+    facts.length = "2300";
+    facts.report = &ready;
+    CHECK(whyNotStart(facts).empty());
+    facts.report = &blocked;
+    CHECK(whyNotStart(facts) == "The training needs the CUDA Python packages.");
+    facts.checking = true;
+    CHECK(whyNotStart(facts) == "The checks are not done yet.");
+    facts.length = "x";
+    CHECK(whyNotStart(facts) == lengthRefusal("x"));
+    facts.model = false;
+    CHECK(whyNotStart(facts) == "Import an SDXL model first.");
+    facts.jobOnCard = true;
+    CHECK(whyNotStart(facts) == kCardHeld);
+    facts.otherTask = "An import is running.";
+    CHECK(whyNotStart(facts) == "An import is running.");
+    facts.training = true;
+    CHECK(whyNotStart(facts) == "A training is running.");
+    StartFacts none;
+    none.model  = true;
+    none.length = "5";
+    CHECK(whyNotStart(none) == "The checks are not done yet.");
+
+    // The rows of the checks.
+    CHECK((rowOf(CheckMark::Warning, "2 images have no caption and are not used: a.png, b.png")
+           == CheckRow{CheckMark::Warning, "2 images have no caption and are not used", "a.png, b.png"}));
+    CHECK((rowOf(CheckMark::Blocker, "The LoRA needs a name.") == CheckRow{CheckMark::Blocker, "The LoRA needs a name.", ""}));
+    CHECK(rowOf(CheckMark::Blocker, "The model's original file is no longer there: C:\\m\\a.safetensors").detail
+          == "C:\\m\\a.safetensors");
+    CheckInput in;
+    in.dataset.images.resize(3);
+    in.checkpointFound = true;
+    in.checkpointPath  = "/m/animagine.safetensors";
+    in.cudaPackages    = true;
+    in.card            = {true, "card", 12288, 1024};
+    CheckReport report;
+    report.images = {"a.png", "b.png"};
+    report.warnings.push_back({Finding::NoCaption, "1 image has no caption and is not used: c.png"});
+    std::vector<CheckRow> rows = checkRows(in, report);
+    CHECK(rows.size() == 5 && rows[0].mark == CheckMark::Warning && rows[0].detail == "c.png");
+    CHECK(rows[1].mark == CheckMark::Fine && rows[1].line == usedLine(report, 3));
+    CHECK(rows[2].line == "The model's original file is there" && rows[2].detail == "/m/animagine.safetensors");
+    CHECK(rows[3].line == "The CUDA Python packages are installed");
+    CHECK(rows[4].line == "The graphics card is free" && rows[4].detail == "11.0 GB of 12.0 GB free");
+    // What was said of a thing has no tick of its own.
+    report.blockers.push_back({Finding::LightPackages, "The training needs the CUDA Python packages."});
+    report.warnings.push_back({Finding::CardBusy, "Only 1 GB of the card is free."});
+    report.images.clear();
+    in.card.detected = false;
+    rows = checkRows(in, report);
+    CHECK(rows.size() == 4 && rows[0].mark == CheckMark::Blocker && rows[3].line == "The model's original file is there");
+
+    // A run.
+    CHECK(runLine(RunPhase::Loading, 0, 0, "") == "Loading the model");
+    CHECK(runLine(RunPhase::Preparing, 0, 0, "") == "Preparing the Python packages");
+    CHECK(runLine(RunPhase::Training, 460, 2300, "4 min so far, about 29 min left")
+          == "Step 460 of 2,300 · 4 min so far, about 29 min left");
+    CHECK(runLine(RunPhase::Training, 3000, 2300, "") == "Step 2,300 of 2,300");
+    CHECK(runShare(RunPhase::Training, 1150, 2300) == 0.5 && runShare(RunPhase::Loading, 0, 2300) < 0
+          && runShare(RunPhase::Training, 0, 2300) < 0);
+    EndWords end = endWords(RunEnd::Done, "kael", "/l/kael_epochs", 10, "");
+    CHECK(end.title == "kael is trained" && end.text.find("/l/kael_epochs") != std::string::npos);
+    end = endWords(RunEnd::Stopped, "kael", "/l/kael_epochs", 1, "");
+    CHECK(end.title == "Training stopped"
+          && end.text == "1 file was written before the stop; they stay in /l/kael_epochs. A LoRA named kael in the "
+                         "list is as it was.");
+    CHECK(endWords(RunEnd::Failed, "kael", "/f", 0, "out of memory").text == "out of memory");
+
+    // The earlier trainings.
+    RunEntry run;
+    run.name      = "kael";
+    run.inList    = true;
+    run.files     = 10;
+    run.bytes     = 1288490188;
+    run.fileBytes = 891289600;
+    CHECK(canRemoveFiles(run) && deleteAsk(run) == "Delete kael and its LoRA, " + sizeText(run.bytes) + "?");
+    CHECK(removeFilesAsk(run) == "Remove its 10 files, " + sizeText(run.fileBytes) + "? The LoRA stays.");
+    run.inList = false;
+    CHECK(!canRemoveFiles(run) && deleteAsk(run) == "Delete kael, " + sizeText(run.bytes) + "?");
+    run.inList = true;
+    run.files  = 0;
+    CHECK(!canRemoveFiles(run));
+    RemovedRun removed;
+    removed.files = 12;
+    removed.bytes = run.bytes;
+    CHECK(removedLine("kael", RunRemoval::Everything, removed) == "kael deleted: 12 files, " + sizeText(run.bytes));
+    removed.folderLeft = true;
+    CHECK(removedLine("kael", RunRemoval::Everything, removed).ends_with("its folder is left: it holds files that are not the training's"));
+    CHECK(removedLine("kael", RunRemoval::FilesOnly, removed).starts_with("The files of kael removed: 12 files"));
+    removed.failed = {"/l/kael_epochs/a.safetensors"};
+    CHECK(removedLine("kael", RunRemoval::FilesOnly, removed).ends_with("1 could not be removed (in use, or protected): /l/kael_epochs/a.safetensors"));
 }
 
 void testTrainImageFacts(const fs::path& tmp) {

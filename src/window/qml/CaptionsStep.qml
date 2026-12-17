@@ -3,7 +3,8 @@ import ImageGenerator
 
 // The Captions step of Train: the image large on the left; on the right its
 // name and place in the dataset, its caption to write with the count of its
-// tokens, the prompt its file records to start from, and the images around
+// tokens (the trigger word, shown above it, left out), the prompt its file
+// records to start from, and the images around
 // it. Escape in the field puts back the caption of the file, and once nothing
 // was typed over it goes back to the images. Layout only: CaptionPage says
 // what is shown and writes the caption.
@@ -11,6 +12,9 @@ Item {
     id: step
 
     required property CaptionPage captions
+    // The trigger word of the training: the trainer puts it before each
+    // caption that does not have it. Empty: none.
+    property string trigger
 
     onVisibleChanged: if (visible) caption.takeKeyboard()
     Keys.onEscapePressed: Commands.run("train.images")
@@ -78,6 +82,27 @@ Item {
                 text: step.captions.position
                 color: Theme.textDim
                 font.pixelSize: Theme.textLabel
+            }
+        }
+        Row {
+            visible: step.trigger.length > 0
+            width: parent.width
+            spacing: Theme.space8
+
+            Chip {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width / 2)
+                text: step.trigger
+                checked: true
+                acts: false
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width / 2
+                text: "comes first: the training puts it there"
+                color: Theme.textDim
+                font.pixelSize: Theme.textLabel
+                wrapMode: Text.Wrap
             }
         }
         TextBox {

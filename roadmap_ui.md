@@ -644,20 +644,27 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       `window::CaptionPage`, `CaptionsStep.qml`; commands train.images, .captions,
       .caption, .captiontext, .previous, .next, .nextwithout, .fromprompt. Checks:
       `qa.md`, item 11.
-   3. **Train:** name, trigger word, the model (SDXL), It learns (character, outfit),
-      the length, the original file (Choose…); the checks as ticks and warnings with
-      their details on hover, off the window's thread; Start (asks under a taken name),
-      the progress and the time left, Stop (asks), "Then make the sheet of its files";
-      the run in Activity, the screen can be left. The card (decided 2026-12-17): Start
-      is refused while a job runs, with why; while a training runs, Generate and the
-      other jobs on the card are refused with why (`command::planOf`). The earlier
-      trainings: Pick the best, Remove its files, Delete, each asking in place for 4
-      seconds. To check on Windows then (left from QA passes 34 and 36): with a model
-      loaded by a generation, the Train screen opened: the log's `Image model unloaded
-      for the Train page (loaded again by the next generation)`, not `for a LoRA
-      training`; a dataset with more trainings than fit: the rows scroll; the list of a
-      dataset with a training made before the record and an `_epochs` folder without a
-      log, as `train list` shows it (`qa.md`).
+   3. **Train:** built. Name (the first free one), trigger word, the model (SDXL; the
+      field's, the last training's, Create's or the first) and its original file with
+      Choose… (kept per model), It learns, the length; the checks off the window's
+      thread, again after a pause in the typing and on Check again, as rows (what
+      cannot be passed, what is only said, what is fine), the details on hover; Start
+      (asks once more under a taken name), the progress and the time left, Stop (asks),
+      in Activity with Stop, a notice at the end; the earlier trainings of the dataset,
+      then those of no known dataset, Remove its files and Delete each asking in place
+      for 4 seconds. The trigger word and It learns start as the dataset's last
+      training had them (Guillaume's choice, from its `run.json`); the trigger word is
+      shown on Captions. The card (decided 2026-12-17): the image model given back
+      before the checks and the start; while a job runs or waits, the checks read the
+      card as it is, Start says why, and the checks run again once the line is empty;
+      while a training runs every job is refused with why (`JobQueue::setCardHolder`,
+      and each job command's whyNot). An import, a change of the Python packages and a
+      training refuse each other. Closing the window stops a training (as before).
+      Left for piece 4: "Then make the sheet of its files", Pick the best on a row.
+      `train::TrainStep` (`src/train/TrainStep`), `window::TrainPage`, `TrainStep.qml`,
+      `TrainingRow.qml` (on the components page); commands train.train, .name,
+      .trigger, .length, .learns, .model, .checkpoint, .check, .start, .stop,
+      .removefiles, .delete. Checks: `qa.md`, item 12.
    4. **Pick the best:** the sheet's prompt and seed, Make and Stop; the sheet is a job
       of its own kind in the waiting line (`jobs::WaitingLine`, decided 2026-12-17); the
       grid of the epochs, "In use" on the one the LoRA list has; Use this one

@@ -15,6 +15,7 @@
 #include "JobQueue.hpp"
 #include "LibraryImages.hpp"
 #include "CaptionPage.hpp"
+#include "TrainPage.hpp"
 #include "DatasetImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "LibraryView.hpp"
@@ -151,7 +152,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
                   SettingsPage& settings, ModelsPage& models, ImportPage& importer, DatasetImages& dataset,
-                  CaptionPage& captions,
+                  CaptionPage& captions, TrainPage& training,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -186,7 +187,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                           return jobs.vary("create.vary", file, loras.files());
                                       });
                                   },
-                                  [&actions, &question, answerFirst] {
+                                  [&actions, &question, &jobs, answerFirst] {
+                                      if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
                                       return question.open() ? answerFirst() : actions.whyNotVary();
                                   }});
     commands.give("create.sharpen", {[&jobs, &actions, runOf](const QString&) {
@@ -194,7 +196,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                              return jobs.sharpen("create.sharpen", file, actions.forSharpen());
                                          });
                                      },
-                                     [&actions, &question, answerFirst] {
+                                     [&actions, &question, &jobs, answerFirst] {
+                                         if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
                                          return question.open() ? answerFirst() : actions.whyNotSharpen();
                                      }});
     commands.give("create.sharpenrun",
@@ -205,7 +208,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                            return jobs.fixFaces("create.faces", file, actions.installed());
                                        });
                                    },
-                                   [&actions, &question, answerFirst] {
+                                   [&actions, &question, &jobs, answerFirst] {
+                                       if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
                                        return question.open() ? answerFirst() : actions.whyNotFaces();
                                    }});
     commands.give("create.upscale", {[&jobs, &actions, &upscale, runOf](const QString&) {
@@ -216,7 +220,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                              return jobs.upscale("create.upscale", file, upscaler, factor);
                                          });
                                      },
-                                     [&actions, &upscale, &question, answerFirst] {
+                                     [&actions, &upscale, &question, &jobs, answerFirst] {
+                                         if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
                                          if (question.open()) return answerFirst();
                                          const QString none = actions.whyNotShown();
                                          return none.isEmpty() ? upscale.whyNot() : none;
@@ -439,7 +444,10 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         library.selectNone();
                                         return Ran::Started;
                                     },
-                                    [&libraryView] { return libraryView.whyNotSheet(); }});
+                                    [&libraryView, &jobs] {
+                                        if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
+                                        return libraryView.whyNotSheet();
+                                    }});
     const auto lastSheet = std::make_shared<std::string>();
     QObject::connect(&jobs, &JobQueue::sheetMade, &commands, [&commands, &notices, lastSheet](const QString& file) {
         *lastSheet = std::filesystem::path(file.toStdString()).filename().string();
@@ -628,7 +636,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("create.recolour", {[&jobs](const QString&) {
                                           return jobs.recolour("create.recolour") ? Ran::Started : Ran::Failed;
                                       },
-                                      [&tools, &question, answerFirst] {
+                                      [&tools, &question, &jobs, answerFirst] {
+                                          if (const QString held = jobs.cardHeld(); !held.isEmpty()) return held;
                                           if (question.open()) return answerFirst();
                                           return tools.edit().painted()
                                                      ? QString()
@@ -756,11 +765,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("settings.python", {[&settings](const QString&) {
                                           return settings.pythonButton(true) ? Ran::Done : Ran::Failed;
                                       },
-                                      [&settings] { return settings.whyNotPython(true); }});
+                                      [&settings, &training] {
+                                          if (training.running()) return QStringLiteral("A training is running.");
+                                          return settings.whyNotPython(true);
+                                      }});
     commands.give("settings.pythonother", {[&settings](const QString&) {
                                                return settings.pythonButton(false) ? Ran::Done : Ran::Failed;
                                            },
-                                           [&settings] { return settings.whyNotPython(false); }});
+                                           [&settings, &training] {
+                                               if (training.running()) return QStringLiteral("A training is running.");
+                                               return settings.whyNotPython(false);
+                                           }});
     QObject::connect(&settings, &SettingsPage::pythonChanged, &commands, &Commands::refresh);
     commands.give("models.tab",
                   {[&models](const QString& id) { return models.showTab(id) ? Ran::Done : Ran::Failed; }, {}});
@@ -777,7 +792,10 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         return importer.running() ? QStringLiteral("An import is running.") : QString();
                                     }});
     commands.give("import.start", {[&importer](const QString&) { return importer.start() ? Ran::Done : Ran::Failed; },
-                                   [&importer] { return importer.whyNotStart(); }});
+                                   [&importer, &training] {
+                                       if (training.running()) return QStringLiteral("A training is running.");
+                                       return importer.whyNotStart();
+                                   }});
     commands.give("import.cancel",
                   {[&importer](const QString&) { return importer.cancel() ? Ran::Done : Ran::Failed; },
                    [&importer] { return importer.whyNotCancel(); }});
@@ -854,6 +872,50 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                        return captions.offersPrompt() ? QString() : QStringLiteral("The image records no prompt.");
                    }});
     QObject::connect(&captions, &CaptionPage::changed, &commands, &Commands::refresh);
+    commands.give("train.train", {[&dataset, &captions](const QString&) {
+                                      if (!captions.leave()) return Ran::Failed;
+                                      dataset.setStep(DatasetImages::Train);
+                                      return Ran::Done;
+                                  },
+                                  [&dataset] { return dataset.whyNotOpen(); }});
+    const auto fields = [&training] { return training.whyNotFields(); };
+    commands.give("train.name", {{}, fields});
+    commands.give("train.trigger", {{}, fields});
+    commands.give("train.length", {{}, fields});
+    commands.give("train.learns",
+                  {[&training](const QString& kind) { return training.setLearns(kind) ? Ran::Done : Ran::Failed; },
+                   fields});
+    commands.give("train.model",
+                  {[&training](const QString& id) { return training.setModel(id) ? Ran::Done : Ran::Failed; }, fields});
+    commands.give("train.checkpoint",
+                  {[&training](const QString&) { return training.chooseCheckpoint() ? Ran::Done : Ran::Failed; },
+                   [&training, fields] {
+                       if (const QString why = fields(); !why.isEmpty()) return why;
+                       return training.model() >= 0 ? QString() : QStringLiteral("Import an SDXL model first.");
+                   }});
+    commands.give("train.check", {[&training](const QString&) {
+                                      training.checkAgain();
+                                      return Ran::Done;
+                                  },
+                                  fields});
+    commands.give("train.start",
+                  {[&training](const QString&) { return training.start() ? Ran::Done : Ran::Failed; },
+                   [&training] { return training.whyNotStart(); }});
+    commands.give("train.stop", {[&training](const QString&) { return training.stop() ? Ran::Done : Ran::Failed; },
+                                 [&training] { return training.whyNotStop(); }});
+    commands.give("train.removefiles", {[&training](const QString& name) {
+                                            return training.remove(name, train::RunRemoval::FilesOnly) ? Ran::Done
+                                                                                                       : Ran::Failed;
+                                        },
+                                        [&training] { return training.whyNotRemove(); }});
+    commands.give("train.delete", {[&training](const QString& name) {
+                                       return training.remove(name, train::RunRemoval::Everything) ? Ran::Done
+                                                                                                   : Ran::Failed;
+                                   },
+                                   [&training] { return training.whyNotRemove(); }});
+    for (const auto signal : {&TrainPage::formChanged, &TrainPage::checksChanged, &TrainPage::runChanged})
+        QObject::connect(&training, signal, &commands, &Commands::refresh);
+    QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
     QObject::connect(&dataset, &DatasetImages::stepChanged, &commands, &Commands::refresh);
     commands.give("library.todataset", {[&dataset](const QString& folder) {
                                             return dataset.addSelected(folder) ? Ran::Done : Ran::Failed;
@@ -1095,6 +1157,27 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
             shell.show(Shell::Create);
             return true;
         });
+    TrainPage     training(
+        session, pipeline, dataset, jobs, raise,
+        [&activity](const QString& title, const QString& note, const QString& cancel) {
+            activity.setTask(title, note, cancel);
+        },
+        // The import and a change of the Python packages use what the training
+        // uses, and Activity's one place for a task of the frame.
+        [&importer, &settings] {
+            if (importer.running()) return QStringLiteral("An import is running.");
+            if (settings.pythonRunning()) return QStringLiteral("The Python packages are being changed.");
+            return QString();
+        },
+        // A LoRA written or removed: the list read now, the watch would in a second.
+        [&disk] { disk.lookNow(); });
+    // While a training runs the card is its own: every job is refused.
+    jobs.setCardHolder([&training] { return training.cardHolder(); });
+    const auto trainingShown = [&shell, &dataset, &training] {
+        training.setShown(shell.screen() == Shell::Train && dataset.step() == DatasetImages::Train);
+    };
+    QObject::connect(&shell, &Shell::screenChanged, &training, trainingShown);
+    QObject::connect(&dataset, &DatasetImages::stepChanged, &training, trainingShown);
     // The search and the door name each other through functions: the search
     // is made first, and asks a door that is there by the time it is opened.
     Commands* door = nullptr;
@@ -1117,6 +1200,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
                      upscale, library, libraryView, trash, pair, favourites, settings, models, importer, dataset, captions,
+                     training,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -1165,6 +1249,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"importer", QVariant::fromValue(&importer)},
                                      {"dataset", QVariant::fromValue(&dataset)},
                                      {"captions", QVariant::fromValue(&captions)},
+                                     {"training", QVariant::fromValue(&training)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

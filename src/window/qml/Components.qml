@@ -433,6 +433,26 @@ Window {
                         about: "Its folder is not there: D:\\models\\dreamshaper_8. Forget takes it out of the list; nothing on disk is touched."
                     }
                 }
+                Heading { text: "A training made before" }
+                Column {
+                    spacing: Theme.space8
+
+                    TrainingRow {
+                        width: Theme.trainFormWidth
+                        name: "kael_tw"; canFiles: true
+                        facts: "2026-12-10 14:32, 23 images, 2,300 steps, on animagine-xl-4.0"
+                        status: "in the LoRA list (file 10 of 10, the last), 1.2 GB"
+                        deleteAsk: "Delete kael_tw and its LoRA, 1.2 GB?"
+                        filesAsk: "Remove its 10 files, 850 MB? The LoRA stays."
+                    }
+                    TrainingRow {
+                        width: Theme.trainFormWidth
+                        name: "old_try"; other: true
+                        facts: "nothing is known of this training"
+                        status: "stopped at step 460 of 2,300, 2 files, not in the LoRA list, 170 MB"
+                        deleteAsk: "Delete old_try, 170 MB?"
+                    }
+                }
                 Heading { text: "Card opened by a control" }
                 PushButton {
                     text: "Open"
