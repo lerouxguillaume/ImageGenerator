@@ -39,6 +39,11 @@ std::string meterTip(const GpuMemory& m);
 // "not detected".
 std::string describe(const GpuMemory& m);
 
+// For the Settings page, which says what the card is and not how full it is
+// now (the meter of the top bar does): "NVIDIA GeForce RTX 4070 SUPER, 12.0 GB",
+// or "No NVIDIA card detected".
+std::string cardLine(const GpuMemory& m);
+
 // Can something that needs `neededMb` more be expected to fit now? `marginMb`
 // is kept free on top (the driver and the desktop move by a few hundred MiB).
 // Unknown when nothing is detected: the caller then has nothing to go by.

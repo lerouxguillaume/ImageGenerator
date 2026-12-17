@@ -21,6 +21,13 @@ void Activity::setOpen(bool open) {
     refresh();
 }
 
+void Activity::setTask(const QString& title, const QString& note) {
+    if (title == taskTitle_ && note == taskNote_) return;
+    taskTitle_ = title;
+    taskNote_  = title.isEmpty() ? QString() : note;
+    refresh();
+}
+
 void Activity::refresh() {
     // An error that comes while the panel is open is seen there. markSeen()
     // says so through keptChanged, which comes back here with nothing left
@@ -29,6 +36,7 @@ void Activity::refresh() {
 
     QVariantList running;
     if (jobs_.busy()) running.push_back(QVariantMap{{"title", jobs_.title()}, {"note", jobs_.stage()}});
+    if (!taskTitle_.isEmpty()) running.push_back(QVariantMap{{"title", taskTitle_}, {"note", taskNote_}});
     QVariantList waiting;
     for (const jobs::Waiting& request : jobs_.line().entries())
         waiting.push_back(QVariantMap{{"id", request.id},

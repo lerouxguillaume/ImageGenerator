@@ -19,6 +19,8 @@ public:
     // written under the header of each log file opened after this call. Set
     // by main() before open(): the logger knows nothing of the build.
     static void setBuildLine(const std::string& line);
+    // That line, "" before it is set: for the window's Settings page.
+    static std::string buildLine();
 
     // Names the lines the current thread logs while it lives ("job 3",
     // "import", "thumbs"), then puts back the tag of before. The window's

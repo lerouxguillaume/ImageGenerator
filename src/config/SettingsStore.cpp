@@ -72,21 +72,4 @@ bool Store::change(const std::function<void(AppConfig&)>& edit) {
     return changed;
 }
 
-FolderChange Store::setFolders(const Folders& folders) {
-    const AppConfig before = config_;
-    change([&folders](AppConfig& c) {
-        c.outputDir               = folders.outputDir;
-        c.loraBaseDir             = folders.loraDir;
-        c.upscalerDir             = folders.upscalerDir;
-        c.promptEnhancer.modelDir = folders.llmDir;
-        c.promptEnhancer.enabled  = !folders.llmDir.empty();
-    });
-    FolderChange changed;
-    changed.output   = config_.outputDir != before.outputDir;
-    changed.lora     = config_.loraBaseDir != before.loraBaseDir;
-    changed.upscaler = config_.upscalerDir != before.upscalerDir;
-    changed.llm      = config_.promptEnhancer.modelDir != before.promptEnhancer.modelDir;
-    return changed;
-}
-
 } // namespace settings

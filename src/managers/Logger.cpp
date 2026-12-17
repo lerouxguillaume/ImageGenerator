@@ -77,6 +77,11 @@ void Logger::setBuildLine(const std::string& line) {
     s_buildLine = line;
 }
 
+std::string Logger::buildLine() {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    return s_buildLine;
+}
+
 Logger::ThreadTag::ThreadTag(std::string tag) : before_(std::move(t_tag)) { t_tag = std::move(tag); }
 Logger::ThreadTag::~ThreadTag() { t_tag = std::move(before_); }
 

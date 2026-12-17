@@ -136,6 +136,9 @@ void LibraryImages::restored(const std::vector<std::string>& files) {
     for (const std::string& file : files) {
         const std::filesystem::path path(file);
         std::error_code             ec;
+        // Undo puts an image back in the folder it was deleted from, which
+        // is not this one when Settings changed the folder since.
+        if (!std::filesystem::equivalent(path.parent_path(), seen_.folder, ec)) continue;
         const auto                  date = std::filesystem::last_write_time(path, ec);
         const std::string           name = path.filename().string();
         if (ec || library::rowOf(name, all_) >= 0) continue;

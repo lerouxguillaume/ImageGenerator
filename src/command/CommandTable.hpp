@@ -271,6 +271,28 @@ inline constexpr Spec kCommands[] = {
     {.id = "library.copy", .title = "Copy the open image", .screen = Screen::Library, .icon = "copy"},
     {.id = "library.delete", .title = "Delete the open image, or the selected ones", .screen = Screen::Library, .kind = Kind::Asks,
      .shortcut = "Delete", .icon = "trash", .everywhere = false},
+    // The folders of Settings, each typed into its field; one, by its id
+    // (settings::kFolders), chosen in the system's chooser or opened there.
+    {.id = "settings.images", .title = "Type the folder of the images", .screen = Screen::Settings,
+     .takes = Takes::Typed},
+    {.id = "settings.loras", .title = "Type the folder of the LoRAs", .screen = Screen::Settings,
+     .takes = Takes::Typed},
+    {.id = "settings.upscalers", .title = "Type the folder of the upscalers", .screen = Screen::Settings,
+     .takes = Takes::Typed},
+    {.id = "settings.guides", .title = "Type the folder of the guides", .screen = Screen::Settings,
+     .takes = Takes::Typed},
+    {.id = "settings.detectors", .title = "Type the folder of the detectors", .screen = Screen::Settings,
+     .takes = Takes::Typed},
+    {.id = "settings.choose", .title = "Choose a folder", .screen = Screen::Settings, .takes = Takes::Value,
+     .control = false},
+    {.id = "settings.open", .title = "Open a folder", .screen = Screen::Settings, .takes = Takes::Value,
+     .control = false},
+    // The two buttons of the row of the import's Python packages
+    // (pyenv::switchRow): a download of 2 GB, or its removal.
+    {.id = "settings.python", .title = "Change the import's Python packages", .screen = Screen::Settings,
+     .kind = Kind::Asks},
+    {.id = "settings.pythonother", .title = "Change the import's Python packages, the other way",
+     .screen = Screen::Settings, .kind = Kind::Asks},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},
     {.id = "nav.library", .title = "Open the Library", .icon = "library"},
     {.id = "nav.train", .title = "Open Train", .icon = "train"},

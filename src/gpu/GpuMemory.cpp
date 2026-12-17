@@ -38,6 +38,11 @@ std::string describe(const GpuMemory& m) {
          + gb(m.totalMb) + " GB used (" + gb(m.freeMb()) + " GB free)";
 }
 
+std::string cardLine(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return "No NVIDIA card detected";
+    return (m.name.empty() ? std::string("NVIDIA card") : m.name) + ", " + gb(m.totalMb) + " GB";
+}
+
 Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb) {
     if (!m.detected || m.totalMb <= 0) return Fit::Unknown;
     return m.freeMb() >= std::max<std::int64_t>(neededMb, 0) + std::max<std::int64_t>(marginMb, 0)

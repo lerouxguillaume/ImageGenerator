@@ -91,6 +91,26 @@ Windows. "Windows" means it has to be seen there.
      shows the area again.
    - Compare at 980 x 640 with four images, turned over, one with regions, a guide and a
      long prompt. Expected: the settings scroll, each name under its label.
+6. Settings (`roadmap_ui.md`, step 7, piece 1), on Windows:
+   - Each folder's `Choose…`: the system's chooser opens at the folder in use (a relative
+     one from the app's folder); a folder chosen is written with backslashes and taken at
+     once: a LoRA put in the new LoRA folder is in Create's list within a second.
+   - The images folder typed as `C:/<folder>/out` (a folder that is there), Enter, the app
+     closed and started again. Expected: `config.json` has it as typed, the log's
+     `Config loaded:` line has backslashes, the Library shows that folder.
+   - A folder that is not there typed in any row. Expected: under it, `There is no folder
+     at ...` in red; the folder in use stays (the log says `not taken`).
+   - `Open` on each row: Explorer opens the folder; on a folder that is not there yet
+     (the images folder before the first image): a notice says so.
+   - An image deleted in the Library, the images folder changed in Settings, then
+     `Undo the last delete` (the notice's Undo, or the search). Expected: the image is
+     back in the first folder, not in the new one, and the Library of the new folder
+     does not show it.
+   - The row `Python packages`: the state; `Install CUDA packages` asks again before it
+     starts, `Not now` leaves it; started, Activity shows `CUDA packages for the import`
+     with pip's last line, `Cancel` stops it; at the end a notice. (On a box where the
+     change is not wanted: only the ask and `Not now`.)
+   - `This computer`: the card's name and memory, and the build as `--version` prints it.
 
 ## To report if ever seen
 

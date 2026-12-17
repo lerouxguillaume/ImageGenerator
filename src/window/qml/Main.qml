@@ -26,6 +26,7 @@ Window {
     required property LibraryView libraryView
     required property TrashImages trash
     required property CompareImages pair
+    required property SettingsPage settings
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -104,7 +105,7 @@ Window {
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
         LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Models; title: "Models" }
-        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; title: "Settings" }
+        SettingsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; settings: root.settings }
     }
     AssistantPanel {
         id: assistant

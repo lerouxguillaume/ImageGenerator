@@ -126,6 +126,7 @@ set(DOMAIN_SOURCES
     src/catalogs/CatalogWatcher.cpp
     src/config/AppConfig.cpp
     src/config/SettingsStore.cpp
+    src/config/SettingsFolders.cpp
     src/sd/core/SdModelConfig.cpp
     src/sd/core/ExecutionPlan.cpp
     src/sd/core/OrtFailure.cpp
@@ -306,6 +307,7 @@ set(WINDOW_SOURCES
     src/window/RegionBoxes.cpp
     src/window/RunSettings.cpp
     src/window/Session.cpp
+    src/window/SettingsPage.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
@@ -373,6 +375,7 @@ set(WINDOW_QML
     ScrollMark.qml
     SelectionBar.qml
     SegmentedControl.qml
+    SettingsScreen.qml
     Slider.qml
     TextBox.qml
     TickBox.qml

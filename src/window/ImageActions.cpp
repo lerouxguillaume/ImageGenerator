@@ -180,11 +180,14 @@ std::vector<std::string> ImageActions::undo() {
     std::vector<std::string> lost;
     for (const std::string& file : files) {
         // By its name: another program (the delete command) can have deleted
-        // others since.
-        const std::string       name = std::filesystem::path(file).filename().string();
-        const auto              last = gallery::lastDeleted(outputDir(), name);
+        // others since. In the folder it was deleted from, which is the
+        // output folder of that moment: Settings may have changed it since.
+        const std::string       name   = std::filesystem::path(file).filename().string();
+        const std::string       parent = std::filesystem::path(file).parent_path().string();
+        const std::string       folder = parent.empty() ? outputDir() : parent;
+        const auto              last   = gallery::lastDeleted(folder, name);
         const gallery::Restored restored =
-            last ? gallery::restore(*last, outputDir()) : gallery::Restored{false, "", "It is no longer in the trash."};
+            last ? gallery::restore(*last, folder) : gallery::Restored{false, "", "It is no longer in the trash."};
         if (restored.ok) {
             Logger::info("Image restored: " + restored.path);
             back.push_back(file);

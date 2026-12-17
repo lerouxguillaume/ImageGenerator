@@ -37,6 +37,10 @@ public:
     bool alert() const { return alert_; }
     bool open() const { return open_; }
     void setOpen(bool open);
+    // A job of the frame that is not a request of the line (the Python
+    // packages of Settings): its title and what it is doing, shown after the
+    // job that runs; an empty title when it is over.
+    void setTask(const QString& title, const QString& note);
 
 signals:
     void runningChanged();
@@ -52,6 +56,8 @@ private:
     JobQueue&    jobs_;
     QVariantList running_;
     QVariantList waiting_;
+    QString      taskTitle_;
+    QString      taskNote_;
     int          count_ = 0;
     bool         alert_ = false;
     bool         open_  = false;

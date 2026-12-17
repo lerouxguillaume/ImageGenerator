@@ -6,6 +6,7 @@
 
 #include "config/AppConfig.hpp"
 #include "config/SettingsStore.hpp"
+#include "config/SettingsFolders.hpp"
 #include "catalogs/CatalogWatcher.hpp"
 #include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
@@ -510,28 +511,45 @@ void testSettingsStore(const fs::path& tmp) {
         CHECK(fs::exists(file) && fileJson().at("upscalerId") == "anime_x4");
     }
 
-    // Save of the Settings window: what the window must read again.
+    // A folder of the Settings page: the setting it is, kept as typed; a
+    // folder edited outside the app and typed back as the window had it
+    // changes nothing.
     {
         settings::Store store(path);
         const AppConfig& c = store.get();
-        settings::FolderChange changed =
-            store.setFolders({c.outputDir, c.loraBaseDir, c.upscalerDir, c.promptEnhancer.modelDir});
-        CHECK(!changed.any());
-        changed = store.setFolders({"out", c.loraBaseDir, c.upscalerDir, "llm/phi"});
-        CHECK(changed.output && changed.llm && !changed.lora && !changed.upscaler);
-        CHECK(c.outputDir == "out" && c.promptEnhancer.enabled && c.promptEnhancer.modelDir == "llm/phi");
-        changed = store.setFolders({"out", "my loras", "my upscalers", ""});
-        CHECK(!changed.output && changed.lora && changed.upscaler && changed.llm);
-        CHECK(!c.promptEnhancer.enabled && c.promptEnhancer.modelDir.empty());
-        CHECK(fileJson().at("loraBaseDir") == "my loras" && fileJson().at("upscalerDir") == "my upscalers");
-
-        // A folder edited outside the app and typed back as the window had it:
-        // nothing for the window to read again.
+        for (const settings::FolderSpec& spec : settings::kFolders) {
+            CHECK(settings::folderOf(spec.id) == spec.folder && settings::specOf(spec.folder).id == spec.id);
+        }
+        CHECK(!settings::folderOf("llm") && !settings::folderOf(""));
+        CHECK(&settings::valueOf(c, settings::Folder::Images) == &c.outputDir
+              && &settings::valueOf(c, settings::Folder::Loras) == &c.loraBaseDir
+              && &settings::valueOf(c, settings::Folder::Upscalers) == &c.upscalerDir
+              && &settings::valueOf(c, settings::Folder::Guides) == &c.controlnetDir
+              && &settings::valueOf(c, settings::Folder::Detectors) == &c.detectorDir);
+        CHECK(store.change([](AppConfig& a) { settings::valueOf(a, settings::Folder::Guides) = "C:/nets/guides"; }));
+        CHECK(fileJson().at("controlnetDir") == "C:/nets/guides");
         nlohmann::json j = fileJson();
-        j["outputDir"] = "elsewhere";
+        j["controlnetDir"] = "elsewhere";
         writeOutside(j.dump(4));
-        changed = store.setFolders({"out", "my loras", "my upscalers", ""});
-        CHECK(!changed.any() && c.outputDir == "out" && fileJson().at("outputDir") == "out");
+        CHECK(!store.change([](AppConfig& a) { settings::valueOf(a, settings::Folder::Guides) = "C:/nets/guides"; }));
+        CHECK(c.controlnetDir == "C:/nets/guides" && fileJson().at("controlnetDir") == "C:/nets/guides");
+    }
+
+    // Whether a folder typed can be taken: there, relative to the app's folder
+    // or absolute; nothing is made for one that is not.
+    {
+        const fs::path base = dir / "app";
+        fs::create_directories(base / "loras");
+        { std::ofstream(base / "notes.txt") << "x"; }
+        CHECK(settings::tidied("  loras \t") == "loras" && settings::tidied("   ").empty());
+        CHECK(settings::whyNotFolder("loras", base).empty() && settings::whyNotFolder(" loras ", base).empty());
+        CHECK(settings::whyNotFolder((base / "loras").string(), base).empty());
+        CHECK(settings::whyNotFolder("", base) == "Type a folder, or choose one.");
+        CHECK(settings::whyNotFolder("  ", base) == "Type a folder, or choose one.");
+        CHECK(settings::whyNotFolder("notes.txt", base).find("is a file, not a folder.") != std::string::npos);
+        const std::string missing = settings::whyNotFolder("lora", base);
+        CHECK(missing.find("There is no folder at ") == 0 && missing.find("lora") != std::string::npos);
+        CHECK(!fs::exists(base / "lora"));
     }
 
     // A write that fails: the settings in memory are the new ones, the reason
@@ -579,6 +597,7 @@ void testGpuMemory() {
     CHECK(m.freeMb() == 11177);
     CHECK(meterTip(m) == "Graphics memory: 1.1 of 12.0 GB");
     CHECK(describe(m) == "NVIDIA GeForce RTX 4070 SUPER, 1.1 of 12.0 GB used (10.9 GB free)");
+    CHECK(cardLine(m) == "NVIDIA GeForce RTX 4070 SUPER, 12.0 GB" && cardLine(none) == "No NVIDIA card detected");
     CHECK(levelOf(m) == Level::Normal);
 
     // Levels at 75 % and 90 %.

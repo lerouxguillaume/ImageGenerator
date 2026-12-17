@@ -29,6 +29,15 @@ void DiskWatch::start() {
     timer_.start();
 }
 
+void DiskWatch::lookNow() {
+    // Every list read again, as the Save of the window of before did: the
+    // tick of a second ago would otherwise put this look off.
+    watcher_.readAgain();
+    const catalogs::Changed changed = look();
+    if (changed.models) emit modelsChanged();
+    tell(changed);
+}
+
 void DiskWatch::tell(const catalogs::Changed& changed) {
     if (changed.loras) emit lorasChanged();
     if (changed.upscalers) emit upscalersChanged();

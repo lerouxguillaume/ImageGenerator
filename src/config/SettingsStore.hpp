@@ -1,7 +1,7 @@
 #pragma once
 // The window's settings (config.json): the one object that holds them and the
 // one place that writes them. A screen reads them through get() and changes
-// them through change() or setFolders(); AppConfig::save is called from
+// them through change(); AppConfig::save is called from
 // nowhere else. A command never writes them (headless/CommandSettings.hpp).
 //
 // What the store guarantees:
@@ -30,23 +30,6 @@
 
 namespace settings {
 
-// The folders of the Settings window, as typed.
-struct Folders {
-    std::string outputDir;
-    std::string loraDir;
-    std::string upscalerDir;
-    std::string llmDir;     // empty: no prompt enhancer
-};
-
-// Which of them are no longer what the window had: what it must read again.
-struct FolderChange {
-    bool output   = false;
-    bool lora     = false;
-    bool upscaler = false;
-    bool llm      = false;
-    bool any() const { return output || lora || upscaler || llm; }
-};
-
 class Store {
 public:
     // Reads `file` as a start does (AppConfig::load: defaults without one, the
@@ -64,10 +47,6 @@ public:
     // the file holds. True when the settings in memory changed (by the edit,
     // or by a file edited outside the app that was read again first).
     bool change(const std::function<void(AppConfig&)>& edit);
-
-    // Save of the Settings window: the four folders, the prompt enhancer on
-    // when it has one. Says which the window must read again.
-    FolderChange setFolders(const Folders& folders);
 
 private:
     // The file's date and size: enough to tell that it is not the one read or

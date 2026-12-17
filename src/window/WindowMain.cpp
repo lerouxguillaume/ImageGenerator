@@ -24,6 +24,7 @@
 #include "PromptDraft.hpp"
 #include "RegionBoxes.hpp"
 #include "RunSettings.hpp"
+#include "SettingsPage.hpp"
 #include "ShownImage.hpp"
 #include "UpscaleChoice.hpp"
 #include "Session.hpp"
@@ -145,7 +146,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
-                  std::function<bool(const std::string&)> openImage,
+                  SettingsPage& settings, std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -742,6 +743,19 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     instant("nav.models", [&shell] { shell.show(Shell::Models); });
     instant("nav.settings", [&shell] { shell.show(Shell::Settings); });
     instant("nav.assistant", [&shell] { shell.setAssistantOpen(!shell.assistantOpen()); });
+    commands.give("settings.choose",
+                  {[&settings](const QString& id) { return settings.choose(id) ? Ran::Done : Ran::Failed; }, {}});
+    commands.give("settings.open",
+                  {[&settings](const QString& id) { return settings.open(id) ? Ran::Done : Ran::Failed; }, {}});
+    commands.give("settings.python", {[&settings](const QString&) {
+                                          return settings.pythonButton(true) ? Ran::Done : Ran::Failed;
+                                      },
+                                      [&settings] { return settings.whyNotPython(true); }});
+    commands.give("settings.pythonother", {[&settings](const QString&) {
+                                               return settings.pythonButton(false) ? Ran::Done : Ran::Failed;
+                                           },
+                                           [&settings] { return settings.whyNotPython(false); }});
+    QObject::connect(&settings, &SettingsPage::pythonChanged, &commands, &Commands::refresh);
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });
@@ -934,6 +948,11 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
     CardQuestion  question(pipeline, options.busyCard);
     Activity      activity(notices, jobs);
+    SettingsPage  settings(session, raise, [&gpuMeter] { return gpuMeter.reading(); },
+                           [&activity](const QString& title, const QString& note) { activity.setTask(title, note); });
+    QObject::connect(&shell, &Shell::screenChanged, &settings,
+                     [&shell, &settings] { settings.setShown(shell.screen() == Shell::Settings); });
+    QObject::connect(&gpuMeter, &GpuMeter::changed, &settings, &SettingsPage::readCard);
     // The search and the door name each other through functions: the search
     // is made first, and asks a door that is there by the time it is opened.
     Commands* door = nullptr;
@@ -955,7 +974,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, trash, pair, favourites,
+                     upscale, library, libraryView, trash, pair, favourites, settings,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -963,6 +982,11 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      activity,
                      palette);
     if (!options.components) disk.start();
+    // Another folder of a list: read now. Another image folder is read by the
+    // Library when it is shown (LibraryImages::look).
+    QObject::connect(&settings, &SettingsPage::folderChanged, &disk, [&disk](settings::Folder changed) {
+        if (changed != settings::Folder::Images) disk.lookNow();
+    });
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QLatin1String(LibraryThumbs::kName), new LibraryThumbs);   // the engine's from here
@@ -994,6 +1018,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"libraryView", QVariant::fromValue(&libraryView)},
                                      {"trash", QVariant::fromValue(&trash)},
                                      {"pair", QVariant::fromValue(&pair)},
+                                     {"settings", QVariant::fromValue(&settings)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

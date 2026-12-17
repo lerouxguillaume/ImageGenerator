@@ -563,10 +563,19 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    proposed to Guillaume first. Import is a simple screen for the import there is today
    (a file, its progress, the result or why not): decided 2026-12-17, in place of one
    designed for the PyTorch import, which comes with the change of engine, after the
-   merge (`research_runtime_report.md`). No profiles ("Open decisions").
-   To check on Windows then: an output
-   folder typed as `C:/<folder>/out` in Settings, saved, the app started again: the
-   log's `Config loaded:` line with backslashes, `config.json` as typed.
+   merge (`research_runtime_report.md`). No profiles ("Open decisions"); the preset code
+   was removed first (`7cf9ade`).
+   1. **Settings:** built. The five folders (images, LoRAs, upscalers, guides,
+      detectors: all of them here, Guillaume's choice over a folder per tab of Models),
+      each typed or chosen in the system's chooser and opened in Explorer; one that is
+      not there is refused with its reason and the one in use stays; a change is made
+      at once, with no Save, and the lists are read again. The Python packages of the
+      import (light or CUDA), as in the window of before, the change shown in Activity.
+      The graphics card and the build. An Undo after a change of the images folder puts
+      the image back in the folder it was deleted from. Left out: the LLM folder (with
+      Enhance, which has no place yet), the assistant's rows of the prototype, the
+      default steps and guidance and the values per model (in `config.json` by hand).
+      Its checks on Windows: `qa.md`.
 8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
    dataset" of the Library's selection (from step 6). To check on
    Windows then (left from QA passes 34 and 36): with a model loaded by a generation,

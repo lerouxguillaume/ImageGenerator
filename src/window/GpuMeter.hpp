@@ -35,6 +35,7 @@ public:
     QString tip() const { return tip_; }
     // The card's whole memory in MiB; 0: none is detected.
     long long cardMb() const { return monitor_.latest().totalMb; }
+    gpu::GpuMemory reading() const { return monitor_.latest(); }
 
 signals:
     void changed();
