@@ -60,60 +60,50 @@ std::vector<std::string> withRecent(std::vector<std::string> recent, const std::
     return recent;
 }
 
-GridLayout gridLayout(float width, std::size_t count) {
-    GridLayout l;
-    l.columns = std::max(1, static_cast<int>(std::floor((width + kGridGap) / (kGridCell + kGridGap))));
-    l.rows    = static_cast<int>((count + static_cast<std::size_t>(l.columns) - 1)
-                                 / static_cast<std::size_t>(l.columns));
-    l.height  = l.rows == 0 ? 0.f
-              : static_cast<float>(l.rows) * (kGridCell + kGridLabel + kGridGap) - kGridGap;
-    return l;
+std::string datasetName(const std::string& folder) {
+    fs::path p(folder);
+    if (!p.has_filename()) p = p.parent_path();   // "a/b/": the name is "b"
+    const std::u8string name = p.filename().u8string();
+    return {name.begin(), name.end()};
 }
 
-GridBox gridBox(const GridLayout& layout, std::size_t index) {
-    const std::size_t columns = static_cast<std::size_t>(std::max(1, layout.columns));
-    const std::size_t row     = index / columns;   // whole rows above it
-    return {static_cast<float>(index % columns) * (kGridCell + kGridGap),
-            static_cast<float>(row) * (kGridCell + kGridLabel + kGridGap),
-            kGridCell, kGridCell + kGridLabel};
+fs::path newDatasetRoot(const std::vector<std::string>& recent) {
+    if (recent.empty()) return {};
+    fs::path p(recent.front());
+    if (!p.has_filename()) p = p.parent_path();
+    return p.parent_path();
 }
 
-float gridMaxScroll(const GridLayout& layout, float viewHeight) {
-    return std::max(0.f, layout.height - std::max(0.f, viewHeight));
+std::string datasetNameRefusal(std::string_view name) {
+    if (name.empty()) return "Type a name for the dataset.";
+    if (!validDatasetName(name))
+        return "A folder cannot be named so: no / \\ : * ? \" < > |, and no dot or space at its ends.";
+    return {};
 }
 
-GridRange gridVisible(const GridLayout& layout, std::size_t count, float scroll, float viewHeight) {
-    if (count == 0 || viewHeight <= 0.f || layout.rows == 0) return {};
-    const float       rowStep = kGridCell + kGridLabel + kGridGap;
-    const std::size_t columns = static_cast<std::size_t>(std::max(1, layout.columns));
-    const float       top     = std::max(0.f, scroll);
-    // A row is in view while its box (without the gap under it) crosses the region.
-    const std::size_t firstRow = static_cast<std::size_t>(
-        std::max(0.f, std::floor((top - (rowStep - kGridGap)) / rowStep) + 1.f));
-    const std::size_t endRow   = static_cast<std::size_t>(std::ceil((top + viewHeight) / rowStep));
-    GridRange r;
-    r.first = std::min(count, firstRow * columns);
-    r.last  = std::min(count, endRow * columns);
-    if (r.last < r.first) r.last = r.first;
-    return r;
+std::string newDatasetRefusal(const fs::path& root, std::string_view name) {
+    if (std::string why = datasetNameRefusal(name); !why.empty()) return why;
+    std::error_code ec;
+    if (root.empty() || !fs::is_directory(root, ec)) return "There is no folder at " + root.string() + " to make it in.";
+    const fs::path folder = root / fs::path(std::u8string(name.begin(), name.end()));
+    if (fs::exists(folder, ec)) return "There is already a folder named so in " + root.string() + ".";
+    return {};
 }
 
-std::size_t gridCellAt(const GridLayout& layout, std::size_t count, float x, float y) {
-    if (x < 0.f || y < 0.f || count == 0) return kNoCell;
-    const float colStep = kGridCell + kGridGap;
-    const float rowStep = kGridCell + kGridLabel + kGridGap;
-    const std::size_t column = static_cast<std::size_t>(x / colStep);
-    const std::size_t row    = static_cast<std::size_t>(y / rowStep);
-    if (column >= static_cast<std::size_t>(std::max(1, layout.columns))) return kNoCell;
-    if (x - static_cast<float>(column) * colStep >= kGridCell) return kNoCell;               // the gap beside
-    if (y - static_cast<float>(row) * rowStep >= kGridCell + kGridLabel) return kNoCell;     // the gap under
-    const std::size_t index = row * static_cast<std::size_t>(std::max(1, layout.columns)) + column;
-    return index < count ? index : kNoCell;
+ImageMark markOf(const DatasetImage& image) {
+    if (!image.hasCaption()) return ImageMark::NoCaption;
+    return image.leftOut ? ImageMark::LeftOut : ImageMark::Used;
 }
 
-GridBox gridTickBox(const GridBox& cell) {
-    constexpr float side = 22.f, inset = 5.f;
-    return {cell.x + cell.w - side - inset, cell.y + inset, side, side};
+std::string captionLine(const DatasetImage& image) {
+    return image.hasCaption() ? image.caption : "Needs a caption";
+}
+
+std::string addedLine(std::size_t added, int failed, const std::string& firstError, const std::string& dataset) {
+    if (added == 0 && failed <= 0) return {};
+    std::string line = plural(added, "image", "images") + " added to " + dataset;
+    if (failed > 0) line += "; " + std::to_string(failed) + " not copied: " + firstError;
+    return line;
 }
 
 std::string tokensLine(int tokens) {

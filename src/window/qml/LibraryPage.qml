@@ -20,6 +20,8 @@ Item {
     required property LibraryView view
     required property TrashImages trash
     required property CompareImages pair
+    // Train's: the datasets the selection can be copied into.
+    required property DatasetImages dataset
     readonly property bool atGrid: !trash.open && !pair.open
     // An image is open over it.
     readonly property bool under: view.large
@@ -316,6 +318,9 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.space16
         text: page.images.selectedText
+        datasets: page.dataset.recentNames
+        datasetFolders: page.dataset.recentFolders
+        onDatasetPicked: (row) => Commands.run("library.todataset", page.dataset.recentFolderAt(row))
     }
     Connections {
         target: page.trash

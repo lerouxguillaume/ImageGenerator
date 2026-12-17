@@ -312,6 +312,7 @@ set(WINDOW_SOURCES
     src/window/ImportPage.cpp
     src/window/ModelsPage.cpp
     src/window/SettingsPage.cpp
+    src/window/DatasetImages.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
@@ -334,6 +335,7 @@ set(WINDOW_QML
     ColourPicker.qml
     Components.qml
     CountButton.qml
+    DatasetTile.qml
     Field.qml
     FocusRing.qml
     Icon.qml
@@ -389,6 +391,7 @@ set(WINDOW_QML
     TickMark.qml
     Tooltip.qml
     TopBar.qml
+    TrainScreen.qml
 )
 
 # The text's font, in src/window/fonts/: Inter 4.1, the four weights the tokens

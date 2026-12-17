@@ -317,6 +317,27 @@ inline constexpr Spec kCommands[] = {
     {.id = "import.cancel", .title = "Cancel the import", .screen = Screen::Models},
     {.id = "import.use", .title = "Use the imported model in Create", .screen = Screen::Models},
     {.id = "import.log", .title = "Open the folder of the import's log", .screen = Screen::Models},
+    // The dataset of Train (window::DatasetImages): one opened last, by its
+    // folder; a folder chosen; a new one, by its name; its folder shown.
+    // Images added: chosen, or given (their paths, one a line: a drop); one,
+    // by its file's name, taken out of the training or back in.
+    {.id = "train.dataset", .title = "Open a dataset", .screen = Screen::Train, .takes = Takes::Value,
+     .control = false},
+    {.id = "train.openfolder", .title = "Open a folder as a dataset", .screen = Screen::Train, .control = false,
+     .icon = "train"},
+    {.id = "train.newdataset", .title = "Make a new dataset", .screen = Screen::Train, .takes = Takes::Value,
+     .control = false},
+    {.id = "train.showfolder", .title = "Show the dataset's folder", .screen = Screen::Train, .control = false,
+     .icon = "train"},
+    {.id = "train.add", .title = "Add images to the dataset", .screen = Screen::Train, .icon = "plus"},
+    {.id = "train.addfiles", .title = "Add files to the dataset", .screen = Screen::Train, .takes = Takes::Value,
+     .control = false},
+    {.id = "train.leaveout", .title = "Take an image out of the training, or back in", .screen = Screen::Train,
+     .takes = Takes::Value, .control = false},
+    // The Library's selection copied into a dataset, by its folder; "": the
+    // chooser asks which.
+    {.id = "library.todataset", .title = "Add the selected images to a dataset", .screen = Screen::Library,
+     .takes = Takes::Value, .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},
     {.id = "nav.library", .title = "Open the Library", .icon = "library"},
     {.id = "nav.train", .title = "Open Train", .icon = "train"},

@@ -1394,11 +1394,11 @@ void testCommands() {
     CHECK(ids(match("gen")) == "create.generate");
     CHECK(ids(match("GEN")) == ids(match("gen")));
     // First the title that starts with it, then a word that does, then inside.
-    CHECK(ids(match("open")) == "library.tocreate nav.create nav.library nav.train nav.models nav.settings library.copy library.delete");
+    CHECK(ids(match("open")) == "library.tocreate train.openfolder nav.create nav.library nav.train nav.models nav.settings library.copy library.delete");
     CHECK(ids(match("lib")) == "create.inlibrary library.favourite nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.sheet library.showsheet library.compare library.turn library.trash library.restore library.favourite library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete library.othertools");
-    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall library.showsheet library.trash nav.assistant frame.activity create.guideshown");
-    CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.selectall library.sheet library.close models.import nav.assistant frame.activity"));
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.sheet library.showsheet library.compare library.turn library.trash library.restore library.favourite library.copy library.delete train.showfolder train.add nav.library nav.assistant activity.clear frame.undodelete library.othertools");
+    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall library.showsheet library.trash train.showfolder nav.assistant frame.activity create.guideshown");
+    CHECK(ids(match("a")).starts_with("train.add create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.selectall library.sheet library.close models.import train.openfolder nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");

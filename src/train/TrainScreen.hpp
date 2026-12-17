@@ -2,16 +2,17 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TrainChecks.hpp"
 #include "TrainDataset.hpp"
 
 // The rules of the Train screen that need no window: which folder can be
-// opened as a dataset, the list of the datasets opened last, where each image
-// of the grid goes, and the line that counts them. Covered by domain_tests.
-// The drawing is src/views/TrainView, the events src/controllers/TrainController
-// (docs/ui.md, "Train screen").
+// opened as a dataset, the list of the datasets opened last, where a new one
+// is made, what the grid says of an image, and the lines that count them.
+// Covered by domain_tests. The window reads them through window::DatasetImages
+// (docs/ui.md, "Train screen", is the SFML window's).
 namespace train {
 
 // ── Which folder ─────────────────────────────────────────────────────────────
@@ -34,49 +35,38 @@ inline constexpr std::size_t kMaxRecentDatasets = 6;
 // `folder` changes nothing.
 std::vector<std::string> withRecent(std::vector<std::string> recent, const std::string& folder);
 
-// ── The grid ─────────────────────────────────────────────────────────────────
-
-inline constexpr float kGridCell  = 150.f;   // side of an image's square
-inline constexpr float kGridLabel = 36.f;    // under it: the name, then the caption's start
-inline constexpr float kGridGap   = 10.f;
-
-// The grid of `count` images in a region `width` pixels wide: as many columns
-// of kGridCell as fit (one at least), rows filled from the left.
-struct GridLayout {
-    int   columns = 1;
-    int   rows    = 0;
-    float height  = 0.f;   // of all the rows; 0 without an image
-    bool operator==(const GridLayout&) const = default;
-};
-GridLayout gridLayout(float width, std::size_t count);
-
-struct GridBox {
-    float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
-    bool operator==(const GridBox&) const = default;
-};
-// Image `index` (row by row), from the grid's top left corner and before any
-// scroll: its square, with the label strip under it (`h` holds both).
-GridBox gridBox(const GridLayout& layout, std::size_t index);
-
-// How far the grid can be scrolled in a region `viewHeight` pixels tall.
-float gridMaxScroll(const GridLayout& layout, float viewHeight);
-
-// The images with a row in view when the grid is scrolled by `scroll`:
-// [first, last). Their thumbnails are the only ones read.
-struct GridRange {
-    std::size_t first = 0, last = 0;
-    bool operator==(const GridRange&) const = default;
-};
-GridRange gridVisible(const GridLayout& layout, std::size_t count, float scroll, float viewHeight);
-
-// The image under a point given from the grid's top left corner, the scroll
-// added: its square or its label strip. kNoCell in a gap or past the last one.
+// The image of a list that is none of them.
 inline constexpr std::size_t kNoCell = static_cast<std::size_t>(-1);
-std::size_t gridCellAt(const GridLayout& layout, std::size_t count, float x, float y);
 
-// The tick box of an image, in the top right corner of its square: a click in
-// it ticks, a click elsewhere on the image opens it.
-GridBox gridTickBox(const GridBox& cell);
+// The name a dataset is shown by: its folder's own ("a/b/" is "b").
+std::string datasetName(const std::string& folder);
+
+// ── A new dataset ────────────────────────────────────────────────────────────
+
+// Where "New dataset" makes its folder: beside the dataset opened last (the
+// parent of `recent`'s first). Empty when none was opened: the user is asked
+// where.
+std::filesystem::path newDatasetRoot(const std::vector<std::string>& recent);
+
+// Why no folder can be named `name`; empty when one can.
+std::string datasetNameRefusal(std::string_view name);
+// Why a dataset named `name` cannot be made in `root`; empty when it can.
+std::string newDatasetRefusal(const std::filesystem::path& root, std::string_view name);
+
+// ── An image of the grid ─────────────────────────────────────────────────────
+
+// Ticked: it goes into the training. Not ticked: the user took it out. No
+// caption: it cannot go, and has no tick.
+enum class ImageMark { Used, LeftOut, NoCaption };
+ImageMark markOf(const DatasetImage& image);
+
+// Under the image: its caption, or "Needs a caption".
+std::string captionLine(const DatasetImage& image);
+
+// After images were copied into a dataset: "3 images added to kael", and the
+// ones that could not be: "; 1 not copied: <why>". Empty when nothing was
+// given.
+std::string addedLine(std::size_t added, int failed, const std::string& firstError, const std::string& dataset);
 
 // ── The caption editor ───────────────────────────────────────────────────────
 

@@ -145,6 +145,24 @@ Windows. "Windows" means it has to be seen there.
      `Stopped. ...`; imported again: it resumes.
    - While it runs, `Install CUDA packages` in Settings: refused, `An import is running`.
    - The app closed during an import: it ends; the next start lists no half model.
+10. Train, the Images step (`roadmap_ui.md`, step 8, piece 1), on Windows, with the real
+    dataset (`kael`):
+    - Train opened: the dataset opened last is open, its images with a dot each, the
+      count above them; the tick of an image unticked and ticked again: `dataset.json`
+      follows, the count too.
+    - The chip's menu: the datasets opened last with their folders; `Open a folder…` at
+      the open one's folder; the output folder itself chosen: a notice says why, the
+      dataset in use stays; `Show the folder` opens it in Explorer.
+    - `New dataset…` with a name: the folder made beside the dataset opened last, open,
+      empty; a name with `:` or one already there: a notice, nothing made.
+    - `Add images…`: three images and the `.txt` of one chosen at once: copied, that one
+      with its caption, a notice `3 images added to ...`. The same files dropped from
+      Explorer: copied again as `_2`. A folder dropped: nothing, a notice.
+    - An image copied into the dataset's folder in Explorer, then the window clicked:
+      it is in the grid.
+    - In the Library, two images selected, `Add to a dataset`, a dataset of the menu:
+      copied (no caption), the notice's `Open` shows Train on that dataset; `Choose a
+      folder…` asks which.
 
 ## To report if ever seen
 

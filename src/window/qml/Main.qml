@@ -29,6 +29,7 @@ Window {
     required property SettingsPage settings
     required property ModelsPage models
     required property ImportPage importer
+    required property DatasetImages dataset
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -104,8 +105,8 @@ Window {
                 anchors.bottom: parent.bottom
             }
         }
-        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
-        LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair }
+        TrainScreen { anchors.fill: parent; visible: Shell.screen === Shell.Train; dataset: root.dataset }
+        LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair; dataset: root.dataset }
         ModelsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Models; models: root.models; importer: root.importer }
         SettingsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; settings: root.settings }
     }

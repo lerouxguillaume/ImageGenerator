@@ -14,6 +14,7 @@
 #include "ImageTools.hpp"
 #include "JobQueue.hpp"
 #include "LibraryImages.hpp"
+#include "DatasetImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "LibraryView.hpp"
 #include "LoraChoice.hpp"
@@ -148,7 +149,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
-                  SettingsPage& settings, ModelsPage& models, ImportPage& importer,
+                  SettingsPage& settings, ModelsPage& models, ImportPage& importer, DatasetImages& dataset,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -790,6 +791,35 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                                                          : QString();
                                  }});
     QObject::connect(&importer, &ImportPage::changed, &commands, &Commands::refresh);
+    commands.give("train.dataset", {[&dataset](const QString& folder) {
+                                        return dataset.openFolder(folder) ? Ran::Done : Ran::Failed;
+                                    },
+                                    {}});
+    instant("train.openfolder", [&dataset] { dataset.chooseFolder(); });
+    commands.give("train.newdataset", {[&dataset](const QString& name) {
+                                           return dataset.newDataset(name) ? Ran::Done : Ran::Failed;
+                                       },
+                                       {}});
+    commands.give("train.showfolder",
+                  {[&dataset](const QString&) { return dataset.showFolder() ? Ran::Done : Ran::Failed; },
+                   [&dataset] { return dataset.whyNotOpen(); }});
+    commands.give("train.add", {[&dataset](const QString&) { return dataset.chooseFiles() ? Ran::Done : Ran::Failed; },
+                                [&dataset] { return dataset.whyNotOpen(); }});
+    commands.give("train.addfiles",
+                  {[&dataset](const QString& paths) { return dataset.addFiles(paths) ? Ran::Done : Ran::Failed; },
+                   [&dataset] { return dataset.whyNotOpen(); }});
+    commands.give("train.leaveout", {[&dataset](const QString& name) {
+                                         return dataset.switchLeftOut(name) ? Ran::Done : Ran::Failed;
+                                     },
+                                     [&dataset] { return dataset.whyNotOpen(); }});
+    QObject::connect(&dataset, &DatasetImages::changed, &commands, &Commands::refresh);
+    commands.give("library.todataset", {[&dataset](const QString& folder) {
+                                            return dataset.addSelected(folder) ? Ran::Done : Ran::Failed;
+                                        },
+                                        [&library] {
+                                            return library.selected() > 0 ? QString()
+                                                                          : QStringLiteral("Select images first.");
+                                        }});
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });
@@ -980,6 +1010,17 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&library, &LibraryImages::folderRead, &trash, &TrashImages::readAgain);
     QObject::connect(&shell, &Shell::screenChanged, &library,
                      [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
+    DatasetImages dataset(
+        session,
+        [&notices](notice::Kind kind, const std::string& title, const std::string& text,
+                   const notice::Action& action) { notices.post(kind, title, text, action); },
+        [&library] { return library.selectedFiles(); });
+    QObject::connect(&shell, &Shell::screenChanged, &dataset,
+                     [&shell, &dataset] { dataset.setShown(shell.screen() == Shell::Train); });
+    // Files added to its folder by hand are seen when the window comes back.
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &dataset, [&dataset](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) dataset.readAgain();
+    });
     CardQuestion  question(pipeline, options.busyCard);
     Activity      activity(notices, jobs);
     SettingsPage  settings(session, raise, [&gpuMeter] { return gpuMeter.reading(); },
@@ -1027,7 +1068,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, trash, pair, favourites, settings, models, importer,
+                     upscale, library, libraryView, trash, pair, favourites, settings, models, importer, dataset,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -1074,6 +1115,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"settings", QVariant::fromValue(&settings)},
                                      {"models", QVariant::fromValue(&models)},
                                      {"importer", QVariant::fromValue(&importer)},
+                                     {"dataset", QVariant::fromValue(&dataset)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

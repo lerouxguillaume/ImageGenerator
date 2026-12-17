@@ -373,8 +373,16 @@ Window {
                 TickMark { ticked: true }
                 TickMark { }
                 Heading { text: "What is done with the selected images" }
-                SelectionBar { text: "3 selected" }
+                SelectionBar { text: "3 selected"; datasets: ["kael"]; datasetFolders: ["D:\\datasets\\kael"] }
                 SelectionBar { text: "3 selected"; trash: true }
+                Heading { text: "Image of a dataset: used, taken out, without a caption" }
+                Row {
+                    spacing: Theme.space12
+
+                    DatasetTile { width: Theme.libraryTile; name: "01.png"; caption: "kael_tw, standing, travel cloak"; mark: 0 }
+                    DatasetTile { width: Theme.libraryTile; name: "02.png"; caption: "kael_tw, sitting"; mark: 1 }
+                    DatasetTile { width: Theme.libraryTile; name: "03.png"; caption: "Needs a caption"; mark: 2 }
+                }
                 Heading { text: "Image of the trash" }
                 LibraryTile { width: Theme.libraryTile; height: width; name: "img_1.png"; note: "3 days ago"; hearted: false }
                 Heading { text: "What an image was made from: one that opens, one that is gone, the image itself" }

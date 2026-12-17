@@ -3,14 +3,21 @@ import QtQuick.Effects
 import ImageGenerator
 
 // What is done with the images selected in the Library, over the bottom of
-// its grid: how many they are, two side by side, a sheet of them, the trash, and the cross that
-// selects none. `trash`: they are in the trash, and what is done is to restore
-// them.
+// its grid: how many they are, two side by side, a sheet of them, a copy in a
+// dataset of Train (one opened last, or one chosen), the trash, and the cross
+// that selects none. `trash`: they are in the trash, and what is done is to
+// restore them.
 Rectangle {
     id: bar
 
     property string text
     property bool trash: false
+    // The datasets opened last in Train: their names and folders.
+    property list<string> datasets
+    property list<string> datasetFolders
+    // A row of that menu was picked: one of `datasets`, or past them the
+    // row that chooses a folder.
+    signal datasetPicked(int row)
 
     implicitWidth: row.implicitWidth + Theme.space16 + Theme.space6
     implicitHeight: row.implicitHeight + 2 * Theme.space6
@@ -59,6 +66,26 @@ Rectangle {
             path: Icons.library
             text: "Sheet"
             command: "library.sheet"
+        }
+        PushButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !bar.trash
+            look: PushButton.Look.Ghost
+            path: Icons.train
+            text: "Add to a dataset"
+            enabled: (Commands.why["library.todataset"] ?? "").length === 0
+            onClicked: toDataset.toggle()
+
+            Menu {
+                id: toDataset
+                above: true
+                width: Theme.menuWideWidth
+                choices: bar.datasets.concat(["Choose a folder…"])
+                notes: bar.datasetFolders
+                // After the menu has closed: the add puts that dataset first,
+                // and rows that change under the press keep the menu open.
+                onPicked: (index) => Qt.callLater(bar.datasetPicked, index)
+            }
         }
         PushButton {
             anchors.verticalCenter: parent.verticalCenter

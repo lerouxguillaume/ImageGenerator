@@ -610,14 +610,46 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       rules are the command's: one import at a time for an app folder, a re-import
       replacing a model once nothing has it open. Left out: a file dropped on the
       window, a LoRA copied to its folder. Its checks on Windows: `qa.md`.
-8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
-   dataset" of the Library's selection (from step 6). To check on
-   Windows then (left from QA passes 34 and 36): with a model loaded by a generation,
-   the Train screen opened: the log's `Image model unloaded for the Train page (loaded
-   again by the next generation)`, not `for a LoRA training`; a dataset with more
-   trainings than fit: the rows scroll with the wheel; the list of a dataset with a
-   training made before the record and an `_epochs` folder without a log, as `train
-   list` shows it (`qa.md`).
+8. **Train**, in four pieces, one per step of its header (cut on 2026-12-17, decided
+   with Guillaume): a port, its rules already headless (`src/train/`, `docs/ui.md`,
+   "Train screen"); the prototype's Train is the reference. Each piece has its commands
+   in the table (a start, a stop and a removal ask), its domain tests and an item of
+   `qa.md`; what each shows is proposed first.
+   1. **Images:** built. The header (the four steps, those after Images not offered
+      yet; the dataset's chip: the six opened last, Open a folder…, New dataset… made
+      beside the dataset opened last, or where the chooser says when none was, Show the
+      folder), the grid with a dot per image and a tick on each that has a caption
+      (ticked: it goes into the training), the counts, Add images… (the system's
+      chooser) and files dropped on the page. "Add to a dataset" on the Library's
+      selection, in place of `main`'s Picker page: a dataset of the menu or one chosen,
+      the copies without a caption, that dataset then the one open. The folder is read
+      again when the screen is shown and when the window comes back to the front.
+      `window::DatasetImages`, `TrainScreen.qml`, `DatasetTile.qml`; commands
+      train.dataset, .openfolder, .newdataset, .showfolder, .add, .addfiles, .leaveout,
+      library.todataset. The SFML grid's geometry is gone from `TrainScreen`. Checks:
+      `qa.md`, item 10.
+   2. **Captions:** the image large, the trigger word's chip, the caption and its count
+      of tokens, Start from its prompt, Previous, Next, Next without a caption; written
+      on every way out but Escape.
+   3. **Train:** name, trigger word, the model (SDXL), It learns (character, outfit),
+      the length, the original file (Choose…); the checks as ticks and warnings with
+      their details on hover, off the window's thread; Start (asks under a taken name),
+      the progress and the time left, Stop (asks), "Then make the sheet of its files";
+      the run in Activity, the screen can be left. The card (decided 2026-12-17): Start
+      is refused while a job runs, with why; while a training runs, Generate and the
+      other jobs on the card are refused with why (`command::planOf`). The earlier
+      trainings: Pick the best, Remove its files, Delete, each asking in place for 4
+      seconds. To check on Windows then (left from QA passes 34 and 36): with a model
+      loaded by a generation, the Train screen opened: the log's `Image model unloaded
+      for the Train page (loaded again by the next generation)`, not `for a LoRA
+      training`; a dataset with more trainings than fit: the rows scroll; the list of a
+      dataset with a training made before the record and an `_epochs` folder without a
+      log, as `train list` shows it (`qa.md`).
+   4. **Pick the best:** the sheet's prompt and seed, Make and Stop; the sheet is a job
+      of its own kind in the waiting line (`jobs::WaitingLine`, decided 2026-12-17); the
+      grid of the epochs, "In use" on the one the LoRA list has; Use this one
+      (`train::keepEpoch`) with Undo, which keeps the one before again; Try it in Create
+      (the model, the LoRA ticked, the trigger word in the prompt).
 9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
    window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
    are written again for the new window by then.

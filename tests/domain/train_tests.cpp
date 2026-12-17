@@ -257,44 +257,6 @@ void testTrainScreen(const fs::path& tmp) {
     // Seven were opened: the oldest ("/d/b") is gone.
     CHECK(recent.size() == kMaxRecentDatasets && recent.front() == "/d/g" && recent.back() == "/d/a/");
 
-    // The grid: as many columns of 150 as fit with a gap of 10, one at least.
-    CHECK((gridLayout(150.f, 1) == GridLayout{1, 1, kGridCell + kGridLabel}));
-    CHECK(gridLayout(309.f, 4).columns == 1 && gridLayout(310.f, 4).columns == 2);
-    CHECK(gridLayout(40.f, 3).columns == 1 && gridLayout(40.f, 3).rows == 3);
-    const GridLayout l = gridLayout(500.f, 7);   // 3 columns, 3 rows
-    const float rowStep = kGridCell + kGridLabel + kGridGap;
-    CHECK(l.columns == 3 && l.rows == 3 && l.height == 3 * rowStep - kGridGap);
-    CHECK((gridLayout(500.f, 0) == GridLayout{3, 0, 0.f}));
-    CHECK((gridBox(l, 0) == GridBox{0.f, 0.f, kGridCell, kGridCell + kGridLabel}));
-    CHECK((gridBox(l, 2) == GridBox{320.f, 0.f, kGridCell, kGridCell + kGridLabel}));
-    CHECK((gridBox(l, 3) == GridBox{0.f, rowStep, kGridCell, kGridCell + kGridLabel}));
-    CHECK((gridBox(l, 6) == GridBox{0.f, 2 * rowStep, kGridCell, kGridCell + kGridLabel}));
-
-    // The scroll stops when the last row is whole; none when everything fits.
-    CHECK(gridMaxScroll(l, 300.f) == l.height - 300.f && gridMaxScroll(l, 2000.f) == 0.f);
-    CHECK(gridMaxScroll(gridLayout(500.f, 0), 300.f) == 0.f);
-
-    // The images in view: whole rows, those a pixel of which shows.
-    CHECK((gridVisible(l, 7, 0.f, 100.f) == GridRange{0, 3}));
-    CHECK((gridVisible(l, 7, 0.f, rowStep) == GridRange{0, 3}));
-    CHECK((gridVisible(l, 7, 0.f, rowStep + 1.f) == GridRange{0, 6}));
-    CHECK((gridVisible(l, 7, rowStep - kGridGap - 1.f, 50.f) == GridRange{0, 6}));
-    CHECK((gridVisible(l, 7, rowStep - kGridGap, 50.f) == GridRange{3, 6}));   // row 0 just left
-    CHECK((gridVisible(l, 7, 2 * rowStep, 500.f) == GridRange{6, 7}));
-    CHECK((gridVisible(l, 7, 0.f, 5000.f) == GridRange{0, 7}));
-    CHECK((gridVisible(l, 0, 0.f, 500.f) == GridRange{}) && (gridVisible(l, 7, 0.f, 0.f) == GridRange{}));
-
-    // The image under a point: its square and its label, not the gaps.
-    CHECK(gridCellAt(l, 7, 0.f, 0.f) == 0 && gridCellAt(l, 7, 149.f, 185.f) == 0);
-    CHECK(gridCellAt(l, 7, 155.f, 10.f) == kNoCell && gridCellAt(l, 7, 10.f, 190.f) == kNoCell);
-    CHECK(gridCellAt(l, 7, 160.f, 10.f) == 1 && gridCellAt(l, 7, 330.f, rowStep + 5.f) == 5);
-    CHECK(gridCellAt(l, 7, 5.f, 2 * rowStep + 5.f) == 6 && gridCellAt(l, 7, 165.f, 2 * rowStep + 5.f) == kNoCell);
-    CHECK(gridCellAt(l, 7, 490.f, 10.f) == kNoCell && gridCellAt(l, 7, -1.f, 10.f) == kNoCell);
-    CHECK(gridCellAt(l, 0, 5.f, 5.f) == kNoCell);
-    // The tick box is inside the square, in its top right corner.
-    const GridBox tick = gridTickBox(gridBox(l, 1));
-    CHECK(tick.x > 160.f + 75.f && tick.x + tick.w < 310.f && tick.y > 0.f && tick.y + tick.h < 75.f);
-
     // Under the caption field.
     CHECK(tokensLine(0) == "0 of 75 tokens" && tokensLine(75) == "75 of 75 tokens");
     CHECK(tokensLine(76) == "76 of 75 tokens: the training reads the first 75");
@@ -338,6 +300,42 @@ void testTrainScreen(const fs::path& tmp) {
     // An image without a caption that is also ticked out is counted once.
     CHECK(setLeftOut(mira, "02.png", true));
     CHECK(countsLine(readDataset(mira)) == "3 images: 1 used, 1 without a caption (not used), 1 taken out");
+
+    // What the grid says of each: 01 used, 02 without a caption (its tick out
+    // does not count), 03 taken out.
+    {
+        const Dataset d = readDataset(mira);
+        CHECK(markOf(d.images[0]) == ImageMark::Used && markOf(d.images[1]) == ImageMark::NoCaption
+              && markOf(d.images[2]) == ImageMark::LeftOut);
+        CHECK(captionLine(d.images[1]) == "Needs a caption");
+        CHECK(captionLine(d.images[0]) == d.images[0].caption && !d.images[0].caption.empty());
+    }
+
+    // A dataset is shown by its folder's name.
+    CHECK(datasetName("/d/kael") == "kael" && datasetName("/d/kael/") == "kael");
+    CHECK(datasetName((root / "h\xC3\xA9ro").string()) == "h\xC3\xA9ro");
+
+    // A new one goes beside the one opened last; none opened: nowhere yet.
+    CHECK(newDatasetRoot({}).empty());
+    CHECK(newDatasetRoot({mira.string(), out.string()}) == root);
+    CHECK(newDatasetRoot({(root / "mira/").string()}) == root);
+    // Its name: a folder that can be made, and is not there.
+    CHECK(newDatasetRefusal(root, "kael").empty());
+    CHECK(newDatasetRefusal(root, "mira").find("already") != std::string::npos);
+    CHECK(newDatasetRefusal(root, "").find("Type a name") != std::string::npos);
+    CHECK(newDatasetRefusal(root, "a/b").find("cannot be named") != std::string::npos);
+    CHECK(newDatasetRefusal(root, "kael.").find("cannot be named") != std::string::npos);
+    CHECK(newDatasetRefusal(root / "gone", "kael").find("no folder") != std::string::npos);
+    CHECK(newDatasetRefusal({}, "kael").find("no folder") != std::string::npos);
+    CHECK(datasetNameRefusal("kael").empty() && !datasetNameRefusal("a:b").empty());
+    CHECK(!fs::exists(root / "kael"));   // asking makes nothing
+
+    // After an add.
+    CHECK(addedLine(3, 0, "", "kael") == "3 images added to kael");
+    CHECK(addedLine(1, 0, "", "kael") == "1 image added to kael");
+    CHECK(addedLine(2, 1, "it is gone", "kael") == "2 images added to kael; 1 not copied: it is gone");
+    CHECK(addedLine(0, 2, "it is gone", "kael") == "0 images added to kael; 2 not copied: it is gone");
+    CHECK(addedLine(0, 0, "", "kael").empty());
 }
 
 void testTrainImageFacts(const fs::path& tmp) {
