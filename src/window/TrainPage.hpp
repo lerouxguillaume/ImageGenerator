@@ -197,7 +197,7 @@ private:
     void soon();
     void requestChecks();
     void launch();
-    void took(int asked, std::optional<Checked> checked, std::string error);
+    void took(int asked, std::optional<Checked> checked, const std::string& error);
     void sync();
     void ended();
 

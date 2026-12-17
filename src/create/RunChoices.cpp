@@ -169,8 +169,9 @@ bool RunChoices::setSharpens(bool sharpens) {
 slider::Range RunChoices::stepsRange() const {
     slider::Range range = kSteps;
     range.max = std::max(range.max, static_cast<double>(ownSteps_));
-    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end() && tuned->second.stepsGiven)
-        range.max = std::max(range.max, static_cast<double>(*tuned->second.stepsGiven));
+    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end())
+        if (const auto given = tuned->second.stepsGiven)
+            range.max = std::max(range.max, static_cast<double>(*given));
     return range;
 }
 
@@ -178,10 +179,11 @@ slider::Range RunChoices::guidanceRange() const {
     slider::Range range = kGuidance;
     range.min = std::min(range.min, static_cast<double>(ownGuidance_));
     range.max = std::max(range.max, static_cast<double>(ownGuidance_));
-    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end() && tuned->second.guidanceGiven) {
-        range.min = std::min(range.min, static_cast<double>(*tuned->second.guidanceGiven));
-        range.max = std::max(range.max, static_cast<double>(*tuned->second.guidanceGiven));
-    }
+    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end())
+        if (const auto given = tuned->second.guidanceGiven) {
+            range.min = std::min(range.min, static_cast<double>(*given));
+            range.max = std::max(range.max, static_cast<double>(*given));
+        }
     return range;
 }
 

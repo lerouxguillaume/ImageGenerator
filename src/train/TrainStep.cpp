@@ -106,6 +106,8 @@ CheckRow rowOf(CheckMark mark, const std::string& text) {
 
 std::vector<CheckRow> checkRows(const CheckInput& in, const CheckReport& report) {
     std::vector<CheckRow> rows;
+    // The said ones, and the four that are fine at most.
+    rows.reserve(report.blockers.size() + report.warnings.size() + 4);
     for (const Message& m : report.blockers) rows.push_back(rowOf(CheckMark::Blocker, m.text));
     for (const Message& m : report.warnings) rows.push_back(rowOf(CheckMark::Warning, m.text));
     const auto said = [&report](std::initializer_list<Finding> findings) {

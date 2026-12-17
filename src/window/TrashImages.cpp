@@ -41,6 +41,7 @@ void TrashImages::readAgain() {
             std::error_code ec;
             std::filesystem::create_directories(cache, ec);
             std::vector<gallery::ImageEntry> images;
+            images.reserve(fresh.size());
             for (const gallery::InTrash& one : fresh) images.push_back(one.image);
             gallery::pruneThumbs(cache, images);
         }

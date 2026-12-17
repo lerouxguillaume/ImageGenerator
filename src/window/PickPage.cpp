@@ -421,8 +421,9 @@ QString PickPage::whyNotUndo() const {
 }
 
 bool PickPage::undoUse() {
-    if (!whyNotUndo().isEmpty()) return false;
-    const Undo undo = *std::exchange(undo_, std::nullopt);
+    if (!whyNotUndo().isEmpty() || !undo_) return false;
+    const Undo undo = std::move(*undo_);
+    undo_.reset();
     if (!isFile(undo.before.file)) {
         raise_(notice::Kind::Error, "Not put back", "The file it had is gone: " + undo.before.file.string(), {});
         return false;

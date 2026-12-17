@@ -51,8 +51,9 @@ std::string agoText(std::chrono::seconds since) {
     const std::int64_t minutes = since.count() / 60;   // a clock set back since: just now
     if (minutes < 1) return "just now";
     if (minutes < 60) return said(minutes, "minute");
-    if (minutes < 24 * 60) return said(minutes / 60, "hour");
-    return said(minutes / (24 * 60), "day");
+    constexpr std::int64_t kDay = std::int64_t{24} * 60;
+    if (minutes < kDay) return said(minutes / 60, "hour");
+    return said(minutes / kDay, "day");
 }
 
 }  // namespace library

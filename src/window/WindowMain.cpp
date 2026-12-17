@@ -262,6 +262,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     // On either screen, and then told to all who show the image.
     const auto namesOf = [](const std::vector<std::string>& files) {
         std::vector<std::string> names;
+        names.reserve(files.size());
         for (const std::string& file : files) names.push_back(std::filesystem::path(file).filename().string());
         return names;
     };

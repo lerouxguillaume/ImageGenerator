@@ -105,6 +105,7 @@ std::vector<Card> loras(const lora_catalog::Catalog& catalog, const models::Entr
         const std::string family = familyName(entry.family);
         card.kind = family.empty() ? std::string("Family not written in the file") : family;
         std::vector<std::string> words;
+        words.reserve(entry.words.words.size());
         for (const lora_catalog::Word& w : entry.words.words) words.push_back(w.text);
         if (!words.empty())
             card.about = (entry.words.exact ? "Called with: " : "Tags of its training images: ") + joined(words, ", ");

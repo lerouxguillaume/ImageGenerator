@@ -347,7 +347,7 @@ void TrainPage::launch() {
     });
 }
 
-void TrainPage::took(int asked, std::optional<Checked> checked, std::string error) {
+void TrainPage::took(int asked, std::optional<Checked> checked, const std::string& error) {
     workerBusy_ = false;
     if (asked != asked_) {
         // The fields changed since: the checks again, on what they hold now.

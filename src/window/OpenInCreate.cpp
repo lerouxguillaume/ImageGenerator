@@ -77,6 +77,7 @@ bool openInCreate(const std::string& file, const CreateParts& create) {
     if (plan.inBlocks) create.draft.load(record->prompt);
     else create.draft.loadText(plan.positive, plan.negative);
     std::vector<lora_catalog::Picks::Pick> picks;
+    picks.reserve(plan.loras.size());
     for (const auto& lora : plan.loras) picks.push_back({static_cast<std::size_t>(lora.index), lora.scale});
     create.loras.put(picks);
     create.regions.put(plan.regions);
