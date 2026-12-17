@@ -576,7 +576,6 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       the image back in the folder it was deleted from. Left out: the LLM folder (with
       Enhance, which has no place yet), the assistant's rows of the prototype, the
       default steps and guidance and the values per model (in `config.json` by hand).
-      Its checks on Windows: `qa.md`.
    2. **Models:** built. A tab per kind with its count (Checkpoints, LoRAs, Guides,
       Upscalers; the prototype's, without its profiles and its Add, which is Import's),
       a card for each, the folder each part is read from and Open folder. Checkpoints:
@@ -591,12 +590,11 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       factor, the tags, the description, Use this one. Left out: a removal of a model
       or a guide, a rename, a model's size on disk. The lists are still read on the
       window's thread: a piece of its own after this one, as decided.
-      Its checks on Windows: `qa.md`.
    Then the lists read from folders on a thread of their own (`window::DiskWatch`):
    built. The first read stays on the window's thread, before the window is shown
    (Guillaume's choice over a page without its lists for 0.2 s); every look after it
    is the reader's, a tick skipped while one runs, a change of folder read once it
-   ends; each read logs its time. Its checks on Windows: `qa.md`.
+   ends; each read logs its time.
    3. **Import:** built, inside Models behind "Import a model…" (Guillaume's choice over
       an entry of the left rail), Back to the tabs. A .safetensors file chosen in the
       system's chooser (at the folder of the last one, `importDir`), what its header
@@ -609,12 +607,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       Cancel (a task of the frame can carry its cancel), a notice tells its end. The
       rules are the command's: one import at a time for an app folder, a re-import
       replacing a model once nothing has it open. Left out: a file dropped on the
-      window, a LoRA copied to its folder. Its checks on Windows: `qa.md`.
+      window, a LoRA copied to its folder.
+   Seen on Windows by QA pass 44 (build `9142096`); its faults fixed in `0e76f29`, not
+   seen there (no pass for now: Guillaume, 2026-12-17); what is left unchecked is in
+   `qa.md`.
 8. **Train**, in four pieces, one per step of its header (cut on 2026-12-17, decided
    with Guillaume): a port, its rules already headless (`src/train/`, `docs/ui.md`,
    "Train screen"); the prototype's Train is the reference. Each piece has its commands
-   in the table (a start, a stop and a removal ask), its domain tests and an item of
-   `qa.md`; what each shows is proposed first.
+   in the table (a start, a stop and a removal ask) and its domain tests; what each shows
+   is proposed first.
    1. **Images:** built. The header (the four steps, those after Images not offered
       yet; the dataset's chip: the six opened last, Open a folder…, New dataset… made
       beside the dataset opened last, or where the chooser says when none was, Show the
@@ -626,8 +627,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       again when the screen is shown and when the window comes back to the front.
       `window::DatasetImages`, `TrainScreen.qml`, `DatasetTile.qml`; commands
       train.dataset, .openfolder, .newdataset, .showfolder, .add, .addfiles, .leaveout,
-      library.todataset. The SFML grid's geometry is gone from `TrainScreen`. Checks:
-      `qa.md`, item 10.
+      library.todataset. The SFML grid's geometry is gone from `TrainScreen`.
    2. **Captions:** built. A click on an image of the grid, the header's Captions or
       Next: Captions (the first image without a caption, else the first) open it; the
       header's Images goes back. The image large, its name and "3 of 23", the caption
@@ -642,8 +642,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       without a caption: the notice's Caption them. The trigger word's chip waits for
       piece 3, which has the word. `train::Captioning` (`src/train/Captioning`),
       `window::CaptionPage`, `CaptionsStep.qml`; commands train.images, .captions,
-      .caption, .captiontext, .previous, .next, .nextwithout, .fromprompt. Checks:
-      `qa.md`, item 11.
+      .caption, .captiontext, .previous, .next, .nextwithout, .fromprompt.
    3. **Train:** built. Name (the first free one), trigger word, the model (SDXL; the
       field's, the last training's, Create's or the first) and its original file with
       Choose… (kept per model), It learns, the length; the checks off the window's
@@ -663,7 +662,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       `train::TrainStep` (`src/train/TrainStep`), `window::TrainPage`, `TrainStep.qml`,
       `TrainingRow.qml` (on the components page); commands train.train, .name,
       .trigger, .length, .learns, .model, .checkpoint, .check, .start, .stop,
-      .removefiles, .delete. Checks: `qa.md`, item 12.
+      .removefiles, .delete.
    4. **Pick the best:** built. The training (the dataset's last with files, a row's
       Pick the best, or the step's menu); the sheet's prompt (the trigger word and a plain
       scene) and seed (777), Make the sheet and Stop, what the images are made with
@@ -681,7 +680,10 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       settings (`trainSheetAfter`, Guillaume's agreement; off on `main`). `train::PickStep`
       (`src/train/PickStep`), `window::PickPage`, `PickStep.qml`; commands train.pick,
       .pickrun, .sheetprompt, .sheetseed, .makesheet, .stopsheet, .pickimage, .use,
-      .undouse, .tryit, .sheetafter. Checks: `qa.md`, item 13.
+      .undouse, .tryit, .sheetafter.
+   Seen on Windows by QA pass 44 (build `9142096`); its faults fixed in `0e76f29`, not
+   seen there (no pass for now: Guillaume, 2026-12-17); what is left unchecked is in
+   `qa.md`.
 9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
    window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
    are written again for the new window by then.
