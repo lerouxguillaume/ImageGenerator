@@ -23,6 +23,19 @@ Rectangle {
         else edit.text = text
     }
 
+    // A text written by the window in place of the field's, as a change an
+    // undo takes back.
+    function replace(text) {
+        if (text === edit.text) return
+        edit.remove(0, edit.length)
+        edit.insert(0, text)
+    }
+    // The keyboard in the field, at the end of its text.
+    function takeKeyboard() {
+        edit.forceActiveFocus()
+        edit.cursorPosition = edit.length
+    }
+
     implicitHeight: grows ? Math.min(Theme.promptHeight, Math.max(Theme.controlField, edit.contentHeight + 2 * Theme.space8))
                           : Theme.promptHeight
     radius: Theme.radiusField

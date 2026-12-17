@@ -104,6 +104,7 @@ const std::vector<Test>& tests() {
         // train_tests.cpp
         {"train", "testTrainDataset", [](const Given& in) { (void)in; testTrainDataset(in.tmp); }},
         {"train", "testTrainScreen", [](const Given& in) { (void)in; testTrainScreen(in.tmp); }},
+        {"train", "testTrainCaptioning", [](const Given&) { testTrainCaptioning(); }},
         {"train", "testTrainIncoming", [](const Given& in) { (void)in; testTrainIncoming(in.tmp); }},
         {"train", "testTrainImageFacts", [](const Given& in) { (void)in; testTrainImageFacts(in.tmp); }},
         {"train", "testTrainChecks", [](const Given& in) { (void)in; testTrainChecks(); }},

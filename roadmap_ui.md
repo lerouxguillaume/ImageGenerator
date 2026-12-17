@@ -628,9 +628,22 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       train.dataset, .openfolder, .newdataset, .showfolder, .add, .addfiles, .leaveout,
       library.todataset. The SFML grid's geometry is gone from `TrainScreen`. Checks:
       `qa.md`, item 10.
-   2. **Captions:** the image large, the trigger word's chip, the caption and its count
-      of tokens, Start from its prompt, Previous, Next, Next without a caption; written
-      on every way out but Escape.
+   2. **Captions:** built. A click on an image of the grid, the header's Captions or
+      Next: Captions (the first image without a caption, else the first) open it; the
+      header's Images goes back. The image large, its name and "3 of 23", the caption
+      and its count of tokens (the trigger word left out), Start from its prompt when
+      the file records one (in the field as a change Ctrl+Z takes back), Previous, Next
+      without a caption, Next; Page Up and Page Down while typing too (`inText` in the
+      table). Written on every way out but Escape (a button or key, a step of the
+      header, another screen, another dataset, the app closed), only when changed; an
+      empty field takes the caption away; one that cannot be written keeps the image and
+      says so. Escape puts back the file's caption, a second goes back to Images. An
+      image gone from the folder: back to Images with a notice. Add images… with images
+      without a caption: the notice's Caption them. The trigger word's chip waits for
+      piece 3, which has the word. `train::Captioning` (`src/train/Captioning`),
+      `window::CaptionPage`, `CaptionsStep.qml`; commands train.images, .captions,
+      .caption, .captiontext, .previous, .next, .nextwithout, .fromprompt. Checks:
+      `qa.md`, item 11.
    3. **Train:** name, trigger word, the model (SDXL), It learns (character, outfit),
       the length, the original file (Choose…); the checks as ticks and warnings with
       their details on hover, off the window's thread; Start (asks under a taken name),

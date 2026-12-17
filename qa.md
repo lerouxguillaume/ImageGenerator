@@ -163,6 +163,24 @@ Windows. "Windows" means it has to be seen there.
     - In the Library, two images selected, `Add to a dataset`, a dataset of the menu:
       copied (no caption), the notice's `Open` shows Train on that dataset; `Choose a
       folder…` asks which.
+11. Train, the Captions step (`roadmap_ui.md`, step 8, piece 2), on Windows, with `kael`:
+    - `Next: Captions`: the first image without a caption, the keyboard in the field;
+      a caption typed, `Page Down`: the `.txt` written, the next image; `Page Up` back:
+      the caption there. The count of tokens follows the typing, yellow past 75.
+    - A caption changed, then `Escape`: the one of the file back; `Escape` again: the
+      grid, nothing written.
+    - A caption typed, then the Library: written; another dataset of the chip: written.
+      One typed, the window closed: written.
+    - An image made by the app copied into the dataset: `Start from its prompt`, its
+      prompt in the field; `Ctrl+Z`: gone again. An image without a record: no button.
+    - The field emptied on an image with a caption, `Next`: its `.txt` empty, the image
+      `Needs a caption` in the grid.
+    - The image shown deleted in Explorer, the window clicked: the grid, a notice naming
+      it.
+    - `Add images…` with images without a caption: the notice's `Caption them` opens
+      the step.
+    - The `.txt` of the image shown made read-only, a caption typed, `Next`: a notice,
+      the image stays.
 
 ## To report if ever seen
 

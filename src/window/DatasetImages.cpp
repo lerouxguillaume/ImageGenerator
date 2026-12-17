@@ -58,6 +58,8 @@ bool DatasetImages::open(const std::string& folder) {
         raise_(notice::Kind::Error, "Dataset not opened", refusal, {});
         return false;
     }
+    emit leaving();
+    setStep(Images);
     open_ = folder;
     beginResetModel();
     dataset_ = train::readDataset(platform::appPath(open_));
@@ -71,6 +73,16 @@ bool DatasetImages::open(const std::string& folder) {
     return true;
 }
 
+fs::path DatasetImages::folderPath() const { return isOpen() ? fs::path(platform::appPath(open_)) : fs::path(); }
+
+void DatasetImages::setStep(Step step) {
+    if (step_ == step) return;
+    step_ = step;
+    emit stepChanged();
+}
+
+// A whole reset when the names changed, a change of rows when only captions
+// or ticks did.
 void DatasetImages::read() {
     if (!isOpen()) return;
     const auto      began = std::chrono::steady_clock::now();
@@ -224,8 +236,13 @@ bool DatasetImages::addFiles(const QString& paths) {
         return false;
     }
     if (!note.empty()) line += (line.empty() ? "" : ". ") + note;
+    // Some came without a caption: they can be written from here.
+    bool withoutCaption = false;
+    for (const std::string& name : result.added)
+        if (const train::DatasetImage* image = dataset_.find(name); image && !image->hasCaption()) withoutCaption = true;
     raise_(result.failed > 0 || result.added.empty() ? notice::Kind::Error : notice::Kind::Done,
-           result.added.empty() ? "Nothing added" : "Images added", line, {});
+           result.added.empty() ? "Nothing added" : "Images added", line,
+           withoutCaption ? notice::Action{"train.captions", "Caption them"} : notice::Action{});
     return !result.added.empty();
 }
 

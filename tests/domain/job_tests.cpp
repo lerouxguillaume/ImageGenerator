@@ -1373,6 +1373,10 @@ void testCommands() {
         if (!spec.shortcut.empty())
             CHECK(spec.everywhere == (spec.shortcut.starts_with("Ctrl+") && spec.shortcut != "Ctrl+Z"
                                   && spec.shortcut != "Ctrl+F" && spec.shortcut != "Ctrl+A"));
+    // Keys that act in a text too write nothing there, and only on their screen.
+    for (const Spec& spec : all())
+        if (spec.inText) CHECK(!spec.everywhere && (spec.shortcut == "PgUp" || spec.shortcut == "PgDown"));
+    CHECK(find("train.next")->inText && find("train.previous")->inText);
     CHECK(generate.shortcut == "Ctrl+Return" && shortcutLabel(generate.shortcut) == "Ctrl ↵");
     CHECK(shortcutLabel("Ctrl+K") == "Ctrl K" && shortcutLabel("") == "" && shortcutLabel("F2") == "F2");
 
@@ -1396,9 +1400,9 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "library.tocreate train.openfolder nav.create nav.library nav.train nav.models nav.settings library.copy library.delete");
     CHECK(ids(match("lib")) == "create.inlibrary library.favourite nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.sheet library.showsheet library.compare library.turn library.trash library.restore library.favourite library.copy library.delete train.showfolder train.add nav.library nav.assistant activity.clear frame.undodelete library.othertools");
-    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall library.showsheet library.trash train.showfolder nav.assistant frame.activity create.guideshown");
-    CHECK(ids(match("a")).starts_with("train.add create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.selectall library.sheet library.close models.import train.openfolder nav.assistant frame.activity"));
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.sheet library.showsheet library.compare library.turn library.trash library.restore library.favourite library.copy library.delete train.showfolder train.add train.images train.captions train.previous train.next train.nextwithout train.fromprompt nav.library nav.assistant activity.clear frame.undodelete library.othertools");
+    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall library.showsheet library.trash train.showfolder train.images nav.assistant frame.activity create.guideshown");
+    CHECK(ids(match("a")).starts_with("train.add create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.selectall library.sheet library.close models.import train.openfolder train.nextwithout nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");

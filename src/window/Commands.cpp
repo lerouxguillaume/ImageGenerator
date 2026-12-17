@@ -78,6 +78,7 @@ QVariantList Commands::shortcuts() const {
         out.push_back(QVariantMap{{"id", QString::fromUtf8(spec.id.data(), static_cast<qsizetype>(spec.id.size()))},
                                   {"keys", all},
                                   {"everywhere", spec.everywhere},
+                                  {"inText", spec.inText},
                                   // Shell's, which has no Any (WindowMain.cpp checks it).
                                   {"screen", static_cast<int>(spec.screen) - 1}});
     }

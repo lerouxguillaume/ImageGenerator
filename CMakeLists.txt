@@ -209,6 +209,7 @@ set(DOMAIN_SOURCES
     src/colour/ColourPick.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
+    src/train/Captioning.cpp
     src/train/TrainImageFacts.cpp
     src/train/TrainChecks.cpp
     src/train/TrainSetup.cpp
@@ -313,6 +314,7 @@ set(WINDOW_SOURCES
     src/window/ModelsPage.cpp
     src/window/SettingsPage.cpp
     src/window/DatasetImages.cpp
+    src/window/CaptionPage.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
@@ -334,6 +336,7 @@ set(WINDOW_QML
     Chip.qml
     ColourPicker.qml
     Components.qml
+    CaptionsStep.qml
     CountButton.qml
     DatasetTile.qml
     Field.qml

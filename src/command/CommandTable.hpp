@@ -59,6 +59,10 @@ struct Spec {
     // its own screen only, and in a text they are the text's (its own undo, a
     // bracket): a key alone means another thing on another screen.
     bool everywhere = true;
+    // Not everywhere, its keys act on its screen while a text is written too:
+    // keys that write nothing and that a text of one line has no use for
+    // (Page Up, Page Down).
+    bool inText = false;
 
     constexpr bool listed() const { return !icon.empty(); }
 };
@@ -336,6 +340,24 @@ inline constexpr Spec kCommands[] = {
      .takes = Takes::Value, .control = false},
     // The Library's selection copied into a dataset, by its folder; "": the
     // chooser asks which.
+    // The steps of Train: the images; their captions, from the first without
+    // one. The Captions step: an image of the dataset, by its file's name; the
+    // caption typed; those around it, the caption written first; the prompt
+    // its file records, in the field.
+    {.id = "train.images", .title = "Show the images of the dataset", .screen = Screen::Train, .icon = "train"},
+    {.id = "train.captions", .title = "Caption the images of the dataset", .screen = Screen::Train,
+     .icon = "text"},
+    {.id = "train.caption", .title = "Caption an image of the dataset", .screen = Screen::Train,
+     .takes = Takes::Value, .control = false},
+    {.id = "train.captiontext", .title = "Write the caption", .screen = Screen::Train, .takes = Takes::Typed},
+    {.id = "train.previous", .title = "Caption the image before", .screen = Screen::Train, .shortcut = "PgUp",
+     .icon = "left", .everywhere = false, .inText = true},
+    {.id = "train.next", .title = "Caption the next image", .screen = Screen::Train, .shortcut = "PgDown",
+     .icon = "right", .everywhere = false, .inText = true},
+    {.id = "train.nextwithout", .title = "Caption the next image without a caption", .screen = Screen::Train,
+     .icon = "right"},
+    {.id = "train.fromprompt", .title = "Start the caption from the image's prompt", .screen = Screen::Train,
+     .icon = "text"},
     {.id = "library.todataset", .title = "Add the selected images to a dataset", .screen = Screen::Library,
      .takes = Takes::Value, .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},

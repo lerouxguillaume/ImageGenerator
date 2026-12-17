@@ -30,6 +30,7 @@ Window {
     required property ModelsPage models
     required property ImportPage importer
     required property DatasetImages dataset
+    required property CaptionPage captions
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -105,7 +106,7 @@ Window {
                 anchors.bottom: parent.bottom
             }
         }
-        TrainScreen { anchors.fill: parent; visible: Shell.screen === Shell.Train; dataset: root.dataset }
+        TrainScreen { anchors.fill: parent; visible: Shell.screen === Shell.Train; dataset: root.dataset; captions: root.captions }
         LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair; dataset: root.dataset }
         ModelsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Models; models: root.models; importer: root.importer }
         SettingsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; settings: root.settings }
@@ -208,7 +209,8 @@ Window {
 
             sequences: modelData.keys
             context: Qt.ApplicationShortcut
-            enabled: modelData.everywhere || (!root.writing && Shell.screen === modelData.screen)
+            enabled: modelData.everywhere
+                     || ((modelData.inText || !root.writing) && Shell.screen === modelData.screen)
             // Held down it is one press: each adds a request to the line.
             autoRepeat: false
             onActivated: {

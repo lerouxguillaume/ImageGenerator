@@ -133,6 +133,7 @@ void testImageZoom();
 void testTrashRestore(const fs::path& tmp);
 void testTrainDataset(const fs::path& tmp);
 void testTrainScreen(const fs::path& tmp);
+void testTrainCaptioning();
 void testTrainIncoming(const fs::path& tmp);
 void testTrainImageFacts(const fs::path& tmp);
 void testTrainChecks();

@@ -2,6 +2,7 @@
 #include "TestSupport.hpp"
 
 #include "import/PythonEnvManager.hpp"
+#include "train/Captioning.hpp"
 #include "train/EpochSheet.hpp"
 #include "train/TrainRun.hpp"
 #include "train/LoraTrainer.hpp"
@@ -336,6 +337,72 @@ void testTrainScreen(const fs::path& tmp) {
     CHECK(addedLine(2, 1, "it is gone", "kael") == "2 images added to kael; 1 not copied: it is gone");
     CHECK(addedLine(0, 2, "it is gone", "kael") == "0 images added to kael; 2 not copied: it is gone");
     CHECK(addedLine(0, 0, "", "kael").empty());
+}
+
+void testTrainCaptioning() {
+    using namespace train;
+    const auto image = [](std::string name, std::string caption) {
+        DatasetImage i;
+        i.file    = name;
+        i.name    = std::move(name);
+        i.caption = std::move(caption);
+        return i;
+    };
+    Dataset d;
+    d.images = {image("01.png", "kael, standing"), image("02.png", ""), image("03.png", "kael, sitting"),
+                image("04.png", "")};
+
+    // Where the step opens: the first without a caption, else the first.
+    CHECK(firstToCaption(d) == 1);
+    Dataset all = d;
+    all.images[1].caption = all.images[3].caption = "x";
+    CHECK(firstToCaption(all) == 0 && firstToCaption(Dataset{}) == kNoCell);
+    CHECK(positionLine(2, 23) == "3 of 23");
+
+    Captioning c;
+    CHECK(!c.isOpen() && !c.changed() && c.next(d) == kNoCell && c.previous(d) == kNoCell);
+    CHECK(!c.open(d, 4) && !c.isOpen());
+    CHECK(c.open(d, 0) && c.name() == "01.png" && c.typed() == "kael, standing" && !c.changed());
+
+    // The buttons: none before the first, none after the last; the next
+    // without a caption goes round.
+    CHECK(c.previous(d) == kNoCell && c.next(d) == 1 && c.nextWithout(d) == 1);
+    CHECK(c.open(d, 3) && c.next(d) == kNoCell && c.previous(d) == 2 && c.nextWithout(d) == 1);
+    CHECK(c.open(d, 1) && c.nextWithout(d) == 3);
+    CHECK(c.open(all, 0) && all.images.size() == 4 && c.nextWithout(all) == kNoCell);
+
+    // Typing: a change only when the caption read is another; what is written
+    // is as the trainer reads it.
+    CHECK(c.open(d, 0));
+    c.type("kael, standing  ");
+    CHECK(!c.changed());
+    c.type("kael,\n standing, cloak ");
+    CHECK(c.changed() && c.toWrite() == "kael, standing, cloak");
+    // Escape: the file's caption back, then nothing to put back.
+    CHECK(c.restore() && c.typed() == "kael, standing" && !c.changed() && !c.restore());
+    c.type("kael, standing, cloak");
+    c.written();
+    CHECK(!c.changed() && c.onDisk() == "kael, standing, cloak" && !c.restore());
+    // An empty field is a caption taken away.
+    c.type("  ");
+    CHECK(c.changed() && c.toWrite().empty());
+
+    // The folder read again: the image found by its name where it is now.
+    CHECK(c.open(d, 2));
+    Dataset moved = d;
+    moved.images.insert(moved.images.begin(), image("00.png", ""));
+    CHECK(c.follow(moved) && c.index() == 3 && c.name() == "03.png");
+    // Its caption changed on disk: taken when nothing was typed...
+    moved.images[3].caption = "kael, sitting, hat";
+    CHECK(c.follow(moved) && c.typed() == "kael, sitting, hat" && !c.changed());
+    // ...kept as typed when something was.
+    c.type("mine");
+    moved.images[3].caption = "theirs";
+    CHECK(c.follow(moved) && c.typed() == "mine" && c.onDisk() == "theirs" && c.changed());
+    // Gone: closed.
+    moved.images.erase(moved.images.begin() + 3);
+    CHECK(!c.follow(moved) && !c.isOpen());
+    CHECK(!c.follow(d));
 }
 
 void testTrainImageFacts(const fs::path& tmp) {

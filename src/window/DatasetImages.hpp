@@ -54,12 +54,18 @@ class DatasetImages : public QAbstractListModel {
     // dataset the Library's selection goes into), "files" (images to add).
     Q_PROPERTY(QString choosing READ choosing NOTIFY choosingChanged)
     Q_PROPERTY(QUrl chooserStart READ chooserStart NOTIFY choosingChanged)
+    // The step of Train shown (Step).
+    Q_PROPERTY(int step READ step NOTIFY stepChanged)
 
 public:
     // What a tile reads: the file's name, its thumbnail's URL, the start of
     // its caption or "Needs a caption", its mark (train::ImageMark: 0 used,
     // 1 left out, 2 no caption).
     enum Role { Name = Qt::UserRole + 1, Thumb, Caption, Mark };
+
+    // The steps of Train's header.
+    enum Step { Images = 0, Captions = 1 };
+    Q_ENUM(Step)
 
     using Raise    = std::function<void(notice::Kind, const std::string& title, const std::string& text,
                                         const notice::Action& action)>;
@@ -71,6 +77,15 @@ public:
     // The Train screen is shown, or no longer; the window came to the front.
     void setShown(bool shown);
     void readAgain();
+    // Reads the open folder again now (a caption was written).
+    void read();
+
+    // The dataset open, and its folder (absolute); empty: none.
+    const train::Dataset& dataset() const { return dataset_; }
+    std::filesystem::path folderPath() const;
+
+    int  step() const { return step_; }
+    void setStep(Step step);
 
     // A folder opened as the dataset (train.dataset; a chooser's): false, and
     // a notice saying why, when it cannot be; the one open stays.
@@ -123,15 +138,16 @@ public:
 
 signals:
     void changed();
+    // Another folder is about to be opened: what is written of the open one
+    // is written now.
+    void leaving();
+    void stepChanged();
     void recentChanged();
     void choosingChanged();
 
 private:
     // Opens `folder` (as typed or chosen) and puts it first in the list.
     bool open(const std::string& folder);
-    // Reads the open folder again: a whole reset when its names changed, a
-    // change of rows when only captions or ticks did.
-    void read();
     void setChoosing(const QString& what);
     // The images copied into `folder` and that it is now open; a notice.
     void added(const std::string& folder, std::size_t count, int failed, const std::string& firstError);
@@ -144,6 +160,7 @@ private:
     train::Dataset dataset_;
     bool           shown_    = false;
     bool           tried_    = false;   // the last dataset was tried at the first show
+    int            step_     = Images;
     QString        choosing_;
     QString        newName_;            // waiting for "where"
     std::string    filesFrom_;          // the folder the images came from last

@@ -14,6 +14,7 @@
 #include "ImageTools.hpp"
 #include "JobQueue.hpp"
 #include "LibraryImages.hpp"
+#include "CaptionPage.hpp"
 #include "DatasetImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "LibraryView.hpp"
@@ -150,6 +151,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
                   SettingsPage& settings, ModelsPage& models, ImportPage& importer, DatasetImages& dataset,
+                  CaptionPage& captions,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -813,6 +815,46 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                      },
                                      [&dataset] { return dataset.whyNotOpen(); }});
     QObject::connect(&dataset, &DatasetImages::changed, &commands, &Commands::refresh);
+    commands.give("train.images", {[&dataset, &captions](const QString&) {
+                                       if (!captions.leave()) return Ran::Failed;
+                                       dataset.setStep(DatasetImages::Images);
+                                       return Ran::Done;
+                                   },
+                                   [&dataset] { return dataset.whyNotOpen(); }});
+    commands.give("train.captions",
+                  {[&captions](const QString&) { return captions.showFirst() ? Ran::Done : Ran::Failed; },
+                   [&dataset] {
+                       if (const QString why = dataset.whyNotOpen(); !why.isEmpty()) return why;
+                       return dataset.count() > 0 ? QString() : QStringLiteral("The dataset has no image yet.");
+                   }});
+    commands.give("train.caption",
+                  {[&captions](const QString& name) { return captions.show(name) ? Ran::Done : Ran::Failed; },
+                   [&dataset] { return dataset.whyNotOpen(); }});
+    commands.give("train.captiontext", {{}, [&captions] { return captions.whyNotMove(); }});
+    commands.give("train.previous", {[&captions](const QString&) { return captions.previous() ? Ran::Done : Ran::Failed; },
+                                     [&captions] {
+                                         if (const QString why = captions.whyNotMove(); !why.isEmpty()) return why;
+                                         return captions.hasPrevious() ? QString() : QStringLiteral("It is the first image.");
+                                     }});
+    commands.give("train.next", {[&captions](const QString&) { return captions.next() ? Ran::Done : Ran::Failed; },
+                                 [&captions] {
+                                     if (const QString why = captions.whyNotMove(); !why.isEmpty()) return why;
+                                     return captions.hasNext() ? QString() : QStringLiteral("It is the last image.");
+                                 }});
+    commands.give("train.nextwithout",
+                  {[&captions](const QString&) { return captions.nextWithout() ? Ran::Done : Ran::Failed; },
+                   [&captions] {
+                       if (const QString why = captions.whyNotMove(); !why.isEmpty()) return why;
+                       return captions.hasNextWithout() ? QString() : QStringLiteral("Every other image has a caption.");
+                   }});
+    commands.give("train.fromprompt",
+                  {[&captions](const QString&) { return captions.fromPrompt() ? Ran::Done : Ran::Failed; },
+                   [&captions] {
+                       if (const QString why = captions.whyNotMove(); !why.isEmpty()) return why;
+                       return captions.offersPrompt() ? QString() : QStringLiteral("The image records no prompt.");
+                   }});
+    QObject::connect(&captions, &CaptionPage::changed, &commands, &Commands::refresh);
+    QObject::connect(&dataset, &DatasetImages::stepChanged, &commands, &Commands::refresh);
     commands.give("library.todataset", {[&dataset](const QString& folder) {
                                             return dataset.addSelected(folder) ? Ran::Done : Ran::Failed;
                                         },
@@ -1021,6 +1063,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &dataset, [&dataset](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive) dataset.readAgain();
     });
+    CaptionPage   captions(session, dataset, raise);
+    // Leaving Train writes the caption being written; the image stays shown.
+    QObject::connect(&shell, &Shell::screenChanged, &captions, [&shell, &captions] {
+        if (shell.screen() != Shell::Train) captions.write();
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &captions, [&captions] { captions.write(); });
     CardQuestion  question(pipeline, options.busyCard);
     Activity      activity(notices, jobs);
     SettingsPage  settings(session, raise, [&gpuMeter] { return gpuMeter.reading(); },
@@ -1068,7 +1116,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, trash, pair, favourites, settings, models, importer, dataset,
+                     upscale, library, libraryView, trash, pair, favourites, settings, models, importer, dataset, captions,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -1116,6 +1164,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"models", QVariant::fromValue(&models)},
                                      {"importer", QVariant::fromValue(&importer)},
                                      {"dataset", QVariant::fromValue(&dataset)},
+                                     {"captions", QVariant::fromValue(&captions)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

@@ -8,13 +8,15 @@ import ImageGenerator
 // best) with the dataset's chip, and under it the step shown. Images: what the
 // dataset holds, as many in a row as the window has room for, a tick on each
 // that has a caption (ticked: it goes into the training), files dropped on it
-// copied in. Layout only: what is read and written, and what an image says,
-// are DatasetImages'. The steps after Images come with their pieces
+// copied in, a click on one its caption. Captions: CaptionsStep. Layout only:
+// what is read and written, and what an image says, are DatasetImages' and
+// CaptionPage's. Train and Pick the best come with their pieces
 // (roadmap_ui.md, step 8).
 Item {
     id: page
 
     required property DatasetImages dataset
+    required property CaptionPage captions
 
     // ── The header ──────────────────────────────────────────────────────────
     Item {
@@ -132,13 +134,30 @@ Item {
                     id: step
                     required property int index
                     required property string modelData
-                    readonly property bool on: index === 0
+                    readonly property bool on: index === page.dataset.step
+                    readonly property bool offered: page.dataset.open
+                                                    && (index === 0 || (index === 1 && page.dataset.count > 0))
 
                     width: stepRow.implicitWidth + 2 * Theme.space10
                     height: Theme.controlSmall
                     radius: height / 2
-                    color: on ? Theme.navOn : "transparent"
-                    opacity: on ? 1 : Theme.offOpacity
+                    color: on ? Theme.navOn : stepMouse.hovered && offered ? Theme.hover : "transparent"
+                    opacity: on || offered ? 1 : Theme.offOpacity
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData
+
+                    HoverHandler {
+                        id: stepMouse
+                        enabled: step.offered && !step.on
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        enabled: step.offered && !step.on
+                        onTapped: {
+                            if (step.index === 0) Commands.run("train.images")
+                            else Commands.run("train.captions")
+                        }
+                    }
 
                     Row {
                         id: stepRow
@@ -174,12 +193,24 @@ Item {
             }
         }
         PushButton {
+            visible: page.dataset.step === DatasetImages.Images
             anchors.right: parent.right
             anchors.rightMargin: Theme.space24
             anchors.verticalCenter: parent.verticalCenter
             look: PushButton.Look.Primary
             path: Icons.right
             text: "Next: Captions"
+            command: "train.captions"
+            controlName: ""
+        }
+        PushButton {
+            visible: page.dataset.step === DatasetImages.Captions
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space24
+            anchors.verticalCenter: parent.verticalCenter
+            look: PushButton.Look.Primary
+            path: Icons.right
+            text: "Next: Train"
             enabled: false
         }
         Rectangle {
@@ -192,144 +223,163 @@ Item {
     }
 
     // ── Images ──────────────────────────────────────────────────────────────
+    Item {
+        id: imagesStep
+        visible: page.dataset.step === DatasetImages.Images
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.bottom: parent.bottom
 
-    // No dataset open.
-    Column {
-        anchors.centerIn: grid
-        visible: !page.dataset.open
-        spacing: Theme.space16
+        // No dataset open.
+        Column {
+            anchors.centerIn: grid
+            visible: !page.dataset.open
+            spacing: Theme.space16
 
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "A dataset is a folder of images, each with its caption"
+                color: Theme.textDim
+                font.pixelSize: Theme.textLead
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.space8
+
+                PushButton {
+                    look: PushButton.Look.Primary
+                    text: "Open a folder…"
+                    command: "train.openfolder"
+                    controlName: ""
+                }
+                PushButton {
+                    text: "New dataset…"
+                    onClicked: making.open()
+                }
+            }
+        }
+        Item {
+            id: counts
+            visible: page.dataset.open
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.space24
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space24
+            anchors.top: parent.top
+            anchors.topMargin: Theme.space16
+            height: add.height
+
+            Text {
+                anchors.left: parent.left
+                anchors.right: hint.left
+                anchors.rightMargin: Theme.space12
+                anchors.verticalCenter: parent.verticalCenter
+                text: page.dataset.countsText
+                color: page.dataset.countsWarn ? Theme.warn : Theme.text
+                font.pixelSize: Theme.textBody
+                elide: Text.ElideRight
+            }
+            Text {
+                id: hint
+                visible: page.dataset.count > 0
+                anchors.right: add.left
+                anchors.rightMargin: Theme.space12
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Untick an image to leave it out · drop files to add them"
+                color: Theme.textDim
+                font.pixelSize: Theme.textLabel
+            }
+            PushButton {
+                id: add
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                path: Icons.plus
+                text: "Add images…"
+                command: "train.add"
+            }
+        }
         Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "A dataset is a folder of images, each with its caption"
+            anchors.centerIn: grid
+            visible: page.dataset.open && page.dataset.count === 0
+            text: "No image yet: add some, or drop them here"
             color: Theme.textDim
             font.pixelSize: Theme.textLead
         }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.space8
+        GridView {
+            id: grid
 
-            PushButton {
-                look: PushButton.Look.Primary
-                text: "Open a folder…"
-                command: "train.openfolder"
-                controlName: ""
-            }
-            PushButton {
-                text: "New dataset…"
-                onClicked: making.open()
-            }
-        }
-    }
-    Item {
-        id: counts
-        visible: page.dataset.open
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.space24
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.space24
-        anchors.top: header.bottom
-        anchors.topMargin: Theme.space16
-        height: add.height
+            readonly property int gap: Theme.space10
+            readonly property int columns: Math.max(1, Math.floor(width / (Theme.libraryTile + gap)))
 
-        Text {
+            visible: page.dataset.open
             anchors.left: parent.left
-            anchors.right: hint.left
-            anchors.rightMargin: Theme.space12
-            anchors.verticalCenter: parent.verticalCenter
-            text: page.dataset.countsText
-            color: page.dataset.countsWarn ? Theme.warn : Theme.text
-            font.pixelSize: Theme.textBody
-            elide: Text.ElideRight
-        }
-        Text {
-            id: hint
-            visible: page.dataset.count > 0
-            anchors.right: add.left
-            anchors.rightMargin: Theme.space12
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Untick an image to leave it out · drop files to add them"
-            color: Theme.textDim
-            font.pixelSize: Theme.textLabel
-        }
-        PushButton {
-            id: add
+            anchors.leftMargin: Theme.space24
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            path: Icons.plus
-            text: "Add images…"
-            command: "train.add"
+            // Each tile has its gap at its right and under it, the last ones too.
+            anchors.rightMargin: Theme.space24 - gap
+            anchors.top: counts.bottom
+            anchors.topMargin: Theme.space16
+            anchors.bottom: parent.bottom
+            cellWidth: Math.floor(width / columns)
+            cellHeight: cellWidth + Theme.textLabel + 2 * Theme.space6
+            bottomMargin: Theme.space16
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            reuseItems: true
+            model: page.dataset
+
+            delegate: Item {
+                id: cell
+
+                required property string name
+                required property string thumb
+                required property string caption
+                required property int mark
+
+                width: grid.cellWidth
+                height: grid.cellHeight
+
+                DatasetTile {
+                    width: parent.width - grid.gap
+                    name: cell.name
+                    thumb: cell.thumb
+                    caption: cell.caption
+                    mark: cell.mark
+                    onTickClicked: Commands.run("train.leaveout", cell.name)
+                    onClicked: Commands.run("train.caption", cell.name)
+                }
+            }
+            T.ScrollBar.vertical: scrollMark
         }
-    }
-    Text {
-        anchors.centerIn: grid
-        visible: page.dataset.open && page.dataset.count === 0
-        text: "No image yet: add some, or drop them here"
-        color: Theme.textDim
-        font.pixelSize: Theme.textLead
-    }
-    GridView {
-        id: grid
-
-        readonly property int gap: Theme.space10
-        readonly property int columns: Math.max(1, Math.floor(width / (Theme.libraryTile + gap)))
-
-        visible: page.dataset.open
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.space24
-        anchors.right: parent.right
-        // Each tile has its gap at its right and under it, the last ones too.
-        anchors.rightMargin: Theme.space24 - gap
-        anchors.top: counts.bottom
-        anchors.topMargin: Theme.space16
-        anchors.bottom: parent.bottom
-        cellWidth: Math.floor(width / columns)
-        cellHeight: cellWidth + Theme.textLabel + 2 * Theme.space6
-        bottomMargin: Theme.space16
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        reuseItems: true
-        model: page.dataset
-
-        delegate: Item {
-            id: cell
-
-            required property string name
-            required property string thumb
-            required property string caption
-            required property int mark
-
-            width: grid.cellWidth
-            height: grid.cellHeight
-
-            DatasetTile {
-                width: parent.width - grid.gap
-                name: cell.name
-                thumb: cell.thumb
-                caption: cell.caption
-                mark: cell.mark
-                onTickClicked: Commands.run("train.leaveout", cell.name)
+        ScrollMark {
+            id: scrollMark
+            visible: grid.visible && size < 1
+            anchors.right: parent.right
+            anchors.top: grid.top
+            anchors.bottom: parent.bottom
+        }
+        // Files from outside, copied into the open dataset.
+        DropArea {
+            anchors.fill: parent
+            enabled: page.dataset.open
+            onEntered: (drag) => { drag.accepted = drag.hasUrls }
+            onDropped: (drop) => {
+                if (!drop.hasUrls) return
+                drop.accept()
+                Commands.run("train.addfiles", page.dataset.pathsOf(drop.urls))
             }
         }
-        T.ScrollBar.vertical: scrollMark
     }
-    ScrollMark {
-        id: scrollMark
-        visible: grid.visible && size < 1
+
+    // ── Captions ────────────────────────────────────────────────────────────
+    CaptionsStep {
+        visible: page.dataset.step === DatasetImages.Captions
+        anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: grid.top
+        anchors.top: header.bottom
         anchors.bottom: parent.bottom
-    }
-    // Files from outside, copied into the open dataset.
-    DropArea {
-        anchors.fill: parent
-        enabled: page.dataset.open
-        onEntered: (drag) => { drag.accepted = drag.hasUrls }
-        onDropped: (drop) => {
-            if (!drop.hasUrls) return
-            drop.accept()
-            Commands.run("train.addfiles", page.dataset.pathsOf(drop.urls))
-        }
+        captions: page.captions
     }
 
     // The system's choosers, when DatasetImages says one is open: a folder
