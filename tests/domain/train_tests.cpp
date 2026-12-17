@@ -6,6 +6,7 @@
 #include "train/EpochSheet.hpp"
 #include "train/TrainRun.hpp"
 #include "train/LoraTrainer.hpp"
+#include "train/PickStep.hpp"
 #include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
 #include "train/TrainHistory.hpp"
@@ -404,6 +405,80 @@ void testTrainCaptioning() {
     moved.images.erase(moved.images.begin() + 3);
     CHECK(!c.follow(moved) && !c.isOpen());
     CHECK(!c.follow(d));
+}
+
+void testPickStep() {
+    using namespace train;
+
+    // The training shown: the one asked for when it has files, else the first that has.
+    std::vector<RunEntry> runs(3);
+    runs[0].name = "none";  runs[0].files = 0;
+    runs[1].name = "kael";  runs[1].files = 10;
+    runs[2].name = "mira";  runs[2].files = 4;
+    CHECK(pickedRun(runs, "") == 1 && pickedRun(runs, "mira") == 2 && pickedRun(runs, "none") == 1
+          && pickedRun(runs, "gone") == 1);
+    CHECK(pickedRun({}, "kael") == kNoRun && pickedRun({runs[0]}, "") == kNoRun);
+
+    // Why the sheet cannot be made, in order.
+    SheetFacts facts{"A LoRA training is using the graphics card.", 1, false, "", true, ""};
+    CHECK(whyNotSheet(facts) == "A LoRA training is using the graphics card.");
+    facts.cardHeld.clear();
+    CHECK(whyNotSheet(facts) == "A sheet needs two files of the training or more.");
+    facts.files = 10;
+    CHECK(whyNotSheet(facts) == "Nothing says which model it was trained on.");
+    facts.modelId = "animagine";
+    CHECK(whyNotSheet(facts) == "The model it was trained on (animagine) is not in the model list.");
+    facts.modelThere = true;
+    CHECK(whyNotSheet(facts) == "Its sheet is being made.");
+    facts.sheetGoing = false;
+    CHECK(whyNotSheet(facts) == "Write the sheet's prompt first.");
+    facts.prompt = " \t";
+    CHECK(whyNotSheet(facts) == "Write the sheet's prompt first.");
+    facts.prompt = "kael_tw, standing";
+    CHECK(whyNotSheet(facts).empty());
+
+    // Why a file cannot be put in the list.
+    UseFacts use{-1, 2, true, true};
+    CHECK(whyNotUse(use) == "A training is running.");
+    use.training = false;
+    CHECK(whyNotUse(use) == "Pick an image first.");
+    use.picked = 2;
+    CHECK(whyNotUse(use) == "That file is the one in the LoRA list.");
+    use.picked = 3;
+    CHECK(whyNotUse(use) == "A job is running: the file can be put in the LoRA list once it has ended.");
+    use.jobOnCard = false;
+    CHECK(whyNotUse(use).empty());
+    use.kept = kNoEpoch;
+    use.picked = 0;
+    CHECK(whyNotUse(use).empty());
+
+    // The words.
+    const std::vector<EpochFile> epochs{{1, 3, "kael-000001.safetensors"}, {2, 3, "kael-000002.safetensors"},
+                                        {3, 3, "kael.safetensors"}};
+    CHECK(keptLine("kael", false, kNoEpoch, epochs) == "No LoRA named \"kael\" in the LoRA list.");
+    CHECK(keptLine("kael", true, kNoEpoch, epochs) == "The LoRA kael in the LoRA list is none of these files.");
+    CHECK(keptLine("kael", true, 2, epochs) == "In the LoRA list: file 3 of 3 (the last).");
+    CHECK(useAsk("kael", true, 1, epochs[0]).empty() && useAsk("kael", false, kNoEpoch, epochs[0]).empty());
+    CHECK(useAsk("kael", true, kNoEpoch, epochs[0])
+          == "The LoRA kael in the list is none of these files: replace it with file 1 of 3?");
+    CHECK(usedLine("kael", epochs[1]) == "kael is now file 2 of 3 (the LoRA list).");
+    CHECK(undoneLine("kael", epochs[2]) == "kael is file 3 of 3 (the last) again.");
+    CHECK(whyNotTry(false, true) == "It is not in the LoRA list."
+          && whyNotTry(true, false) == "The model it was trained on is not in the model list." && whyNotTry(true, true).empty());
+    GenerationParams params;
+    params.numSteps      = 28;
+    params.guidanceScale = 5.0f;
+    params.width         = 832;
+    params.height        = 1216;
+    CHECK(willLine(params, true).starts_with("The images will be made with 28 steps, guidance 5, ")
+          && willLine(params, true).ends_with(", 832 x 1216 (Create's settings)."));
+    CHECK(willLine(params, false).ends_with(" (the model's own steps and guidance)."));
+    CHECK(madeLine("").empty() && madeLine("28 steps, seed 777") == "These images: 28 steps, seed 777.");
+    CHECK(sheetEndLine(SheetEndKind::Done, false, 3, 3, "loras/kael_epochs/kael_sheet.png")
+          == "The file with all of them side by side is loras/kael_epochs/kael_sheet.png.");
+    CHECK(sheetEndLine(SheetEndKind::Stopped, false, 1, 3, {}) == "1 of 3 images were made before the stop.");
+    CHECK(sheetEndLine(SheetEndKind::Failed, false, 2, 3, {}) == "2 of 3 images were made.");
+    CHECK(sheetEndLine(SheetEndKind::Stopped, true, 0, 3, {}).starts_with("The sheet made before is shown again"));
 }
 
 void testTrainStep() {
@@ -1476,12 +1551,8 @@ void testEpochSheet(const fs::path& tmp) {
         CHECK(job.negativePrompt.empty() && job.prompt.find("masterpiece") == std::string::npos);
     }
 
-    // ── The runner, with stand-ins for the model and the drawing ─────────────
-    using State = EpochSheetRunner::State;
-    const auto wait = [](const EpochSheetRunner& runner) {
-        for (int i = 0; i < 1000 && runner.isRunning(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    };
+    // ── Making the sheet, with stand-ins for the model and the drawing ───────
+    using State = SheetEnd::State;
     put(run / "mira.safetensors", "x");
     const SheetRequest request = sheetRequest(loras, "mira", epochFiles(loras, "mira"));
     CHECK(request.items.size() == 4);
@@ -1500,183 +1571,135 @@ void testEpochSheet(const fs::path& tmp) {
         sheetAt = sheet;
         put(sheet, "sheet");
     };
+    const auto making = [](std::string text) {
+        return [text](std::size_t, const SheetItem& item, const std::stop_token&) {
+            put(item.making, text);
+            return std::string();
+        };
+    };
+    const std::stop_source never;
     {
-        EpochSheetRunner runner([](const SheetItem& item, const std::stop_token&, std::atomic<int>& step) {
-            step = 3;
+        std::vector<std::size_t> asked;
+        const SheetEnd end = makeEpochSheet(request, [&](std::size_t index, const SheetItem& item, const std::stop_token&) {
+            asked.push_back(index);
             put(item.making, "image of " + item.epoch.file.filename().string());
             return std::string();
-        }, writer);
-        CHECK(runner.state() == State::Idle && !runner.isRunning());
-        CHECK(!runner.start({{request.items[0]}, request.sheet, request.sheetMaking}));   // one image compares nothing
-        SheetRequest nowhere = request;                              // not said where it is made
-        nowhere.items[1].making.clear();
-        CHECK(!runner.start(nowhere));
-        CHECK(runner.start(request));
-        wait(runner);
-        CHECK(runner.state() == State::Done && runner.status().empty());
-        CHECK(runner.count() == 4 && runner.current() == 4 && runner.images().size() == 4);
+        }, writer, never.get_token());
+        CHECK(end.state == State::Done && end.status.empty() && !end.keptEarlier);
+        CHECK((asked == std::vector<std::size_t>{0, 1, 2, 3}));
         CHECK(textOf(request.items[0].image) == "image of mira-000001.safetensors");
         // Made beside, then put in place: nothing is left where it was made.
         CHECK(sheetOf.size() == 4 && sheetAt == request.sheetMaking.string() && textOf(request.sheet) == "sheet");
         if (sheetOf.size() == 4) CHECK(sheetOf[3] == request.items[3].making.string());
-        CHECK(runner.images().size() == 4 && runner.images()[3] == request.items[3].image);
-        CHECK(!fs::exists(run / "sheet.new") && sheetIsWhole(request) && !runner.keptEarlier());
-        // A second run on the same runner.
-        sheetOf.clear();
-        CHECK(runner.start(request));
-        wait(runner);
-        CHECK(runner.state() == State::Done && sheetOf.size() == 4);
+        CHECK(end.images.size() == 4 && end.images[3] == request.items[3].image);
+        CHECK(!fs::exists(run / "sheet.new") && sheetIsWhole(request));
+        // Refused, touching nothing: one image compares nothing; not said where it is made.
+        const SheetEnd one = makeEpochSheet({{request.items[0]}, request.sheet, request.sheetMaking}, making("x"), writer,
+                                            never.get_token());
+        CHECK(one.state == State::Failed && one.status == "A sheet needs two files of the training or more.");
+        SheetRequest nowhere = request;
+        nowhere.items[1].making.clear();
+        CHECK(makeEpochSheet(nowhere, making("x"), writer, never.get_token()).state == State::Failed);
+        CHECK(sheetIsWhole(request) && textOf(request.items[0].image) == "image of mira-000001.safetensors");
     }
     {
         // The third image fails: the run stops there, the two made stay, no sheet.
         fs::remove(request.sheet);
         sheetOf.clear();
-        EpochSheetRunner runner([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
+        const SheetEnd end = makeEpochSheet(request, [](std::size_t, const SheetItem& item, const std::stop_token&) {
             if (item.epoch.number == 3) return std::string("the card is full");
             put(item.making, "image");
             return std::string();
-        }, writer);
-        CHECK(runner.start(request));
-        wait(runner);
-        CHECK(runner.state() == State::Failed);
-        CHECK(runner.status() == "Image 3 of 4 could not be made: the card is full");
-        CHECK(runner.images().size() == 2 && sheetOf.empty() && !fs::exists(request.sheet));
+        }, writer, never.get_token());
+        CHECK(end.state == State::Failed);
+        CHECK(end.status == "Image 3 of 4 could not be made: the card is full");
+        CHECK(end.images.size() == 2 && sheetOf.empty() && !fs::exists(request.sheet));
         // Nothing of the sheet before is left past the failure: no mix of two sheets.
         CHECK(!fs::exists(request.items[2].image) && !fs::exists(request.items[3].image));
     }
     {
         // Nothing went wrong, but no file: said, not taken for an image.
-        EpochSheetRunner runner([](const SheetItem&, const std::stop_token&, std::atomic<int>&) {
+        const SheetEnd end = makeEpochSheet(request, [](std::size_t, const SheetItem&, const std::stop_token&) {
             return std::string();
-        }, writer);
-        CHECK(runner.start(request));
-        wait(runner);
-        CHECK(runner.state() == State::Failed
-              && runner.status() == "Image 1 of 4 could not be made: no image was written");
+        }, writer, never.get_token());
+        CHECK(end.state == State::Failed && end.status == "Image 1 of 4 could not be made: no image was written");
     }
     {
         // An image maker that throws, and a sheet that cannot be written.
-        EpochSheetRunner thrower([](const SheetItem&, const std::stop_token&, std::atomic<int>&) -> std::string {
-            throw std::runtime_error("boom");
-        }, writer);
-        CHECK(thrower.start(request));
-        wait(thrower);
-        CHECK(thrower.state() == State::Failed && thrower.status().find("boom") != std::string::npos);
-        EpochSheetRunner noSheet([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
-            put(item.making, "image");
-            return std::string();
-        }, [](const std::vector<std::string>&, const std::string&) { throw std::runtime_error("disk full"); });
-        CHECK(noSheet.start(request));
-        wait(noSheet);
-        CHECK(noSheet.state() == State::Failed
-              && noSheet.status() == "The images are made, but the sheet could not be written: disk full");
-        CHECK(noSheet.images().size() == 4);
+        const SheetEnd thrown = makeEpochSheet(request,
+            [](std::size_t, const SheetItem&, const std::stop_token&) -> std::string { throw std::runtime_error("boom"); },
+            writer, never.get_token());
+        CHECK(thrown.state == State::Failed && thrown.status.find("boom") != std::string::npos);
+        const SheetEnd noSheet = makeEpochSheet(request, making("image"),
+            [](const std::vector<std::string>&, const std::string&) { throw std::runtime_error("disk full"); },
+            never.get_token());
+        CHECK(noSheet.state == State::Failed
+              && noSheet.status == "The images are made, but the sheet could not be written: disk full");
+        CHECK(noSheet.images.size() == 4);
     }
-    {
-        // Stopped during the second image: the first stays, no sheet, not an error.
-        sheetOf.clear();
-        std::atomic<bool> second{false};
-        EpochSheetRunner runner([&](const SheetItem& item, const std::stop_token& stop, std::atomic<int>&) {
+    // Stopped during the second image (the stand-in asks the stop itself).
+    const auto stoppingAt2 = [](std::stop_source& source, std::string text) {
+        return [&source, text](std::size_t, const SheetItem& item, const std::stop_token&) {
             if (item.epoch.number == 2) {
-                second = true;
-                while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                source.request_stop();
                 return std::string();
             }
-            put(item.making, "image");
+            put(item.making, text);
             return std::string();
-        }, writer);
-        CHECK(runner.start(request));
-        for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        CHECK(runner.isRunning() && !runner.start(request));   // one at a time
-        CHECK(!runner.stopAsked());
-        runner.cancel();
-        CHECK(runner.stopAsked());                              // said before the run has ended
-        wait(runner);
-        CHECK(runner.state() == State::Cancelled && runner.status().empty());
-        CHECK(runner.images().size() == 1 && sheetOf.empty());
-        // The next run starts with no stop asked.
-        second = false;
-        CHECK(runner.start(request) && !runner.stopAsked());
-        for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        runner.cancel();
-        wait(runner);
+        };
+    };
+    {
+        // The first stays, no sheet, not an error.
+        sheetOf.clear();
+        std::stop_source source;
+        const SheetEnd end = makeEpochSheet(request, stoppingAt2(source, "image"), writer, source.get_token());
+        CHECK(end.state == State::Stopped && end.status.empty() && !end.keptEarlier);
+        CHECK(end.images.size() == 1 && sheetOf.empty());
+        // Asked before the first image: nothing is made.
+        const SheetEnd before = makeEpochSheet(request, making("x"), writer, source.get_token());
+        CHECK(before.state == State::Stopped && before.images.empty());
     }
     {
         // A whole sheet made before: a run that ends before its last image
         // leaves it as it was and drops its own images.
-        EpochSheetRunner first([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
-            put(item.making, "first");
-            return std::string();
-        }, writer);
-        CHECK(first.start(request));
-        wait(first);
-        CHECK(first.state() == State::Done && sheetIsWhole(request));
+        CHECK(makeEpochSheet(request, making("first"), writer, never.get_token()).state == State::Done);
+        CHECK(sheetIsWhole(request));
 
-        std::atomic<bool> second{false};
-        EpochSheetRunner stopped([&](const SheetItem& item, const std::stop_token& stop, std::atomic<int>&) {
-            if (item.epoch.number == 2) {
-                second = true;
-                while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                return std::string();
-            }
-            put(item.making, "second");
-            return std::string();
-        }, writer);
-        CHECK(stopped.start(request));
-        for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        CHECK(stopped.images().size() == 1 && textOf(request.items[0].image) == "first");   // not touched meanwhile
-        stopped.cancel();
-        wait(stopped);
-        CHECK(stopped.state() == State::Cancelled && stopped.keptEarlier() && stopped.images().empty());
+        std::stop_source source;
+        const SheetEnd stopped = makeEpochSheet(request, stoppingAt2(source, "second"), writer, source.get_token());
+        CHECK(stopped.state == State::Stopped && stopped.keptEarlier && stopped.images.empty());
         CHECK(sheetIsWhole(request) && !fs::exists(run / "sheet.new"));
         for (const SheetItem& item : request.items) CHECK(textOf(item.image) == "first");
 
-        EpochSheetRunner failing([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
+        const auto failingAt4 = [](std::size_t, const SheetItem& item, const std::stop_token&) {
             if (item.epoch.number == 4) return std::string("the card is full");
             put(item.making, "third");
             return std::string();
-        }, writer);
-        CHECK(failing.start(request));
-        wait(failing);
-        CHECK(failing.state() == State::Failed && failing.keptEarlier() && failing.images().empty());
+        };
+        const SheetEnd failing = makeEpochSheet(request, failingAt4, writer, never.get_token());
+        CHECK(failing.state == State::Failed && failing.keptEarlier && failing.images.empty());
         CHECK(sheetIsWhole(request) && !fs::exists(run / "sheet.new"));
         for (const SheetItem& item : request.items) CHECK(textOf(item.image) == "first");
 
         // The file of the sheet written by none: every image is made, so the
         // sheet before is replaced all the same.
-        EpochSheetRunner noSheet([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
-            put(item.making, "fourth");
-            return std::string();
-        }, [](const std::vector<std::string>&, const std::string&) { throw std::runtime_error("disk full"); });
-        CHECK(noSheet.start(request));
-        wait(noSheet);
-        CHECK(noSheet.state() == State::Failed && !noSheet.keptEarlier() && noSheet.images().size() == 4);
+        const SheetEnd noSheet = makeEpochSheet(request, making("fourth"),
+            [](const std::vector<std::string>&, const std::string&) { throw std::runtime_error("disk full"); },
+            never.get_token());
+        CHECK(noSheet.state == State::Failed && !noSheet.keptEarlier && noSheet.images.size() == 4);
         CHECK(textOf(request.items[0].image) == "fourth" && !fs::exists(request.sheet) && !sheetIsWhole(request));
 
         // A training of the same name since: an image older than its LoRA
         // file is not that file's, and such a sheet is not kept.
-        CHECK(first.start(request));
-        wait(first);
+        CHECK(makeEpochSheet(request, making("first"), writer, never.get_token()).state == State::Done);
         CHECK(sheetIsWhole(request));
         fs::last_write_time(request.items[2].image,
                             fs::last_write_time(request.items[2].epoch.file) - std::chrono::hours(1));
         CHECK(!sheetIsWhole(request));
-        CHECK(failing.start(request));
-        wait(failing);
-        CHECK(failing.state() == State::Failed && !failing.keptEarlier() && failing.images().size() == 3);
+        const SheetEnd again = makeEpochSheet(request, failingAt4, writer, never.get_token());
+        CHECK(again.state == State::Failed && !again.keptEarlier && again.images.size() == 3);
         CHECK(textOf(request.items[0].image) == "third" && !fs::exists(request.items[3].image)
               && !fs::exists(request.sheet));
-    }
-    {
-        // The runner goes while an image is being made: it stops it and waits.
-        std::atomic<bool> started{false};
-        EpochSheetRunner runner([&](const SheetItem&, const std::stop_token& stop, std::atomic<int>&) {
-            started = true;
-            while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            return std::string();
-        }, writer);
-        CHECK(runner.start(request));
-        for (int i = 0; i < 1000 && !started; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
 

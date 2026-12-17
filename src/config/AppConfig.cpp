@@ -27,6 +27,7 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
     readField(j, "lastModelId",          cfg.lastModelId,          skipped);
     readField(j, "importDir",            cfg.importDir,            skipped);
     readField(j, "promptBlocks",         cfg.promptBlocks,         skipped);
+    readField(j, "trainSheetAfter",      cfg.trainSheetAfter,      skipped);
     if (const auto td = j.find("trainDatasets"); td != j.end()) {
         if (!td->is_array()) ++skipped;
         else for (const auto& folder : *td) {
@@ -170,6 +171,7 @@ bool AppConfig::save(const std::string& configPath, std::string* error) const {
         if (promptBlocks) j["promptBlocks"] = true;
         if (!trainDatasets.empty()) j["trainDatasets"] = trainDatasets;
         if (!trainCheckpoints.empty()) j["trainCheckpoints"] = trainCheckpoints;
+        if (!trainSheetAfter) j["trainSheetAfter"] = false;
         j["defaultNumSteps"]       = defaultNumSteps;
         j["defaultGuidanceScale"]  = defaultGuidanceScale;
         nlohmann::json mcj = nlohmann::json::object();

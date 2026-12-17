@@ -9,6 +9,7 @@
 #include "../sd/ort/Detailer.hpp"
 #include "../preview/LatentPreview.hpp"
 #include "../recolour/RecolourFile.hpp"
+#include "../train/EpochSheet.hpp"
 
 #include <atomic>
 #include <stop_token>
@@ -33,6 +34,13 @@ public:
     JobOutcome runUpscale(const UpscaleJob& job,
                           GenerationProgress progress,
                           std::stop_token stopToken) const;
+
+    // The sheet of a training's files (train::makeEpochSheet): each image a
+    // generation; `currentImage` says which, `step` its step. Failed with the
+    // words of the sheet's end.
+    JobOutcome runEpochSheet(const train::EpochSheetJob& job,
+                             GenerationProgress progress,
+                             std::stop_token stopToken) const;
 
     // No model, no steps, no stop.
     JobOutcome runSheet(const SheetJob& job, GenerationProgress progress) const;

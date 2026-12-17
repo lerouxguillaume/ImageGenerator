@@ -64,7 +64,7 @@ public:
     enum Role { Name = Qt::UserRole + 1, Thumb, Caption, Mark };
 
     // The steps of Train's header.
-    enum Step { Images = 0, Captions = 1, Train = 2 };
+    enum Step { Images = 0, Captions = 1, Train = 2, Pick = 3 };
     Q_ENUM(Step)
 
     using Raise    = std::function<void(notice::Kind, const std::string& title, const std::string& text,

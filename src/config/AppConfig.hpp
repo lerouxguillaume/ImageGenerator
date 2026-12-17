@@ -69,6 +69,9 @@ struct AppConfig {
     // The original .safetensors named on the Train screen for a model, by model
     // id: for a model whose import left no record of it (import_source.json).
     std::map<std::string, std::string> trainCheckpoints;
+    // "Then make the sheet of its files" on the Train step: a training that
+    // ends done has its sheet made (the Pick the best step's prompt and seed).
+    bool trainSheetAfter = true;
 
     // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
     // field per block).

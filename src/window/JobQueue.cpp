@@ -87,7 +87,7 @@ QString JobQueue::stage() const {
         return QStringLiteral("Enlarging, tile %1 of %2").arg(step).arg(progress_.steps());
     if (progress_.images() == 1 || !ofOneImage(stage)) return words;
     // What a job that is no generation counts is the faces it redraws.
-    return (generates_ ? QStringLiteral("Image %1 of %2 · ") : QStringLiteral("Face %1 of %2 · ")).arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
+    return (generates_ || epochSheet_ ? QStringLiteral("Image %1 of %2 · ") : QStringLiteral("Face %1 of %2 · ")).arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
            + words.mid(1);
 }
 
@@ -278,6 +278,21 @@ bool JobQueue::sheet(std::string_view command, const std::vector<std::string>& i
     return true;
 }
 
+bool JobQueue::epochSheet(std::string_view command, train::EpochSheetJob job, std::string note) {
+    if (const QString held = cardHeld(); !held.isEmpty()) {
+        Logger::info("Sheet of " + job.name + ": refused, " + held.toStdString());
+        raise_(notice::Kind::Error, "Sheet not made", held.toStdString());
+        return false;
+    }
+    Logger::info("Sheet of " + job.name + " from the window: " + std::to_string(job.images.size()) + " images, "
+                 + note);
+    jobs::AnyJob any   = std::move(job);
+    std::string  title = jobs::doingOf(any);
+    add({.command = std::string(command), .title = std::move(title), .note = std::move(note), .job = std::move(any),
+         .run = {}});
+    return true;
+}
+
 void JobQueue::addOfImage(std::string_view command, jobs::AnyJob job) {
     std::string title = jobs::doingOf(job);
     std::string note  = std::filesystem::path(jobs::sourceOf(job)).filename().string();
@@ -305,7 +320,8 @@ void JobQueue::startNext(bool asked) {
     doing_       = jobs::doingOf(next->job);
     failedTitle_ = jobs::failedTitleOf(next->job);
     generates_   = std::holds_alternative<GenerationJob>(next->job);
-    aside_       = std::holds_alternative<SheetJob>(next->job);
+    epochSheet_  = std::holds_alternative<train::EpochSheetJob>(next->job);
+    aside_       = std::holds_alternative<SheetJob>(next->job) || epochSheet_;
     forms_       = generates_ || std::holds_alternative<SharpenJob>(next->job);
     run_        = next->run;
     command_    = next->command;
@@ -342,6 +358,14 @@ void JobQueue::startNext(bool asked) {
         runner_.post({GenerationStage::Recolouring, 1, 1,
                       [job = std::move(*recolour), service = &service_](std::stop_token, GenerationProgress progress) {
                           return service->runRecolour(job, progress);
+                      }});
+    } else if (auto* epochs = std::get_if<train::EpochSheetJob>(&next->job)) {
+        // Counted as a generation of that many images: each has the same steps.
+        const int images = static_cast<int>(epochs->images.size());
+        progress_.begin(images, epochs->images.empty() ? 0 : epochs->images.front().params.totalDenoiseSteps());
+        runner_.post({GenerationStage::Idle, 1, images,
+                      [job = std::move(*epochs), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                          return service->runEpochSheet(job, progress, std::move(stop));
                       }});
     } else if (auto* sheet = std::get_if<SheetJob>(&next->job)) {
         progress_.begin(1, 0);
@@ -401,7 +425,7 @@ void JobQueue::cancel() {
 void JobQueue::sync() {
     syncAsked_.store(false);
     JobStatus& status = runner_.status();
-    if (!generates_) progress_.expect(status.imageTotal.load(), status.stepTotal.load());
+    if (!generates_ && !epochSheet_) progress_.expect(status.imageTotal.load(), status.stepTotal.load());
     progress_.report(status.image.load(), status.step.load(), status.stage.load(), jobs::RunProgress::Clock::now());
     // An empty frame says that an image starts or that the run is over: the
     // one before stays until there is another. Those of a face being redrawn
@@ -416,7 +440,8 @@ void JobQueue::sync() {
     const std::optional<JobOutcome> outcome = runner_.collect();
     std::string sheet;
     if (outcome && aside_) {
-        if (outcome->kind == JobOutcome::Kind::Done) sheet = outputPath_;
+        // The sheet of a training's files is its page's, not the Library's.
+        if (outcome->kind == JobOutcome::Kind::Done && !epochSheet_) sheet = outputPath_;
     } else if (outcome) {
         formed_ = frameIsOfRun_;
         // A run cancelled or failed part-way leaves the images it wrote.

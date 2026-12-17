@@ -16,6 +16,9 @@ Rectangle {
     property string filesAsk
     // Of no known dataset: dimmer.
     property bool other: false
+    // It has files: Pick the best is offered.
+    property bool canPick: false
+    signal picked()
     signal filesRemoved()
     signal deleted()
 
@@ -84,6 +87,12 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space6
 
+        PushButton {
+            visible: row.asking.length === 0 && row.canPick
+            size: PushButton.Size.Small
+            text: "Pick the best"
+            onClicked: row.picked()
+        }
         PushButton {
             visible: row.asking.length === 0 && row.canFiles
             size: PushButton.Size.Small

@@ -84,7 +84,7 @@ class TrainPage : public QObject {
     Q_PROPERTY(bool stopping READ stopping NOTIFY runChanged)
     // The earlier trainings, the dataset's then those nothing says the
     // dataset of; each a map: name, facts, state, canFiles, deleteAsk,
-    // filesAsk, other (of no known dataset).
+    // filesAsk, other (of no known dataset), canPick (it has files).
     Q_PROPERTY(QVariantList runs READ runs NOTIFY runsChanged)
     // The chooser of the model's original file is to open, and where.
     Q_PROPERTY(bool choosing READ choosing NOTIFY choosingChanged)
@@ -134,6 +134,10 @@ public:
 
     // What a job of the card is told while a training runs; "" otherwise.
     std::string cardHolder() const;
+    // The earlier trainings as listed (the dataset's first), read again now:
+    // a file was put in the LoRA list, a sheet was made.
+    const std::vector<train::RunEntry>& runList() const { return runs_; }
+    void refreshRuns();
 
     QString      name() const { return QString::fromStdString(form().name); }
     QString      trigger() const { return QString::fromStdString(form().trigger); }
@@ -166,6 +170,8 @@ signals:
     void runChanged();
     void runsChanged();
     void choosingChanged();
+    // A training ended done: its name.
+    void trained(const QString& name);
 
 private:
     struct Checked {
@@ -192,7 +198,6 @@ private:
     void requestChecks();
     void launch();
     void took(int asked, std::optional<Checked> checked, std::string error);
-    void refreshRuns();
     void sync();
     void ended();
 

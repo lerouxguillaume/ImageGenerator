@@ -439,7 +439,7 @@ Window {
 
                     TrainingRow {
                         width: Theme.trainFormWidth
-                        name: "kael_tw"; canFiles: true
+                        name: "kael_tw"; canFiles: true; canPick: true
                         facts: "2026-12-10 14:32, 23 images, 2,300 steps, on animagine-xl-4.0"
                         status: "in the LoRA list (file 10 of 10, the last), 1.2 GB"
                         deleteAsk: "Delete kael_tw and its LoRA, 1.2 GB?"

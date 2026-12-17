@@ -14,6 +14,7 @@ constexpr jobs::JobNames kUpscale{"Upscale", "Unknown error during the upscale. 
 constexpr jobs::JobNames kDetail{"Detail", "Unknown error during the detail. See log for details."};
 constexpr jobs::JobNames kSharpen{"Sharpen", "Unknown error while sharpening. See log for details."};
 constexpr jobs::JobNames kSheet{"Contact sheet", "Unknown error while making the contact sheet. See log for details."};
+constexpr jobs::JobNames kEpochSheet{"Sheet of the training's files", "Unknown error while making the sheet. See log for details."};
 constexpr jobs::JobNames kRecolour{"Recolour", "Unknown error during the recolour. See log for details."};
 
 } // namespace
@@ -112,6 +113,37 @@ JobOutcome GenerationService::runSheet(const SheetJob& job, GenerationProgress p
         if (progress.stage) progress.stage->store(GenerationStage::ComposingSheet);
         sheet::writeSheet(job.sourcePaths, job.outputPath);
         Logger::info("Contact sheet: " + job.outputPath + " (" + std::to_string(job.sourcePaths.size()) + " images)");
+        return JobOutcome::done();
+    });
+}
+
+JobOutcome GenerationService::runEpochSheet(const train::EpochSheetJob& job,
+                                            GenerationProgress progress,
+                                            std::stop_token stopToken) const {
+    return jobs::runJob(kEpochSheet, progress, [&] {
+        // Each image is a generation of its own; which one it is is said
+        // here, not by the pipeline (it counts the images of one run).
+        const auto makeImage = [&](std::size_t index, const train::SheetItem&, std::stop_token stop) -> std::string {
+            if (index >= job.images.size()) return "no job for this image";
+            if (progress.currentImage) progress.currentImage->store(static_cast<int>(index) + 1);
+            GenerationProgress one = progress;
+            one.currentImage = nullptr;
+            one.imageTotal   = nullptr;
+            const JobOutcome outcome = run(job.images[index], one, std::move(stop));
+            return outcome.kind == JobOutcome::Kind::Failed ? outcome.message : std::string();
+        };
+        const train::SheetEnd end = train::makeEpochSheet(
+            job.request, makeImage,
+            [](const std::vector<std::string>& images, const std::string& file) { sheet::writeSheet(images, file); },
+            stopToken);
+        Logger::info("Sheet of " + job.name + ": "
+                     + (end.state == train::SheetEnd::State::Done      ? std::string("done, ") + job.outputPath
+                        : end.state == train::SheetEnd::State::Stopped ? std::string("stopped")
+                                                                       : "failed: " + end.status)
+                     + (end.keptEarlier ? " (the sheet made before left in place)" : ""));
+        if (end.state == train::SheetEnd::State::Stopped) return JobOutcome::stopped();
+        if (end.state == train::SheetEnd::State::Failed)
+            return JobOutcome::failed(end.status + (end.keptEarlier ? " The sheet made before is kept." : ""));
         return JobOutcome::done();
     });
 }

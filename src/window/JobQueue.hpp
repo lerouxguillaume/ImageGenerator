@@ -126,6 +126,10 @@ public:
     // Images side by side in a new file, which sheetMade tells of. It leaves
     // Create as it is: it is neither watched nor in the strip there.
     bool sheet(std::string_view command, const std::vector<std::string>& images);
+    // The sheet of a training's files (train::EpochSheetJob), behind what
+    // runs. `note`: what Activity says of it. Neither Create nor the Library
+    // are told of it; its command is (ended). False: the card is another's.
+    bool epochSheet(std::string_view command, train::EpochSheetJob job, std::string note);
     // Who else holds the graphics card (a LoRA training): its words, "" when
     // nobody does. While it holds it every job is refused with them, here and
     // in each job command's whyNot (cardHeld()).
@@ -143,6 +147,8 @@ public:
     bool    stopping() const { return runner_.stopAsked(); }
     // What the running job is, in a word, for the Activity panel.
     QString title() const { return QString::fromStdString(doing_); }
+    // The command whose job runs; "" when none does.
+    std::string command() const { return busy() ? command_ : std::string(); }
     QString stage() const;
     double  progress() const;
     QString timeLeft() const;
@@ -191,6 +197,7 @@ private:
     std::string                 failedTitle_;
     bool                        generates_ = true;   // it is a generation
     bool                        aside_ = false;      // Create is not told of it (a sheet)
+    bool                        epochSheet_ = false; // the sheet of a training's files
     bool                        forms_ = true;       // its frames are of the image it makes
     int                         told_ = 0;     // its images already told of
     jobs::WaitingLine           line_;

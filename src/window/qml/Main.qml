@@ -32,6 +32,7 @@ Window {
     required property DatasetImages dataset
     required property CaptionPage captions
     required property TrainPage training
+    required property PickPage pick
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -107,7 +108,7 @@ Window {
                 anchors.bottom: parent.bottom
             }
         }
-        TrainScreen { anchors.fill: parent; visible: Shell.screen === Shell.Train; dataset: root.dataset; captions: root.captions; training: root.training }
+        TrainScreen { anchors.fill: parent; visible: Shell.screen === Shell.Train; dataset: root.dataset; captions: root.captions; training: root.training; pick: root.pick }
         LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair; dataset: root.dataset }
         ModelsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Models; models: root.models; importer: root.importer }
         SettingsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; settings: root.settings }

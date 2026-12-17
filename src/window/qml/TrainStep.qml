@@ -9,12 +9,14 @@ import ImageGenerator
 // its length) and Start, or the run going on with Stop; on the right the
 // checks, a tick or a warning each with the details on hover, and the earlier
 // trainings. Start under a name that is taken, Stop, Remove its files and
-// Delete each ask once, in place, for a few seconds. Layout only: what is
+// Delete each ask once, in place, for a few seconds. Under Start, whether the
+// sheet of its files is made at its end (PickPage's). Layout only: what is
 // checked, started and removed is TrainPage's.
 Item {
     id: step
 
     required property TrainPage training
+    required property PickPage pick
 
     readonly property string whyNotStart: Commands.why["train.start"] ?? ""
 
@@ -199,6 +201,11 @@ Item {
                 interval: Theme.askAgainMs
                 onTriggered: start.asking = false
             }
+        }
+        TickBox {
+            text: "Then make the sheet of its files"
+            ticked: step.pick.sheetAfter
+            onClicked: Commands.run("train.sheetafter", step.pick.sheetAfter ? "off" : "on")
         }
         Text {
             width: parent.width
@@ -415,6 +422,8 @@ Item {
                     deleteAsk: modelData.deleteAsk
                     filesAsk: modelData.filesAsk
                     other: modelData.other
+                    canPick: modelData.canPick
+                    onPicked: Commands.run("train.pickrun", modelData.name)
                     onFilesRemoved: Commands.run("train.removefiles", modelData.name)
                     onDeleted: Commands.run("train.delete", modelData.name)
                 }

@@ -660,16 +660,28 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       while a training runs every job is refused with why (`JobQueue::setCardHolder`,
       and each job command's whyNot). An import, a change of the Python packages and a
       training refuse each other. Closing the window stops a training (as before).
-      Left for piece 4: "Then make the sheet of its files", Pick the best on a row.
       `train::TrainStep` (`src/train/TrainStep`), `window::TrainPage`, `TrainStep.qml`,
       `TrainingRow.qml` (on the components page); commands train.train, .name,
       .trigger, .length, .learns, .model, .checkpoint, .check, .start, .stop,
       .removefiles, .delete. Checks: `qa.md`, item 12.
-   4. **Pick the best:** the sheet's prompt and seed, Make and Stop; the sheet is a job
-      of its own kind in the waiting line (`jobs::WaitingLine`, decided 2026-12-17); the
-      grid of the epochs, "In use" on the one the LoRA list has; Use this one
-      (`train::keepEpoch`) with Undo, which keeps the one before again; Try it in Create
-      (the model, the LoRA ticked, the trigger word in the prompt).
+   4. **Pick the best:** built. The training (the dataset's last with files, a row's
+      Pick the best, or the step's menu); the sheet's prompt (the trigger word and a plain
+      scene) and seed (777), Make the sheet and Stop, what the images are made with
+      (Create's settings on the training's model, else the model's own steps and
+      guidance); the sheet is a job of its own kind in the waiting line
+      (`train::EpochSheetJob`, decided 2026-12-17): `EpochSheetRunner`'s thread is gone,
+      `train::makeEpochSheet` is run by the job worker, so a training refuses it and it
+      refuses a training as every job does. The grid of the files, "In use" on the one
+      the LoRA list has, a click picks, a double click opens one large (arrows, Escape).
+      Use this one (`train::keepEpoch`, the image model given back first) with Undo on
+      its notice, which puts back the file the list had; a LoRA there that is none of
+      the training's files is asked about in place, with no Undo (Guillaume's agreement).
+      Try it in Create (the model, the LoRA ticked, the trigger word in the prompt).
+      "Then make the sheet of its files" under Start, on by default and kept in the
+      settings (`trainSheetAfter`, Guillaume's agreement; off on `main`). `train::PickStep`
+      (`src/train/PickStep`), `window::PickPage`, `PickStep.qml`; commands train.pick,
+      .pickrun, .sheetprompt, .sheetseed, .makesheet, .stopsheet, .pickimage, .use,
+      .undouse, .tryit, .sheetafter. Checks: `qa.md`, item 13.
 9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
    window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
    are written again for the new window by then.

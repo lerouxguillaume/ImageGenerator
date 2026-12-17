@@ -15,6 +15,7 @@
 #include "JobQueue.hpp"
 #include "LibraryImages.hpp"
 #include "CaptionPage.hpp"
+#include "PickPage.hpp"
 #include "TrainPage.hpp"
 #include "DatasetImages.hpp"
 #include "LibraryThumbs.hpp"
@@ -152,7 +153,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
                   SettingsPage& settings, ModelsPage& models, ImportPage& importer, DatasetImages& dataset,
-                  CaptionPage& captions, TrainPage& training,
+                  CaptionPage& captions, TrainPage& training, PickPage& pick,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -913,6 +914,39 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                                                                                    : Ran::Failed;
                                    },
                                    [&training] { return training.whyNotRemove(); }});
+    commands.give("train.sheetafter",
+                  {[&pick](const QString& on) { return pick.setSheetAfter(on) ? Ran::Done : Ran::Failed; }, {}});
+    const auto pickOffered = [&dataset, &pick] {
+        if (const QString why = dataset.whyNotOpen(); !why.isEmpty()) return why;
+        return pick.offered() ? QString() : QStringLiteral("No training of this dataset has files yet.");
+    };
+    commands.give("train.pick", {[&dataset, &captions](const QString&) {
+                                     if (!captions.leave()) return Ran::Failed;
+                                     dataset.setStep(DatasetImages::Pick);
+                                     return Ran::Done;
+                                 },
+                                 pickOffered});
+    commands.give("train.pickrun", {[&captions, &pick](const QString& name) {
+                                        if (!captions.leave()) return Ran::Failed;
+                                        return pick.choose(name) ? Ran::Done : Ran::Failed;
+                                    },
+                                    pickOffered});
+    commands.give("train.sheetprompt", {{}, pickOffered});
+    commands.give("train.sheetseed", {{}, pickOffered});
+    commands.give("train.makesheet", {[&pick](const QString&) { return pick.make() ? Ran::Done : Ran::Failed; },
+                                      [&pick] { return pick.whyNotMake(); }});
+    commands.give("train.stopsheet", {[&pick](const QString&) { return pick.stopSheet() ? Ran::Done : Ran::Failed; },
+                                      [&pick] { return pick.whyNotStop(); }});
+    commands.give("train.pickimage",
+                  {[&pick](const QString& index) { return pick.pick(index) ? Ran::Done : Ran::Failed; }, pickOffered});
+    commands.give("train.use", {[&pick](const QString&) { return pick.use() ? Ran::Done : Ran::Failed; },
+                                [&pick] { return pick.whyNotUse(); }});
+    commands.give("train.undouse", {[&pick](const QString&) { return pick.undoUse() ? Ran::Done : Ran::Failed; },
+                                    [&pick] { return pick.whyNotUndo(); }});
+    commands.give("train.tryit", {[&pick](const QString&) { return pick.tryIt() ? Ran::Done : Ran::Failed; },
+                                  [&pick] { return pick.whyNotTry(); }});
+    for (const auto signal : {&PickPage::changed, &PickPage::sheetChanged})
+        QObject::connect(&pick, signal, &commands, &Commands::refresh);
     for (const auto signal : {&TrainPage::formChanged, &TrainPage::checksChanged, &TrainPage::runChanged})
         QObject::connect(&training, signal, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
@@ -1178,6 +1212,67 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     };
     QObject::connect(&shell, &Shell::screenChanged, &training, trainingShown);
     QObject::connect(&dataset, &DatasetImages::stepChanged, &training, trainingShown);
+    PickPage      pick(
+        session, pipeline, dataset, training, jobs,
+        [&notices](notice::Kind kind, const std::string& title, const std::string& text,
+                   const notice::Action& action) { notices.post(kind, title, text, action); },
+        // What Create holds that the images of a sheet take (EpochSheet's sheetParams).
+        [&session, &run, &draft](const std::string& modelId) {
+            const create::Run now = run.run();
+            train::SheetBasis basis;
+            basis.panel.numSteps      = now.steps;
+            basis.panel.guidanceScale = now.guidance;
+            basis.panel.width         = now.size.w;
+            basis.panel.height        = now.size.h;
+            if (now.given.sampling) {
+                basis.panel.sampler  = now.given.sampling->sampler;
+                basis.panel.schedule = now.given.sampling->schedule;
+            }
+            basis.panel.negativeGuidanceScale = now.given.negativeGuidance;
+            basis.panel.cfgRescale            = now.given.rescale;
+            if (const models::Entry* selected = session.models.current()) {
+                basis.sameModel   = selected->id == modelId;
+                basis.panelSdxl   = selected->type == ModelType::SDXL;
+                basis.screenModel = selected->displayName;
+            }
+            const AppConfig& config = session.settings.get();
+            basis.defaults       = config.modelDefaults(modelId);
+            basis.globalSteps    = config.defaultNumSteps;
+            basis.globalGuidance = config.defaultGuidanceScale;
+            basis.negative       = draft.negative();
+            return basis;
+        },
+        // Try it: Create on its model, the LoRA ticked, its word in the prompt.
+        [&model, &loras, &draft, &shell, &notices](const std::string& modelId, const std::string& loraFile,
+                                                   const std::string& trigger) {
+            if (!model.select(QString::fromStdString(modelId))) return;
+            const QString file = QString::fromStdString(std::filesystem::path(loraFile).filename().string());
+            const std::vector<std::string> files = loras.files();
+            const bool listed = std::any_of(files.begin(), files.end(), [&file](const std::string& f) {
+                return QString::fromStdString(std::filesystem::path(f).filename().string()) == file;
+            });
+            if (!listed)
+                notices.post(notice::Kind::Error, "Not in the LoRA list yet",
+                             file.toStdString() + " is not in the list yet: try again in a moment.", {});
+            else
+                loras.add(file);   // false: it is ticked already
+            if (!trigger.empty()) draft.addWord(QString::fromStdString(trigger));
+            shell.show(Shell::Create);
+        },
+        [&disk] { disk.lookNow(); });
+    QObject::connect(&training, &TrainPage::trained, &pick, &PickPage::trained);
+    // The trainings are read with the screen: the header offers Pick the best
+    // by them, before the Train step is opened.
+    QObject::connect(&shell, &Shell::screenChanged, &training, [&shell, &training] {
+        if (shell.screen() == Shell::Train) training.refreshRuns();
+    });
+    const auto pickShown = [&shell, &dataset, &pick] {
+        pick.setShown(shell.screen() == Shell::Train && dataset.step() == DatasetImages::Pick);
+    };
+    QObject::connect(&shell, &Shell::screenChanged, &pick, pickShown);
+    QObject::connect(&dataset, &DatasetImages::stepChanged, &pick, pickShown);
+    QObject::connect(&run, &RunSettings::changed, &pick, &PickPage::basisChanged);
+    QObject::connect(&model, &ModelChoice::changed, &pick, &PickPage::basisChanged);
     // The search and the door name each other through functions: the search
     // is made first, and asks a door that is there by the time it is opened.
     Commands* door = nullptr;
@@ -1200,7 +1295,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
                      upscale, library, libraryView, trash, pair, favourites, settings, models, importer, dataset, captions,
-                     training,
+                     training, pick,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -1250,6 +1345,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"dataset", QVariant::fromValue(&dataset)},
                                      {"captions", QVariant::fromValue(&captions)},
                                      {"training", QVariant::fromValue(&training)},
+                                     {"pick", QVariant::fromValue(&pick)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

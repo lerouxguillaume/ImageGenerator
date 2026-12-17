@@ -222,52 +222,6 @@ GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item) {
     return jobbuilder::build(request).job;
 }
 
-// ── The runner ───────────────────────────────────────────────────────────────
-
-EpochSheetRunner::EpochSheetRunner(SheetImageMaker makeImage, SheetWriter writeSheet)
-    : makeImage_(std::move(makeImage)), writeSheet_(std::move(writeSheet)) {}
-
-// The run is stopped and waited for by task_, the last member.
-EpochSheetRunner::~EpochSheetRunner() = default;
-
-bool EpochSheetRunner::start(SheetRequest request) {
-    if (isRunning() || request.items.size() < 2 || !makeImage_ || !writeSheet_) return false;
-    if (request.sheetMaking.empty()) return false;
-    for (const SheetItem& item : request.items)
-        if (item.making.empty()) return false;
-    {
-        std::lock_guard lock(mutex_);
-        status_.clear();
-        images_.clear();
-    }
-    current_ = 0;
-    step_    = 0;
-    stopAsked_   = false;
-    keptEarlier_ = false;
-    count_   = static_cast<int>(request.items.size());
-    state_   = State::Running;
-    // run() is not meant to throw; if it does all the same, the run fails.
-    task_.start([this, request = std::move(request)](std::stop_token stop) { run(request, stop); },
-                [this](const failure::Failure& f) {
-                    {
-                        std::lock_guard lock(mutex_);
-                        status_ = f.userText;
-                    }
-                    state_ = State::Failed;
-                });
-    return true;
-}
-
-void EpochSheetRunner::cancel() {
-    if (isRunning()) stopAsked_ = true;
-    task_.cancel();
-}
-
-std::string EpochSheetRunner::status() const {
-    std::lock_guard lock(mutex_);
-    return status_;
-}
-
 fs::path sheetMakingImageFile(const fs::path& loraDir, std::string_view name, const EpochFile& epoch) {
     fs::path image = epoch.file.stem();
     image += ".png";
@@ -352,109 +306,106 @@ std::string moveFile(const fs::path& from, const fs::path& to) {
 
 } // namespace
 
-std::vector<fs::path> EpochSheetRunner::images() const {
-    std::lock_guard lock(mutex_);
-    return images_;
-}
-
-void EpochSheetRunner::run(const SheetRequest& request, const std::stop_token& stop) {
-    const auto fail = [this](const std::string& text) {
-        {
-            std::lock_guard lock(mutex_);
-            status_ = text;
-        }
-        state_ = State::Failed;
+SheetEnd makeEpochSheet(const SheetRequest& request, const SheetImageMaker& makeImage, const SheetWriter& writeSheet,
+                        const std::stop_token& stop) {
+    SheetEnd end;
+    const auto fail = [&end](std::string text) {
+        end.state  = SheetEnd::State::Failed;
+        end.status = std::move(text);
+        return end;
     };
+    if (request.items.size() < 2) return fail("A sheet needs two files of the training or more.");
+    if (request.sheetMaking.empty() || !makeImage || !writeSheet) return fail("The sheet has nowhere to be made.");
+    for (const SheetItem& item : request.items)
+        if (item.making.empty()) return fail("The sheet has nowhere to be made.");
 
-    // What a run that was killed left where a sheet is made.
-    const auto clearMaking = [&request] {
-        std::error_code ec;
-        for (const SheetItem& item : request.items) fs::remove(item.making, ec);
-        fs::remove(request.sheetMaking, ec);
-        fs::remove(request.sheetMaking.parent_path(), ec);   // the folder, when nothing else is in it
-    };
-    clearMaking();
-    // Read before the first image: what this run does not replace when it
-    // ends early.
-    const bool whole = sheetIsWhole(request);
-
-    // The first `made` images, and the sheet when it was written, put in the
-    // place of what a sheet before left there: all of it goes, so that no mix
-    // of two prompts is left. Returns what went wrong, or an empty text.
-    const auto place = [&](std::size_t made, bool withSheet) {
-        std::error_code ec;
-        for (const SheetItem& item : request.items) fs::remove(item.image, ec);
-        fs::remove(request.sheet, ec);
-        std::string error;
-        std::vector<fs::path> placed;
-        for (std::size_t i = 0; i < made && error.empty(); ++i) {
-            error = moveFile(request.items[i].making, request.items[i].image);
-            if (error.empty()) placed.push_back(request.items[i].image);
-        }
-        if (error.empty() && withSheet) error = moveFile(request.sheetMaking, request.sheet);
-        clearMaking();
-        std::lock_guard lock(mutex_);
-        images_ = std::move(placed);
-        return error;
-    };
-    // A run that ends before its last image: a whole sheet made before stays
-    // and this run's images go; without one, they take the place.
-    const auto endEarly = [&](std::size_t made) {
-        if (!whole) return place(made, false);
-        clearMaking();
-        keptEarlier_ = true;
-        std::lock_guard lock(mutex_);
-        images_.clear();
-        return std::string();
-    };
-
-    std::vector<std::string> made;
-    for (std::size_t i = 0; i < request.items.size(); ++i) {
-        if (stop.stop_requested()) { endEarly(made.size()); state_ = State::Cancelled; return; }
-        const SheetItem& item = request.items[i];
-        current_ = static_cast<int>(i) + 1;
-        step_    = 0;
-
-        std::error_code ec;
-        fs::create_directories(item.making.parent_path(), ec);
-
-        std::string error;
-        try {
-            error = makeImage_(item, stop, step_);
-        } catch (const std::exception& e) {
-            error = e.what();
-        }
-        if (stop.stop_requested()) { endEarly(made.size()); state_ = State::Cancelled; return; }
-        std::error_code there;
-        if (error.empty() && !fs::is_regular_file(item.making, there)) error = "no image was written";
-        if (!error.empty()) {
-            endEarly(made.size());
-            fail("Image " + epochLabel(item.epoch) + " could not be made: " + error);
-            return;
-        }
-        made.push_back(item.making.string());
-        std::lock_guard lock(mutex_);
-        images_.push_back(item.making);
-    }
-
-    // Every image is made: from here the sheet before is replaced, also when
-    // the file with all of them cannot be written.
-    std::string sheetError;
     try {
-        writeSheet_(made, request.sheetMaking.string());
+        // What a run that was killed left where a sheet is made.
+        const auto clearMaking = [&request] {
+            std::error_code ec;
+            for (const SheetItem& item : request.items) fs::remove(item.making, ec);
+            fs::remove(request.sheetMaking, ec);
+            fs::remove(request.sheetMaking.parent_path(), ec);   // the folder, when nothing else is in it
+        };
+        clearMaking();
+        // Read before the first image: what this run does not replace when it
+        // ends early.
+        const bool whole = sheetIsWhole(request);
+
+        // The first `made` images, and the sheet when it was written, put in
+        // the place of what a sheet before left there: all of it goes, so that
+        // no mix of two prompts is left. Returns what went wrong, or an empty
+        // text.
+        const auto place = [&](std::size_t made, bool withSheet) {
+            std::error_code ec;
+            for (const SheetItem& item : request.items) fs::remove(item.image, ec);
+            fs::remove(request.sheet, ec);
+            std::string error;
+            end.images.clear();
+            for (std::size_t i = 0; i < made && error.empty(); ++i) {
+                error = moveFile(request.items[i].making, request.items[i].image);
+                if (error.empty()) end.images.push_back(request.items[i].image);
+            }
+            if (error.empty() && withSheet) error = moveFile(request.sheetMaking, request.sheet);
+            clearMaking();
+            return error;
+        };
+        // A run that ends before its last image: a whole sheet made before
+        // stays and this run's images go; without one, they take the place.
+        const auto endEarly = [&](std::size_t made) {
+            if (!whole) {
+                place(made, false);
+                return;
+            }
+            clearMaking();
+            end.keptEarlier = true;
+            end.images.clear();
+        };
+        const auto stopped = [&](std::size_t made) {
+            endEarly(made);
+            end.state = SheetEnd::State::Stopped;
+            return end;
+        };
+
+        std::vector<std::string> made;
+        for (std::size_t i = 0; i < request.items.size(); ++i) {
+            if (stop.stop_requested()) return stopped(made.size());
+            const SheetItem& item = request.items[i];
+            std::error_code ec;
+            fs::create_directories(item.making.parent_path(), ec);
+
+            std::string error;
+            try {
+                error = makeImage(i, item, stop);
+            } catch (const std::exception& e) {
+                error = e.what();
+            }
+            if (stop.stop_requested()) return stopped(made.size());
+            std::error_code there;
+            if (error.empty() && !fs::is_regular_file(item.making, there)) error = "no image was written";
+            if (!error.empty()) {
+                endEarly(made.size());
+                return fail("Image " + epochLabel(item.epoch) + " could not be made: " + error);
+            }
+            made.push_back(item.making.string());
+            end.images.push_back(item.making);
+        }
+
+        // Every image is made: from here the sheet before is replaced, also
+        // when the file with all of them cannot be written.
+        std::string sheetError;
+        try {
+            writeSheet(made, request.sheetMaking.string());
+        } catch (const std::exception& e) {
+            sheetError = e.what();
+        }
+        const std::string placeError = place(made.size(), sheetError.empty());
+        if (!placeError.empty()) return fail("The images are made, but could not be put in their place: " + placeError);
+        if (!sheetError.empty()) return fail("The images are made, but the sheet could not be written: " + sheetError);
+        return end;
     } catch (const std::exception& e) {
-        sheetError = e.what();
+        return fail(std::string("The sheet could not be made: ") + e.what());
     }
-    const std::string placeError = place(made.size(), sheetError.empty());
-    if (!placeError.empty()) {
-        fail("The images are made, but could not be put in their place: " + placeError);
-        return;
-    }
-    if (!sheetError.empty()) {
-        fail("The images are made, but the sheet could not be written: " + sheetError);
-        return;
-    }
-    state_ = State::Done;
 }
 
 } // namespace train

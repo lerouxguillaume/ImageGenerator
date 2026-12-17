@@ -62,6 +62,8 @@ public:
     void readModel();
 
     Prompt prompt() const { return form_.prompt(fields_); }
+    // The negative as typed (what the sheet of a training's files takes).
+    const std::string& negative() const { return fields_.negative; }
     bool   saysNothing() const { return saysNothing_; }
 
     bool        blocks() const { return form_.blocks(); }

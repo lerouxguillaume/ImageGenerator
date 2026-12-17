@@ -205,6 +205,29 @@ Windows. "Windows" means it has to be seen there.
       scroll; the list of a dataset with a training made before the record and an
       `_epochs` folder without a log, as `train list` shows it.
     - On Captions: the trigger word's chip above the field.
+13. Train, Pick the best (`roadmap_ui.md`, step 8, piece 4), on Windows, with `kael` and
+    Animagine XL 4.0:
+    - The step from the header, from "Next: Pick the best" and from a row's Pick the
+      best; the menu of the trainings; the prompt proposed with the trigger word, seed 777;
+      the line of what the images will be made with, Create on Animagine, then on another
+      SDXL model (the model's own steps and guidance).
+    - Make the sheet: the bar and "Image 3 of 10 · ...", the images as they come, Activity
+      has it with Cancel; Create's Generate during it waits behind it in the line. Its
+      end: the images, "In use" on the file of the list, the file with all of them in
+      `kael_epochs`. A double click: one large, the arrows, Escape.
+    - Stop during the third image, with a whole sheet made before: the one before is
+      shown again; without one: the two made stay.
+    - Start a training while a sheet waits or runs: refused with why; a sheet asked during
+      a training: refused with `A LoRA training is using the graphics card.`
+    - Use this one on another file, with a model loaded by a generation: the log's
+      `Image model unloaded before a LoRA file was replaced`; the notice's Undo puts back
+      the file before; Create with the LoRA ticked makes the image of the file in use.
+    - The LoRA `kael.safetensors` replaced by hand by another file: Use this one asks once
+      more ("none of these files"), no Undo after.
+    - Try it in Create: Animagine selected, the LoRA ticked at 1, the trigger word in the
+      prompt.
+    - A short training with "Then make the sheet of its files" ticked: its sheet starts
+      at its end; unticked, kept unticked after a restart.
 
 ## To report if ever seen
 

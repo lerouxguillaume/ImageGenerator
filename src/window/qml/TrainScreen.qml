@@ -9,15 +9,16 @@ import ImageGenerator
 // dataset holds, as many in a row as the window has room for, a tick on each
 // that has a caption (ticked: it goes into the training), files dropped on it
 // copied in, a click on one its caption. Captions: CaptionsStep. Train:
-// TrainStep. Layout only: what is read and written, and what an image says,
-// are DatasetImages', CaptionPage's and TrainPage's. Pick the best comes with
-// its piece (roadmap_ui.md, step 8).
+// TrainStep. Pick the best: PickStep. Layout only: what is read and written,
+// and what an image says, are DatasetImages', CaptionPage's, TrainPage's and
+// PickPage's.
 Item {
     id: page
 
     required property DatasetImages dataset
     required property CaptionPage captions
     required property TrainPage training
+    required property PickPage pick
 
     // ── The header ──────────────────────────────────────────────────────────
     Item {
@@ -137,7 +138,8 @@ Item {
                     required property string modelData
                     readonly property bool on: index === page.dataset.step
                     readonly property bool offered: page.dataset.open
-                                                    && (index !== 1 || page.dataset.count > 0) && index !== 3
+                                                    && (index !== 1 || page.dataset.count > 0)
+                                                    && (index !== 3 || page.pick.offered)
 
                     width: stepRow.implicitWidth + 2 * Theme.space10
                     height: Theme.controlSmall
@@ -157,7 +159,8 @@ Item {
                         onTapped: {
                             if (step.index === 0) Commands.run("train.images")
                             else if (step.index === 1) Commands.run("train.captions")
-                            else Commands.run("train.train")
+                            else if (step.index === 2) Commands.run("train.train")
+                            else Commands.run("train.pick")
                         }
                     }
 
@@ -224,7 +227,8 @@ Item {
             look: PushButton.Look.Primary
             path: Icons.right
             text: "Next: Pick the best"
-            enabled: false
+            command: "train.pick"
+            controlName: ""
         }
         Rectangle {
             anchors.left: parent.left
@@ -404,6 +408,17 @@ Item {
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
         training: page.training
+        pick: page.pick
+    }
+
+    // ── Pick the best ───────────────────────────────────────────────────────
+    PickStep {
+        visible: page.dataset.step === DatasetImages.Pick
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.bottom: parent.bottom
+        pick: page.pick
     }
 
     // The system's choosers, when DatasetImages says one is open: a folder

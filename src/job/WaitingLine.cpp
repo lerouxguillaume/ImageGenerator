@@ -14,6 +14,7 @@ const std::string& outputOf(const AnyJob& job) {
     if (const auto* sharpen = std::get_if<SharpenJob>(&job)) return sharpen->request.outputPath;
     if (const auto* recolour = std::get_if<recolour::Request>(&job)) return recolour->outputPath;
     if (const auto* sheet = std::get_if<SheetJob>(&job)) return sheet->outputPath;
+    if (const auto* epochs = std::get_if<train::EpochSheetJob>(&job)) return epochs->outputPath;
     return std::get<GenerationJob>(job).outputPath;
 }
 
@@ -22,7 +23,7 @@ std::string sourceOf(const AnyJob& job) {
     if (const auto* detail = std::get_if<DetailJob>(&job)) return detail->request.sourcePath;
     if (const auto* sharpen = std::get_if<SharpenJob>(&job)) return sharpen->request.sourcePath;
     if (const auto* recolour = std::get_if<recolour::Request>(&job)) return recolour->sourcePath;
-    if (std::holds_alternative<SheetJob>(job)) return {};
+    if (std::holds_alternative<SheetJob>(job) || std::holds_alternative<train::EpochSheetJob>(job)) return {};
     return std::get<GenerationJob>(job).params.initImagePath;
 }
 
@@ -38,6 +39,7 @@ std::string doingOf(const AnyJob& job) {
     if (std::holds_alternative<DetailJob>(job)) return "Fix faces";
     if (std::holds_alternative<recolour::Request>(job)) return "Recolour";
     if (std::holds_alternative<SheetJob>(job)) return "Sheet";
+    if (const auto* epochs = std::get_if<train::EpochSheetJob>(&job)) return "Sheet of " + epochs->name;
     if (extends(job)) return "Extending";
     return sourceOf(job).empty() ? "Generating" : "Redrawing";
 }
@@ -47,7 +49,8 @@ std::string failedTitleOf(const AnyJob& job) {
     if (std::holds_alternative<SharpenJob>(job)) return "Not sharpened";
     if (std::holds_alternative<DetailJob>(job)) return "Faces not fixed";
     if (std::holds_alternative<recolour::Request>(job)) return "Not recoloured";
-    if (std::holds_alternative<SheetJob>(job)) return "Sheet not made";
+    if (std::holds_alternative<SheetJob>(job) || std::holds_alternative<train::EpochSheetJob>(job))
+        return "Sheet not made";
     if (extends(job)) return "Not extended";
     return sourceOf(job).empty() ? "Generation failed" : "Redraw failed";
 }

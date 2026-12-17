@@ -384,6 +384,28 @@ inline constexpr Spec kCommands[] = {
      .takes = Takes::Value, .kind = Kind::Asks, .control = false},
     {.id = "train.delete", .title = "Delete a training", .screen = Screen::Train, .takes = Takes::Value,
      .kind = Kind::Asks, .control = false},
+    // "Then make the sheet of its files", on the Train step: on or off.
+    {.id = "train.sheetafter", .title = "Make the sheet of a training's files when it ends", .screen = Screen::Train,
+     .takes = Takes::Value, .control = false},
+    // The Pick the best step (window::PickPage): shown, on a training (by its
+    // name: a row's Pick the best, the step's menu); the sheet's prompt and
+    // seed typed, the sheet made and stopped; an image picked (its place in
+    // the sheet), its file put in the LoRA list (asked once more when the
+    // LoRA there is none of the training's files) and that undone; the LoRA
+    // tried in Create.
+    {.id = "train.pick", .title = "Pick the best file of a training", .screen = Screen::Train, .icon = "select"},
+    {.id = "train.pickrun", .title = "Pick the best file of that training", .screen = Screen::Train,
+     .takes = Takes::Value, .control = false},
+    {.id = "train.sheetprompt", .title = "Type the sheet's prompt", .screen = Screen::Train, .takes = Takes::Typed},
+    {.id = "train.sheetseed", .title = "Type the sheet's seed", .screen = Screen::Train, .takes = Takes::Typed},
+    {.id = "train.makesheet", .title = "Make the sheet of the training's files", .screen = Screen::Train,
+     .kind = Kind::Job, .icon = "compare"},
+    {.id = "train.stopsheet", .title = "Stop the sheet", .screen = Screen::Train, .icon = "stop"},
+    {.id = "train.pickimage", .title = "Pick an image of the sheet", .screen = Screen::Train, .takes = Takes::Value,
+     .control = false},
+    {.id = "train.use", .title = "Put the file picked in the LoRA list", .screen = Screen::Train, .icon = "check"},
+    {.id = "train.undouse", .title = "Put back the file the LoRA list had", .screen = Screen::Train, .control = false},
+    {.id = "train.tryit", .title = "Try the LoRA in Create", .screen = Screen::Train, .icon = "create"},
     {.id = "library.todataset", .title = "Add the selected images to a dataset", .screen = Screen::Library,
      .takes = Takes::Value, .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},

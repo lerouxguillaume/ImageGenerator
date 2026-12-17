@@ -211,6 +211,7 @@ set(DOMAIN_SOURCES
     src/train/TrainScreen.cpp
     src/train/Captioning.cpp
     src/train/TrainStep.cpp
+    src/train/PickStep.cpp
     src/train/TrainImageFacts.cpp
     src/train/TrainChecks.cpp
     src/train/TrainSetup.cpp
@@ -317,6 +318,7 @@ set(WINDOW_SOURCES
     src/window/DatasetImages.cpp
     src/window/CaptionPage.cpp
     src/window/TrainPage.cpp
+    src/window/PickPage.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
@@ -399,6 +401,7 @@ set(WINDOW_QML
     TrainScreen.qml
     TrainStep.qml
     TrainingRow.qml
+    PickStep.qml
 )
 
 # The text's font, in src/window/fonts/: Inter 4.1, the four weights the tokens

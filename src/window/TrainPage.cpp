@@ -504,6 +504,7 @@ void TrainPage::ended() {
     if (lorasChanged_) lorasChanged_();
     refreshRuns();
     if (shown_) requestChecks();
+    if (end == train::RunEnd::Done) emit trained(QString::fromStdString(runName_));
 }
 
 // ── The earlier trainings ────────────────────────────────────────────────────
@@ -536,7 +537,8 @@ QVariantList TrainPage::runs() const {
                                    {"canFiles", train::canRemoveFiles(run)},
                                    {"deleteAsk", QString::fromStdString(train::deleteAsk(run))},
                                    {"filesAsk", QString::fromStdString(train::removeFilesAsk(run))},
-                                   {"other", i >= runsOfDataset_}});
+                                   {"other", i >= runsOfDataset_},
+                                   {"canPick", run.files > 0}});
     }
     return list;
 }

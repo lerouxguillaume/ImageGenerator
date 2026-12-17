@@ -1,6 +1,7 @@
 #pragma once
 // What was asked for while a job runs (generations, upscales, faces to fix,
-// images to sharpen, areas to recolour, sheets of images), in the order it was asked.
+// images to sharpen, areas to recolour, sheets of images, the sheet of a
+// training's files), in the order it was asked.
 // Each is whole: its job was built at the press, so what the screen holds
 // afterwards does not change it. Headless: what starts them, one at a time,
 // is window::JobQueue.
@@ -10,6 +11,7 @@
 //  - One can be removed, or all; the one that runs is not in the line.
 #include "GenerationJob.hpp"
 #include "ImageJobs.hpp"
+#include "../train/EpochSheet.hpp"
 #include "../create/RunChoices.hpp"
 #include "../recolour/RecolourFile.hpp"
 
@@ -23,10 +25,11 @@ namespace jobbuilder { struct Request; }
 namespace jobs {
 
 // The kinds of job that wait in one line for the one worker.
-using AnyJob = std::variant<GenerationJob, UpscaleJob, DetailJob, SharpenJob, recolour::Request, SheetJob>;
+using AnyJob = std::variant<GenerationJob, UpscaleJob, DetailJob, SharpenJob, recolour::Request, SheetJob,
+                            train::EpochSheetJob>;
 
-// The file it writes; the image it is made from, "" for a generation and for
-// a sheet, which has several.
+// The file it writes (the sheet's, for a training's files); the image it is
+// made from, "" for a generation and for a sheet, which has several.
 const std::string& outputOf(const AnyJob& job);
 std::string        sourceOf(const AnyJob& job);
 // What it is called while it runs ("Generating", "Upscale ×2", "Fix faces"),
