@@ -205,10 +205,11 @@ stays small only while every Qt object calls them and adds none of its own.
 
 Left in the SFML window on purpose, to settle at its step:
 
-- **The start reads everything on the UI thread** (the registry, the four catalogs and
-  the gallery, in `update()` on the first frame; each logs its time, none was
-  measured). With the port the catalogs (`catalogs::Watcher`) can be read on a worker
-  (step 7).
+- **The start reads the registry and the four catalogs on the UI thread**, before the
+  window is shown (150 to 280 ms on Windows with 24 LoRAs on the share, QA pass 43's
+  logs): what needs a list from the first frame has it. Every look after it is on a
+  thread of its own since step 7 (`window::DiskWatch`); the gallery is the Library's
+  reader's.
 - **Four shapes of background work**: `jobs::Runner` for a generation, `jobs::Task` for
   the four long tasks, `std::async` futures for the LLM, a `WorkQueue` for thumbnails
   and checks, plus `DialogTask` for the system's dialogs. One queue across the screens
@@ -366,7 +367,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    2. **LoRAs:** built. A chip for each in use with its strength, "+ LoRA" for the
       others of the model's family; a chip opens its card (the strength, the trigger
       words or the training tags, Remove). The folders and the model list's file are
-      watched (`window::DiskWatch`), on the window's thread until step 7. A click on a
+      watched (`window::DiskWatch`), on a thread of its own after the first read (step 7). A click on a
       word puts it in the prompt (piece 3). The counts beside the training tags are not
       shown.
    3. **Prompt:** built. Simple | Blocks (the form is kept in the settings), the
@@ -591,6 +592,11 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       or a guide, a rename, a model's size on disk. The lists are still read on the
       window's thread: a piece of its own after this one, as decided.
       Its checks on Windows: `qa.md`.
+   Then the lists read from folders on a thread of their own (`window::DiskWatch`):
+   built. The first read stays on the window's thread, before the window is shown
+   (Guillaume's choice over a page without its lists for 0.2 s); every look after it
+   is the reader's, a tick skipped while one runs, a change of folder read once it
+   ends; each read logs its time. Its checks on Windows: `qa.md`.
 8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
    dataset" of the Library's selection (from step 6). To check on
    Windows then (left from QA passes 34 and 36): with a model loaded by a generation,

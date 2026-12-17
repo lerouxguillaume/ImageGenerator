@@ -124,6 +124,11 @@ Windows. "Windows" means it has to be seen there.
      `Forget it?` within 4 seconds: gone from the page and from Create's list,
      `registry.json` without it, its folder untouched; the first click alone, 4 seconds:
      back to `Forget`.
+8. The lists read from folders on a thread of their own (`roadmap_ui.md`, step 7):
+   a LoRA copied into the LoRA folder on the share while a slider of Create is dragged.
+   Expected: the drag does not stop; within a second or two the LoRA is in `+ LoRA` and
+   on Models; the log has `the folders' lists read again in N ms` (say N). A LoRA
+   removed: gone from the lists the same way. The app closed: it ends as before.
 
 ## To report if ever seen
 
