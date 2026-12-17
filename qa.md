@@ -129,6 +129,22 @@ Windows. "Windows" means it has to be seen there.
    Expected: the drag does not stop; within a second or two the LoRA is in `+ LoRA` and
    on Models; the log has `the folders' lists read again in N ms` (say N). A LoRA
    removed: gone from the lists the same way. The app closed: it ends as before.
+9. Import (`roadmap_ui.md`, step 7, piece 3), on Windows: `Import a model…` on Models.
+   - `Choose…`: the system's chooser, `.safetensors` only; the next time at the folder of
+     the last file. An SDXL checkpoint: `SDXL · F16` (or its type) at once.
+   - Import an SDXL model never imported: the steps lit one after the other, the
+     export's `UNet 3 of 5`, the time; Create shown during it, then Activity: `Import of
+     <file>` with its step and `Cancel`; at the end a notice, the checks under `Check the
+     model`, `Imported: it is in the model list`; `Use in Create` selects it.
+   - The same model imported again while it is the model of Create, after a generation
+     with it: the import ends, and the next generation runs on the new files.
+   - A ControlNet file: four steps, `Imported: it is in the guides`, in Guides of Models.
+   - A LoRA file: `A LoRA is not imported: put it in the LoRA folder.`, Import not
+     offered, `Open the LoRA folder` opens it.
+   - An import cancelled during the export: `Set up Python` or `Export (cancelled)`,
+     `Stopped. ...`; imported again: it resumes.
+   - While it runs, `Install CUDA packages` in Settings: refused, `An import is running`.
+   - The app closed during an import: it ends; the next start lists no half model.
 
 ## To report if ever seen
 

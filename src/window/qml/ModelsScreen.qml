@@ -11,9 +11,18 @@ Item {
     id: page
 
     required property ModelsPage models
+    required property ImportPage importer
+
+    // The import, in place of the tabs while it is open.
+    ImportView {
+        anchors.fill: parent
+        visible: page.importer.open
+        importer: page.importer
+    }
 
     Flickable {
         id: scroll
+        visible: !page.importer.open
         anchors.fill: parent
         anchors.rightMargin: mark.width
         contentHeight: column.implicitHeight + 2 * Theme.space24
@@ -28,24 +37,40 @@ Item {
             width: Math.min(scroll.width - 2 * Theme.space24, Theme.modelsWidth)
             spacing: Theme.space16
 
-            Row {
-                spacing: Theme.space16
+            Item {
+                width: parent.width
+                height: Math.max(heading.height, add.height)
 
-                Text {
+                Row {
+                    id: heading
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Models"
-                    color: Theme.text
-                    font.pixelSize: Theme.textHeading
-                    font.weight: Theme.weightStrong
-                    Accessible.role: Accessible.Heading
-                    Accessible.name: text
+                    spacing: Theme.space16
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Models"
+                        color: Theme.text
+                        font.pixelSize: Theme.textHeading
+                        font.weight: Theme.weightStrong
+                        Accessible.role: Accessible.Heading
+                        Accessible.name: text
+                    }
+                    SegmentedControl {
+                        anchors.verticalCenter: parent.verticalCenter
+                        choices: page.models.tabs
+                        current: page.models.tab
+                        controlName: "models.tab"
+                        onPicked: (index) => Commands.run("models.tab", page.models.tabIds[index])
+                    }
                 }
-                SegmentedControl {
+                PushButton {
+                    id: add
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    choices: page.models.tabs
-                    current: page.models.tab
-                    controlName: "models.tab"
-                    onPicked: (index) => Commands.run("models.tab", page.models.tabIds[index])
+                    look: PushButton.Look.Primary
+                    path: Icons.upload
+                    text: "Import a model…"
+                    command: "models.import"
                 }
             }
 
@@ -130,6 +155,7 @@ Item {
     }
     ScrollMark {
         id: mark
+        visible: !page.importer.open
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom

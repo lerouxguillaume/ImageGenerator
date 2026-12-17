@@ -1,6 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "import/ImportPlan.hpp"
+#include "import/ImportView.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
 #include "import/ModelStore.hpp"
@@ -1937,4 +1938,98 @@ void testModelStoreRepair(const fs::path& tmp) {
         CHECK(!registry.unreadable() && registry.exists("alpha") && registry.exists("beta"));
         CHECK(fs::exists(managed / "registry.json.corrupt"));
     }
+}
+
+void testImportView() {
+    using import_view::Facts;
+    using import_view::Mark;
+    using State = ModelImporter::State;
+    const auto marks = [](const Facts& f) {
+        std::vector<Mark> out;
+        for (const import_view::Step& s : import_view::steps(f)) out.push_back(s.mark);
+        return out;
+    };
+
+    // Before a run: five steps waiting; four for a ControlNet (no check of the model).
+    Facts idle;
+    CHECK(marks(idle) == std::vector<Mark>(5, Mark::Waiting));
+    Facts net;
+    net.controlNet = true;
+    CHECK(import_view::steps(net).size() == 4 && import_view::steps(net).back().name == "Validate the files");
+
+    // Running: those before done, the one it is in lit, the export's step said.
+    Facts exporting;
+    exporting.state       = State::Exporting;
+    exporting.exportStep  = 3;
+    exporting.exportTotal = 5;
+    exporting.exportName  = "UNet";
+    CHECK((marks(exporting) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Now, Mark::Waiting, Mark::Waiting}));
+    CHECK(import_view::steps(exporting)[2].detail == "UNet 3 of 5");
+    CHECK(import_view::runningLine(exporting) == "Export, UNet 3 of 5");
+    exporting.exportTotal = 0;
+    CHECK(import_view::steps(exporting)[2].detail.empty() && import_view::runningLine(exporting) == "Export");
+    Facts python;
+    python.state = State::SettingUpPython;
+    CHECK(import_view::runningLine(python) == "Set up Python" && import_view::endTitle(python).empty());
+
+    // Done: all done; the end says where it is.
+    Facts done;
+    done.state = State::Done;
+    CHECK(marks(done) == std::vector<Mark>(5, Mark::Done));
+    CHECK(import_view::endTitle(done) == "Imported: it is in the model list" && import_view::runningLine(done).empty());
+    done.controlNet = true;
+    CHECK(marks(done) == std::vector<Mark>(4, Mark::Done) && import_view::endTitle(done) == "Imported: it is in the guides");
+
+    // Failed or cancelled: the step it stopped in is marked, not guessed.
+    Facts failed;
+    failed.state   = State::Failed;
+    failed.stopped = State::Validating;
+    CHECK((marks(failed) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Done, Mark::Failed, Mark::Waiting}));
+    CHECK(import_view::endTitle(failed) == "The import failed");
+    Facts cancelled;
+    cancelled.state   = State::Cancelled;
+    cancelled.stopped = State::SettingUpPython;
+    CHECK((marks(cancelled) == std::vector<Mark>{Mark::Done, Mark::Cancelled, Mark::Waiting, Mark::Waiting, Mark::Waiting}));
+    CHECK(import_view::endTitle(cancelled).starts_with("Stopped."));
+    // Refused before any phase (another import holds the lock): the first step.
+    Facts refused;
+    refused.state = State::Failed;
+    CHECK(marks(refused)[0] == Mark::Failed);
+
+    // The checks of the model, under the last step, a warning or a failure marked.
+    Facts verifying;
+    verifying.state  = State::Verifying;
+    verifying.checks = {{"unet", ModelImporter::VerifyCheck::Status::Ok, "fine"},
+                        {"vae_decoder", ModelImporter::VerifyCheck::Status::Warn, "slow"},
+                        {"text_encoder", ModelImporter::VerifyCheck::Status::Fail, "NaN"},
+                        {"vae_encoder", ModelImporter::VerifyCheck::Status::Skip, ""}};
+    const std::vector<import_view::Check> checks = import_view::steps(verifying)[4].checks;
+    CHECK(checks.size() == 4);
+    if (checks.size() == 4) {
+        CHECK(checks[0].status == "OK" && !checks[0].bad && checks[0].detail == "fine");
+        CHECK(checks[1].status == "Warning" && checks[1].bad);
+        CHECK(checks[2].status == "Failed" && checks[2].bad);
+        CHECK(checks[3].status == "Skipped" && !checks[3].bad);
+    }
+
+    // What a file is, and why it is not imported here.
+    SafetensorsInfo xl;
+    xl.valid = true; xl.modelType = SafetensorsInfo::ModelType::Checkpoint;
+    xl.architecture = SafetensorsInfo::Architecture::SDXL; xl.dtype = "F16";
+    CHECK(import_view::whatItIs(xl) == "SDXL \xc2\xb7 F16" && import_view::whyNotFile(true, xl).empty());
+    SafetensorsInfo cn = xl;
+    cn.modelType = SafetensorsInfo::ModelType::ControlNet; cn.architecture = SafetensorsInfo::Architecture::SD15;
+    CHECK(import_view::whatItIs(cn) == "ControlNet \xc2\xb7 SD 1.5 \xc2\xb7 F16" && import_view::whyNotFile(true, cn).empty());
+    SafetensorsInfo unknown = xl;
+    unknown.architecture = SafetensorsInfo::Architecture::Unknown;
+    CHECK(import_view::whatItIs(unknown).empty() && import_view::whyNotFile(true, unknown).empty());
+    SafetensorsInfo lora = xl;
+    lora.modelType = SafetensorsInfo::ModelType::LoRA;
+    CHECK(import_view::isLora(lora) && import_view::whatItIs(lora) == "LoRA");
+    CHECK(import_view::whyNotFile(true, lora) == "A LoRA is not imported: put it in the LoRA folder.");
+    SafetensorsInfo broken;
+    broken.error = "header too short";
+    CHECK(import_view::whyNotFile(true, broken) == "This file cannot be read as a model: header too short.");
+    CHECK(!import_view::isLora(broken) && import_view::whatItIs(broken).empty());
+    CHECK(import_view::whyNotFile(false, SafetensorsInfo{}) == "Choose a .safetensors file first.");
 }

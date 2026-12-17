@@ -101,6 +101,9 @@ Rectangle {
                     look: ActivityCard.Look.Running
                     title: modelData.title
                     note: modelData.note
+                    // A task of the frame that can be stopped (an import).
+                    action: (modelData.command ?? "").length > 0 ? "Cancel" : ""
+                    actionCommand: modelData.command ?? ""
                 }
             }
             Item {

@@ -28,6 +28,7 @@ Window {
     required property CompareImages pair
     required property SettingsPage settings
     required property ModelsPage models
+    required property ImportPage importer
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -105,7 +106,7 @@ Window {
         }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
         LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView; trash: root.trash; pair: root.pair }
-        ModelsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Models; models: root.models }
+        ModelsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Models; models: root.models; importer: root.importer }
         SettingsScreen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; settings: root.settings }
     }
     AssistantPanel {

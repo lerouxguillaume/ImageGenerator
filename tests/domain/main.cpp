@@ -80,6 +80,7 @@ const std::vector<Test>& tests() {
         {"import", "testPythonEnvSwitch", [](const Given& in) { (void)in; testPythonEnvSwitch(in.tmp); }},
 #endif
         {"import", "testRegistry", [](const Given& in) { (void)in; testRegistry(in.tmp); }},
+        {"import", "testImportView", [](const Given&) { testImportView(); }},
         {"import", "testModelStoreRepair", [](const Given& in) { (void)in; testModelStoreRepair(in.tmp); }},
         {"import", "testRegistryOrder", [](const Given& in) { (void)in; testRegistryOrder(in.tmp); }},
         // gallery_tests.cpp

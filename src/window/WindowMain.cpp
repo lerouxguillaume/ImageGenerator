@@ -24,6 +24,7 @@
 #include "PromptDraft.hpp"
 #include "RegionBoxes.hpp"
 #include "RunSettings.hpp"
+#include "ImportPage.hpp"
 #include "ModelsPage.hpp"
 #include "SettingsPage.hpp"
 #include "ShownImage.hpp"
@@ -147,7 +148,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
-                  SettingsPage& settings, ModelsPage& models, std::function<bool(const std::string&)> openImage,
+                  SettingsPage& settings, ModelsPage& models, ImportPage& importer,
+                  std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -765,6 +767,29 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   {[&models](const QString& id) { return models.forget(id) ? Ran::Done : Ran::Failed; }, {}});
     commands.give("models.open",
                   {[&models](const QString& folder) { return models.open(folder) ? Ran::Done : Ran::Failed; }, {}});
+    instant("models.import", [&importer] { importer.setOpen(true); });
+    instant("import.back", [&importer] { importer.setOpen(false); });
+    commands.give("import.choose", {[&importer](const QString&) { return importer.choose() ? Ran::Done : Ran::Failed; },
+                                    [&importer] {
+                                        return importer.running() ? QStringLiteral("An import is running.") : QString();
+                                    }});
+    commands.give("import.start", {[&importer](const QString&) { return importer.start() ? Ran::Done : Ran::Failed; },
+                                   [&importer] { return importer.whyNotStart(); }});
+    commands.give("import.cancel",
+                  {[&importer](const QString&) { return importer.cancel() ? Ran::Done : Ran::Failed; },
+                   [&importer] { return importer.whyNotCancel(); }});
+    commands.give("import.use", {[&importer](const QString&) { return importer.use() ? Ran::Done : Ran::Failed; },
+                                 [&importer] {
+                                     return importer.done() && !importer.controlNet()
+                                                ? QString()
+                                                : QStringLiteral("No model was imported.");
+                                 }});
+    commands.give("import.log", {[&importer](const QString&) { return importer.openLog() ? Ran::Done : Ran::Failed; },
+                                 [&importer] {
+                                     return importer.logPath().isEmpty() ? QStringLiteral("No log to open.")
+                                                                         : QString();
+                                 }});
+    QObject::connect(&importer, &ImportPage::changed, &commands, &Commands::refresh);
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });
@@ -966,6 +991,21 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&shell, &Shell::screenChanged, &models,
                      [&shell, &models] { models.setShown(shell.screen() == Shell::Models); });
     QObject::connect(&models, &ModelsPage::modelsWritten, &model, &ModelChoice::readAgain);
+    ImportPage    importer(
+        session, pipeline, raise,
+        [&activity](const QString& title, const QString& note, const QString& cancel) {
+            activity.setTask(title, note, cancel);
+        },
+        // The list's file and the guides' folder: read now, the watch would in a second.
+        [&model, &disk] {
+            model.readAgain();
+            disk.lookNow();
+        },
+        [&model, &shell](const std::string& id) {
+            if (!model.select(QString::fromStdString(id))) return false;
+            shell.show(Shell::Create);
+            return true;
+        });
     // The search and the door name each other through functions: the search
     // is made first, and asks a door that is there by the time it is opened.
     Commands* door = nullptr;
@@ -987,7 +1027,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, trash, pair, favourites, settings, models,
+                     upscale, library, libraryView, trash, pair, favourites, settings, models, importer,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -1033,6 +1073,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"pair", QVariant::fromValue(&pair)},
                                      {"settings", QVariant::fromValue(&settings)},
                                      {"models", QVariant::fromValue(&models)},
+                                     {"importer", QVariant::fromValue(&importer)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

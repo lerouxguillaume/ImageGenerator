@@ -307,6 +307,16 @@ inline constexpr Spec kCommands[] = {
      .takes = Takes::Value, .kind = Kind::Asks, .control = false},
     {.id = "models.open", .title = "Open a folder of models", .screen = Screen::Models, .takes = Takes::Value,
      .control = false},
+    // The Import view of Models (window::ImportPage): opened from its button
+    // or the search, left by Back.
+    {.id = "models.import", .title = "Import a model", .screen = Screen::Models, .icon = "upload"},
+    {.id = "import.back", .title = "Back to the models", .screen = Screen::Models},
+    {.id = "import.choose", .title = "Choose the file to import", .screen = Screen::Models},
+    {.id = "import.start", .title = "Import the file", .screen = Screen::Models, .kind = Kind::Asks},
+    // Its control is the Import view's; Activity offers it too.
+    {.id = "import.cancel", .title = "Cancel the import", .screen = Screen::Models},
+    {.id = "import.use", .title = "Use the imported model in Create", .screen = Screen::Models},
+    {.id = "import.log", .title = "Open the folder of the import's log", .screen = Screen::Models},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},
     {.id = "nav.library", .title = "Open the Library", .icon = "library"},
     {.id = "nav.train", .title = "Open Train", .icon = "train"},

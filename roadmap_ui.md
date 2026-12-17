@@ -597,6 +597,19 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    (Guillaume's choice over a page without its lists for 0.2 s); every look after it
    is the reader's, a tick skipped while one runs, a change of folder read once it
    ends; each read logs its time. Its checks on Windows: `qa.md`.
+   3. **Import:** built, inside Models behind "Import a model…" (Guillaume's choice over
+      an entry of the left rail), Back to the tabs. A .safetensors file chosen in the
+      system's chooser (at the folder of the last one, `importDir`), what its header
+      says at once; a LoRA or a file that cannot be read refused with why, the LoRA
+      folder offered. Import, Cancel; the five steps (four for a ControlNet), the one
+      it is in lit, the export's step and count, the checks of the model, the time and
+      the importer's last line; the end: in the model list with Use in Create, in the
+      guides, the reason and the log's folder, or stopped (what it exported removed,
+      as the command does). The run goes on on another screen: Activity has it with
+      Cancel (a task of the frame can carry its cancel), a notice tells its end. The
+      rules are the command's: one import at a time for an app folder, a re-import
+      replacing a model once nothing has it open. Left out: a file dropped on the
+      window, a LoRA copied to its folder. Its checks on Windows: `qa.md`.
 8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
    dataset" of the Library's selection (from step 6). To check on
    Windows then (left from QA passes 34 and 36): with a model loaded by a generation,

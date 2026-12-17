@@ -109,6 +109,7 @@ set(DOMAIN_SOURCES
     src/llm/EnhancerSession.cpp
     src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
+    src/import/ImportView.cpp
     src/import/ModelStore.cpp
     src/models/ModelSelection.cpp
     src/models/ModelsPage.cpp
@@ -308,6 +309,7 @@ set(WINDOW_SOURCES
     src/window/RegionBoxes.cpp
     src/window/RunSettings.cpp
     src/window/Session.cpp
+    src/window/ImportPage.cpp
     src/window/ModelsPage.cpp
     src/window/SettingsPage.cpp
     src/window/Shell.cpp
@@ -363,6 +365,7 @@ set(WINDOW_QML
     ModelButton.qml
     ModelCard.qml
     ModelsScreen.qml
+    ImportView.qml
     NoticeCard.qml
     NoticeStack.qml
     SearchButton.qml
