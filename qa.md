@@ -111,6 +111,19 @@ Windows. "Windows" means it has to be seen there.
      with pip's last line, `Cancel` stops it; at the end a notice. (On a box where the
      change is not wanted: only the ask and `Not now`.)
    - `This computer`: the card's name and memory, and the build as `--version` prints it.
+7. Models (`roadmap_ui.md`, step 7, piece 2), on Windows, with the real model folder:
+   - Each tab: the counts, the cards, `Read from` the folder of the settings; `Open
+     folder` opens it in Explorer.
+   - A model's `Use in Create`: Create shown with it, its steps and guidance. A LoRA of
+     the other family: no button, why under its words; one of the model's family: ticked
+     in Create, its card says `In use`. `Use this one` on an upscaler: Upscale in Create
+     uses it, and after a restart too.
+   - A model whose folder is renamed while the app is open, then Models opened again
+     (another screen and back): faint, `Not found`, `Forget`; the folder named back and
+     the page opened again: a model again. `Forget`, then
+     `Forget it?` within 4 seconds: gone from the page and from Create's list,
+     `registry.json` without it, its folder untouched; the first click alone, 4 seconds:
+     back to `Forget`.
 
 ## To report if ever seen
 

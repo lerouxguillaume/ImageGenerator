@@ -576,6 +576,21 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       Enhance, which has no place yet), the assistant's rows of the prototype, the
       default steps and guidance and the values per model (in `config.json` by hand).
       Its checks on Windows: `qa.md`.
+   2. **Models:** built. A tab per kind with its count (Checkpoints, LoRAs, Guides,
+      Upscalers; the prototype's, without its profiles and its Add, which is Import's),
+      a card for each, the folder each part is read from and Open folder. Checkpoints:
+      the family, the day of the import, what its files allow; Use in Create selects it
+      and shows Create; those Create's list leaves out are here, faint, with why (a
+      family this version does not run, a folder missing); a missing one can be
+      forgotten, a second click asking (Guillaume's choice over a removal of the
+      folder: nothing on disk is touched). LoRAs: the family, the words or the
+      training tags, Use in Create ticks it (not one of the other family, which says
+      why); the files of the folder left out, with why. Guides, with the detectors in
+      a part under them (Guillaume's choice over a tab of their own). Upscalers: the
+      factor, the tags, the description, Use this one. Left out: a removal of a model
+      or a guide, a rename, a model's size on disk. The lists are still read on the
+      window's thread: a piece of its own after this one, as decided.
+      Its checks on Windows: `qa.md`.
 8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
    dataset" of the Library's selection (from step 6). To check on
    Windows then (left from QA passes 34 and 36): with a model loaded by a generation,

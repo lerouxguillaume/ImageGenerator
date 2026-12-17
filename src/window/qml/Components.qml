@@ -400,6 +400,31 @@ Window {
                     onPicked: (row) => current = row
                 }
                 ModelButton { none: "No model yet"; enabled: false }
+                Heading { text: "Card of the Models page: in use, offered, not for this model, a folder missing (a click asks again)" }
+                Column {
+                    spacing: Theme.space12
+
+                    ModelCard {
+                        width: Theme.questionCardWidth
+                        name: "Animagine XL 4.0"; kind: "SDXL · imported 2026-12-14"; inUse: true
+                        about: "Takes an image to start from, LoRAs, other sizes than its own."
+                    }
+                    ModelCard {
+                        width: Theme.questionCardWidth
+                        name: "kael_tw"; kind: "SDXL"; useText: "Use in Create"
+                        about: "Called with: kael, travel cloak"
+                    }
+                    ModelCard {
+                        width: Theme.questionCardWidth
+                        name: "detail_tweaker"; kind: "SD 1.5"; useText: "Use in Create"
+                        whyNot: "For SD 1.5 models; the model of Create is SDXL."
+                    }
+                    ModelCard {
+                        width: Theme.questionCardWidth
+                        name: "DreamShaper 8"; kind: "Not found"; faint: true; canForget: true
+                        about: "Its folder is not there: D:\\models\\dreamshaper_8. Forget takes it out of the list; nothing on disk is touched."
+                    }
+                }
                 Heading { text: "Card opened by a control" }
                 PushButton {
                     text: "Open"

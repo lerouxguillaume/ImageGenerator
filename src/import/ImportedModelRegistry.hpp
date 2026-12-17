@@ -61,6 +61,11 @@ public:
     // there is none. This is a repair, not how models are found: the caller
     // runs it only when the registry could not be read or is not there.
     std::vector<std::string> rebuildFromFolders();
+    // Takes a registered model whose folder is missing out of the file (the
+    // Models page's Forget): nothing on disk is touched. The file is read again
+    // first, as add() does. False: no missing model of that id (one that is
+    // there is never forgotten: a folder that came back is a model again).
+    bool forget(const std::string& id);
 
 private:
     void load();

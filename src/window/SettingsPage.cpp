@@ -137,15 +137,18 @@ void SettingsPage::chosen(const QUrl& folder) {
 bool SettingsPage::open(const QString& id) {
     const std::optional<settings::Folder> folder = settings::folderOf(id.toStdString());
     if (!folder) return false;
-    const std::string where = platform::appPath(settings::valueOf(session_.settings.get(), *folder));
-    std::error_code   ec;
+    return openFolder(platform::appPath(settings::valueOf(session_.settings.get(), *folder)), raise_);
+}
+
+bool SettingsPage::openFolder(const std::string& where, const Raise& raise) {
+    std::error_code ec;
     if (!std::filesystem::is_directory(where, ec)) {
-        raise_(notice::Kind::Error, "Folder not opened", "There is no folder at " + where + " yet.");
+        raise(notice::Kind::Error, "Folder not opened", "There is no folder at " + where + " yet.");
         return false;
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(where)))) {
-        Logger::error("Settings: the system did not open " + where);
-        raise_(notice::Kind::Error, "Folder not opened", "The system did not open " + where + ".");
+        Logger::error("Window: the system did not open " + where);
+        raise(notice::Kind::Error, "Folder not opened", "The system did not open " + where + ".");
         return false;
     }
     return true;

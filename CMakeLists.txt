@@ -111,6 +111,7 @@ set(DOMAIN_SOURCES
     src/import/ImportedModelRegistry.cpp
     src/import/ModelStore.cpp
     src/models/ModelSelection.cpp
+    src/models/ModelsPage.cpp
     src/import/ImportPlan.cpp
     src/import/Sha256.cpp
     src/import/PythonEnvManager.cpp
@@ -307,6 +308,7 @@ set(WINDOW_SOURCES
     src/window/RegionBoxes.cpp
     src/window/RunSettings.cpp
     src/window/Session.cpp
+    src/window/ModelsPage.cpp
     src/window/SettingsPage.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
@@ -359,6 +361,8 @@ set(WINDOW_QML
     LibraryTrash.qml
     LoraPicker.qml
     ModelButton.qml
+    ModelCard.qml
+    ModelsScreen.qml
     NoticeCard.qml
     NoticeStack.qml
     SearchButton.qml

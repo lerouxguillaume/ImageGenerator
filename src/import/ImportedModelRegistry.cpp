@@ -263,6 +263,20 @@ std::vector<std::string> ImportedModelRegistry::rebuildFromFolders() {
     return added;
 }
 
+bool ImportedModelRegistry::forget(const std::string& id) {
+    refreshFromDisk();
+    if (std::none_of(missing_.begin(), missing_.end(), [&](const MissingModel& m) { return m.id == id; }))
+        return false;
+    std::erase_if(missing_, [&](const MissingModel& m) { return m.id == id; });
+    std::erase_if(unresolved_, [&](const std::string& raw) {
+        const auto j = nlohmann::json::parse(raw, nullptr, false);
+        return j.is_object() && j.contains("id") && j["id"].is_string() && j["id"].get<std::string>() == id;
+    });
+    save();
+    Logger::info("ImportedModelRegistry: model '" + id + "' forgotten (its folder was missing)");
+    return true;
+}
+
 void ImportedModelRegistry::save() const {
     nlohmann::json arr = nlohmann::json::array();
     for (const auto& m : models_) {

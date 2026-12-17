@@ -2,7 +2,9 @@
 
 #include "import/ImportedModelRegistry.hpp"
 #include "models/ModelSelection.hpp"
+#include "models/ModelsPage.hpp"
 
+#include <fstream>
 #include <nlohmann/json.hpp>
 
 #include <string>
@@ -199,5 +201,128 @@ void testModelSelection(const fs::path& tmp) {
         CHECK(s.list().size() == 2 && s.list()[0].id == "new" && s.list()[1].id == "old");
         CHECK(idOf(s) == "new" && s.current()->type == ModelType::SDXL);
         CHECK(s.unavailable() == std::vector<std::string>{"Gone one"});
+    }
+}
+
+void testModelsPage(const fs::path& tmp) {
+    using models_page::Card;
+
+    // Forget: only a model whose folder is missing, its line gone from the
+    // file, the others kept, nothing on disk touched.
+    {
+        const fs::path regPath = tmp / "registry.json";
+        const fs::path here    = tmp / "here";
+        fs::create_directories(here);
+        nlohmann::json j;
+        j["models"] = nlohmann::json::array({
+            {{"id", "here"}, {"name", "Here"}, {"arch", "sd15"}, {"onnxPath", here.string()}},
+            {{"id", "gone"}, {"name", "Gone"}, {"arch", "sdxl"}, {"onnxPath", (tmp / "gone").string()}},
+            {{"id", "gone2"}, {"name", "Gone too"}, {"arch", "sdxl"}, {"onnxPath", (tmp / "gone2").string()}},
+        });
+        { std::ofstream(regPath) << j.dump(); }
+        ImportedModelRegistry reg(regPath);
+        CHECK(!reg.forget("here"));      // there: never forgotten
+        CHECK(!reg.forget("nobody"));
+        CHECK(reg.forget("gone"));
+        CHECK(!reg.forget("gone"));      // once
+        CHECK(reg.missing().size() == 1 && reg.missing()[0].id == "gone2");
+        const ImportedModelRegistry again(regPath);
+        CHECK(again.exists("here") && again.missing().size() == 1 && again.missing()[0].id == "gone2");
+        CHECK(fs::is_directory(here));
+    }
+
+    // The checkpoints: newest first, then those missing; one of a family the
+    // app does not run is faint, with why.
+    {
+        ImportedModel a;
+        a.id = "a"; a.name = "Alpha"; a.arch = "sdxl"; a.importedAt = "2026-12-14T10:00:00Z";
+        a.capabilities.vaeEncoderAvailable = true; a.capabilities.loraCompatible = true;
+        a.capabilities.hiresCapable = false;
+        ImportedModel b;
+        b.id = "b"; b.arch = "flux2";
+        const std::vector<MissingModel> missing{{"c", "Gamma", tmp / "c"}};
+        const std::vector<Card> cards = models_page::checkpoints({a, b}, missing, "a");
+        CHECK(cards.size() == 3);
+        if (cards.size() == 3) {
+            CHECK(cards[0].id == "a" && cards[0].name == "Alpha" && cards[0].inUse && !cards[0].faint);
+            CHECK(cards[0].kind == "SDXL · imported 2026-12-14");
+            CHECK(cards[0].about == "Takes an image to start from, LoRAs. Not other sizes than its own.");
+            CHECK(cards[0].whyNot == "In use in Create." && !cards[0].forget);
+            CHECK(cards[1].name == "b" && cards[1].faint && !cards[1].whyNot.empty() && !cards[1].inUse);
+            CHECK(cards[1].kind == "flux2" && !cards[1].forget);
+            CHECK(cards[2].id == "c" && cards[2].faint && cards[2].forget && cards[2].kind == "Not found");
+            CHECK(cards[2].about.find((tmp / "c").string()) != std::string::npos);
+        }
+        CHECK(models_page::checkpoints({a}, {}, "")[0].inUse == false);
+    }
+
+    // The day of an import.
+    CHECK(models_page::dayOf("2026-12-14T10:00:00Z") == "2026-12-14");
+    CHECK(models_page::dayOf("").empty() && models_page::dayOf("yesterday at noon").empty());
+
+    // The LoRAs: one of the model's family, of the other, of no family
+    // written, one in use; without a model; a model that takes none.
+    {
+        lora_catalog::Catalog catalog;
+        catalog.loras.push_back({"/l/kael_tw.safetensors", lora_catalog::Family::Sdxl,
+                                 {true, true, {{"kael", 0}, {"travel cloak", 0}}}});
+        catalog.loras.push_back({"/l/detail.safetensors", lora_catalog::Family::Sd15, {}});
+        catalog.loras.push_back({"/l/plain.safetensors", lora_catalog::Family::Unknown,
+                                 {false, false, {{"1girl", 30}}}});
+        catalog.loras.push_back({"/l/used.safetensors", lora_catalog::Family::Sdxl, {}});
+        catalog.skipped.push_back({"big.safetensors", "a checkpoint, not a LoRA"});
+        models::Entry xl;
+        xl.id = "xl"; xl.type = ModelType::SDXL; xl.capabilities.loraCompatible = true;
+        const std::vector<Card> cards = models_page::loras(catalog, &xl, {"used.safetensors"});
+        CHECK(cards.size() == 4);
+        if (cards.size() == 4) {
+            CHECK(cards[0].id == "kael_tw.safetensors" && cards[0].name == "kael_tw" && cards[0].kind == "SDXL");
+            CHECK(cards[0].about == "Called with: kael, travel cloak" && cards[0].whyNot.empty());
+            CHECK(cards[1].whyNot == "For SD 1.5 models; the model of Create is SDXL.");
+            CHECK(cards[2].whyNot.empty() && cards[2].kind == "Family not written in the file");
+            CHECK(cards[2].about == "Tags of its training images: 1girl");
+            CHECK(cards[3].inUse && cards[3].whyNot == "In use in Create.");
+        }
+        CHECK(models_page::loras(catalog, nullptr, {})[0].whyNot == "No model in Create yet.");
+        models::Entry none = xl;
+        none.capabilities.loraCompatible = false;
+        CHECK(models_page::loras(catalog, &none, {})[0].whyNot == "The model of Create takes no LoRA.");
+        const std::vector<Card> left = models_page::skippedLoras(catalog);
+        CHECK(left.size() == 1 && left[0].name == "big.safetensors" && left[0].faint
+              && left[0].about == "a checkpoint, not a LoRA");
+    }
+
+    // The upscalers: the one of the settings in use; an unknown id, the one
+    // a run takes (upscale::select).
+    {
+        upscale::UpscalerInfo one;
+        one.id = "one"; one.name = "One"; one.scale = 4; one.tags = {"photo", "general"}; one.description = "Sharp.";
+        upscale::UpscalerInfo two;
+        two.id = "two"; two.name = "Two"; two.scale = 2;
+        const std::vector<Card> cards = models_page::upscalers({one, two}, "two");
+        CHECK(cards.size() == 2 && !cards[0].inUse && cards[1].inUse && !cards[1].whyNot.empty());
+        CHECK(cards[0].kind == "\xc3\x97" "4 · photo, general" && cards[0].about == "Sharp." && cards[0].whyNot.empty());
+        CHECK(cards[1].kind == "\xc3\x97" "2");
+        const std::vector<upscale::UpscalerInfo> both{one, two};
+        const upscale::UpscalerInfo* taken = upscale::select(both, "nothing");
+        const std::vector<Card> unknown = models_page::upscalers(both, "nothing");
+        CHECK(taken && unknown[0].inUse == (taken->id == "one") && unknown[1].inUse == (taken->id == "two"));
+    }
+
+    // The guides and the detectors: what each reads.
+    {
+        controlnet::Entry pose;
+        pose.id = "control_v11p_sd15_openpose"; pose.name = "openpose"; pose.type = ModelType::SD15;
+        pose.reads = controlnet::Reads::Pose;
+        controlnet::Entry other;
+        other.id = "mine"; other.name = "mine"; other.type = ModelType::SDXL;
+        const std::vector<Card> guides = models_page::guides({pose, other});
+        CHECK(guides.size() == 2 && guides[0].kind == "SD 1.5 · reads a pose" && guides[0].whyNot.empty());
+        CHECK(guides[1].kind == "SDXL · reads an image as it is");
+        detect::DetectorInfo depth;
+        depth.id = "depth"; depth.name = "Depth Anything"; depth.task = detect::Task::Depth;
+        depth.description = "Near and far.";
+        const std::vector<Card> found = models_page::detectors({depth});
+        CHECK(found.size() == 1 && found[0].kind == "Reads a depth" && found[0].about == "Near and far.");
     }
 }

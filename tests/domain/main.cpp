@@ -167,6 +167,7 @@ const std::vector<Test>& tests() {
         {"headless", "testRecordNamesAndThenUpscale", [](const Given& in) { (void)in; testRecordNamesAndThenUpscale(in.tmp); }},
         // models_tests.cpp
         {"models", "testModelSelection", [](const Given& in) { (void)in; testModelSelection(in.tmp); }},
+        {"models", "testModelsPage", [](const Given& in) { testModelsPage(in.tmp); }},
         // job_tests.cpp
         {"job", "testJobBuilder", [](const Given& in) { (void)in; testJobBuilder(); }},
         {"job", "testDetailRequest", [](const Given& in) { (void)in; testDetailRequest(); }},

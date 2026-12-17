@@ -78,6 +78,9 @@ public:
     // The commands (settings.choose, settings.open): a folder by its id.
     bool choose(const QString& id);
     bool open(const QString& id);
+    // A folder opened in the system's file manager (Explorer); a notice when
+    // it is not there or the system did not open it. The Models page's too.
+    static bool openFolder(const std::string& where, const Raise& raise);
     // settings.python, settings.pythonother: the row's first or second button.
     bool pythonButton(bool first);
     QString whyNotPython(bool first) const;
