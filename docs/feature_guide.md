@@ -35,7 +35,6 @@ the working directory of every run, whatever folder it was started from.
 | Executable | `image_generator.exe` (Windows), `image_generator` (Linux) |
 | Log | One file per run in the `logs` folder beside the executable, never written over: `logs/<date>_<time>_<kind>_<process>.log`, the kind being `window` or the command's name (`2026-12-13_18-09-48_import_143990.log`). A command prints the path of its log as its last line (`Log: ...`); one that logs nothing (`help`, `--version`, `list`, a command line that is refused: `bad command line: ...`, printed once, on the error output only) makes no file. The first line has the time and the process, the second names the build, as `--version` does; a third says when another Image Generator of the same folder is running beside it. A run that writes more than 20 MB goes on in `<same name>.tail.log`, which starts again each time it is full: the first file keeps the start of the run, the tail its end. At each start the logs of earlier runs are removed past the 30 newest, past 14 days, or past 200 MB in all, the 5 newest always kept and never one whose run is still going; other files of the folder are not touched. The `Image_generator.log` of earlier versions is removed from the app's folder. A crash ends the log with a `[CRASH]` line: on Linux the signal (`[CRASH] SIGSEGV`), on Windows the exception, the module and the offset it came from (`[CRASH] exception 0xC0000005 (access violation, writing 0x0) in nvcuda64.dll+0x1a2b3c, thread 4321; minidump <run>.dmp`), with a minidump `<same name>.dmp` beside the log, and the exit code is the exception's (`-1073741819` for `0xC0000005`); a log line `Crash trace: the crash filter had been replaced` says a library had put its own in its place. A crash that Windows ends at once (heap corruption `0xC0000374`, a stack buffer overrun) leaves no line: the Application Error of the event log has it. A line is `[date time.milliseconds][INFO] text` (or `WARN`, `ERROR`); a line written by a job carries its name after the level: `[INFO][job 3]` for the third generation, upscale, detail, sheet or recolour of the window's session, `[import]`, `[train]`, `[python]` (the Python setup), `[sheet]` (the sheet of the epochs), `[llm]` |
 | Settings | `config.json` (folders, last model, per-model defaults). It can be edited by hand while the app runs: the window reads it again the next time it changes a setting itself (another model selected, Save in Settings...) and keeps the edit; restart the app to have it at once. An edit that leaves a file the app cannot read is put aside as `config.json.corrupt` and the settings in use are written back. If the file cannot be written, a banner **Settings not saved** says so once; the settings stay in use until the app is closed, and the banner goes when a later change is written |
-| Presets | `presets.json`. A preset that could not be written to it is said in the banner ("Preset not saved", after the generation when one is running): it is in the menu until the app is closed |
 | Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
 | ControlNets | `controlnets/<id>/` |
 | Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
@@ -90,7 +89,7 @@ The gallery's thumbnails are kept in the app's data folder (`thumbs`, on Windows
 `%LOCALAPPDATA%\ImageGenerator`), so a start does not read every image again. The
 folder can be removed at any time: it is made again.
 
-The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
+The top bar has **Settings** (output folder, LLM folder,
 LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `python-env`.
 
 `Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
@@ -175,7 +174,7 @@ Such a command line is refused with a message that says so. What changed with th
 | `sheet` | makes one image of several, side by side |
 | `info FILE` | prints the generation data of an image |
 | `enhance` | rewrites a prompt with the language model, as **Enhance** in the window (`--model ID --prompt "TEXT"`, and `--negative "TEXT"`, `--instruction "TEXT"`, `--llm-dir DIR`, `--json FILE`, `--allow-busy-card`). The model gives the family the rewrite is written for and, without `--instruction`, its own hint of the settings; the language model is the one of the settings (Settings, LLM folder, with Enhance on) or the folder `--llm-dir` names. It prints `positive: ...` and `negative: ...`, the two texts the window would put in its fields (the answer's negatives are added to `--negative`; one that is a sentence or names the subject is left out and printed as `negative left out: ...`), then `enhance OK`; `--json FILE` also writes them (`model`, `instruction`, `positive`, `negative`, `leftOut`). Each call starts from nothing: it does not know the earlier ones. `enhance failed: this build has no language model` on a build without it (the Linux ones), `the language model could not be loaded from ...` for a folder that is not one. It needs the build with the language model: not run yet, its first run is the next Windows pass |
-| `list WHAT` | prints what is installed, to choose from before a run: `models`, `loras`, `controlnets`, `upscalers`, `detectors` or `presets`. It reads the app's settings as the other commands do (each folder has its flag; `--presets FILE` for another presets file) and writes nothing in the app's folder. After `Settings:` and `From:` (the file or folder read) and the count, one line per thing: first what a command takes to name it (`--model ID`, `--lora NAME`, `--controlnet NAME`, `--upscaler ID`, `--detector ID`), then `key: value` pairs. A model: its name, family (`sd15`, `sdxl`), `runs` (no for a family this version does not know), `inputImage` (img2img, inpainting, Detail), `loras`, `anySize` (another size than its own, hires), `pixelHires`. A LoRA: family, the words it is called with, `wordsExact` (yes: written at its training; no: the most used tags of its training images, a hint). A ControlNet: family and what it `reads` (edges, pose, depth). An upscaler: scale, `inUse` (the one a run takes without `--upscaler`), tags, description. A detector: its task. A preset: its id, model, steps, guidance, sampler, schedule, size, ControlNet. A file or folder that is there and not usable is a line `not listed: NAME (why)`. `--json FILE` also writes the list as one JSON document (`list`, `from`, `items`, `notListed`), with the paths and a preset's prompts as well. Ends with `list OK` |
+| `list WHAT` | prints what is installed, to choose from before a run: `models`, `loras`, `controlnets`, `upscalers`, or `detectors`. It reads the app's settings as the other commands do (each folder has its flag) and writes nothing in the app's folder. After `Settings:` and `From:` (the file or folder read) and the count, one line per thing: first what a command takes to name it (`--model ID`, `--lora NAME`, `--controlnet NAME`, `--upscaler ID`, `--detector ID`), then `key: value` pairs. A model: its name, family (`sd15`, `sdxl`), `runs` (no for a family this version does not know), `inputImage` (img2img, inpainting, Detail), `loras`, `anySize` (another size than its own, hires), `pixelHires`. A LoRA: family, the words it is called with, `wordsExact` (yes: written at its training; no: the most used tags of its training images, a hint). A ControlNet: family and what it `reads` (edges, pose, depth). An upscaler: scale, `inUse` (the one a run takes without `--upscaler`), tags, description. A detector: its task. A file or folder that is there and not usable is a line `not listed: NAME (why)`. `--json FILE` also writes the list as one JSON document (`list`, `from`, `items`, `notListed`), with the paths as well. Ends with `list OK` |
 | `delete --in FILE...` | moves images of the output folder to its trash, as **Delete** in the window: only a file directly in the output folder (the one of the settings, or `--output-dir DIR`), with a line in the record of deletions; it comes back for 30 days. One line per image (`Deleted: ... (in the trash as ...)`, or `NOT DELETED: ... (why)`: not an image of the output folder, the file is not there), then `delete OK: N images in the trash` or `delete FAILED: K of N not deleted` (exit code 1; those that could be deleted are). `delete --undo` brings the last deleted image back under its name, as the window's **Undo**, and can be repeated back through the deletions; `delete FAILED: nothing restored (why)` when there is none or an image of that name is there again. The command never empties the trash |
 | `detect` | runs a pose or depth detector on a photo |
 | `canny` | makes the edge image of a photo |
@@ -219,7 +218,7 @@ the Info column and Reuse show that text, in the window as from a command.
 
 The log says which settings file is read (`Settings: ...`) and what was taken from it
 (`Defaults: steps 25; guidance 7; added to the prompt: ...`). With `--from-image` the
-image's own values are the start, not the settings'; with `--preset` the preset's are.
+image's own values are the start, not the settings'.
 `--config FILE` reads another
 settings file. `--no-config` reads none and takes the built-in values (25 steps, CFG 7,
 no booster, the folders next to the app): for a script whose images must not change
@@ -511,7 +510,7 @@ cut to the run's shape instead, centred (bars would read as "far away"), and so 
 depth map given as it is to a depth ControlNet. With a few-step
 model or LoRA (8 steps or fewer) a strong ControlNet gives a flat, grey image: the card
 then says to try a strength near 0.5. The card keeps one ControlNet for the SD 1.5
-models and one for the SDXL models: a change of model, a preset or Reuse on one family
+models and one for the SDXL models: a change of model or Reuse on one family
 leaves the other family's choice as it was.
 
 **Command line.**
@@ -631,20 +630,6 @@ then gives the same image. The source image and the mask of an Edit are not rest
   The LoRAs, the ControlNet and the model the image names are looked for in their
   folder by file name only: a name with a folder in it (`../`, `C:`) stops the command.
 - `--no-generation-data` writes a PNG without the data.
-- `generate --preset NAME --out a.png` starts from a preset of the window, as picking
-  it in the menu: its model, prompt (with the model's quality boosters), steps, CFG
-  scale, sampler, schedule, size, REGIONS card and CONTROLNET card. NAME is the
-  preset's name as the menu shows it, or its id (`list presets` prints both); two
-  presets of the same name stop the command, which then gives their ids. Any other
-  flag still applies and wins: `--prompt` takes the place of the preset's positive
-  prompt and `--neg` of its negative one, `--model` runs it on another model (the size
-  is then fitted to that model's family, as in the window), `--region` replaces its
-  regions, `--control-strength` and the other ControlNet flags change its card. What
-  the preset cannot restore is a `warning:` line and the run goes on without it (its
-  ControlNet is not installed or is for the other family, its control image is gone, its
-  detector is not installed). Its model not being installed stops the command: give
-  `--model`. `--presets FILE` reads another presets file than the app's. Not with
-  `--from-image`: a run has one start.
 
 **An image made by another tool.** A PNG from A1111, Forge or a tool that writes the
 same `parameters` text (as many images downloaded from Civitai do) is read too: the
@@ -668,19 +653,6 @@ among yours.
   own way. What comes is the recipe.
 - Not read: JPEG and WebP (their data is elsewhere in the file), ComfyUI's graph, an
   image whose text was lost in a copy or a screenshot.
-
-# Presets
-
-A preset keeps the settings of the rail (model, prompt, regions, steps, CFG, sampler,
-schedule, size, ControlNet) under a name; not the seed, the LoRAs or hires. Window only:
-**Save** in the top bar, and the list beside it to apply one.
-
-Applying one replaces those settings and keeps the model's own steps and CFG out of it.
-Its size follows its model's family (SD 1.5's Portrait becomes SDXL's). What cannot be
-put back is said in a note beside the image's buttons, as for Reuse, starting with
-`Preset:`: a model that is not installed (the selected one stays), a ControlNet not
-installed or its image not found (the CONTROLNET card is turned off), a Pose or Depth
-detector not installed (the first one installed is used).
 
 # Enhance (optional)
 

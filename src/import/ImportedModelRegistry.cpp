@@ -199,7 +199,7 @@ void ImportedModelRegistry::load() {
     if (!why.empty()) {
         // The next add() writes the registry from this (empty) in-memory state
         // and the rotating `.bak` survives one save only: keep the original,
-        // as config.json and presets.json do. It is the list of every model.
+        // as config.json does. It is the list of every model.
         unreadable_ = true;
         const std::string kept = JsonFileIO::preserveCorrupt(registryPath_);
         Logger::error("ImportedModelRegistry: " + registryPath_.string() + " " + why

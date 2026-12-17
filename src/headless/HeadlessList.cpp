@@ -7,9 +7,7 @@
 #include "ListOutput.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/ModelStore.hpp"
-#include "../platform/ExecutablePath.hpp"
 #include "../platform/AtomicFile.hpp"
-#include "../presets/PresetManager.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -52,20 +50,9 @@ int runList(int argc, char** argv) {
     } else if (what == "upscalers") {
         from     = folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir);
         document = listing::upscalers(upscale::scan(from), settings.config.upscalerId);
-    } else if (what == "detectors") {
+    } else {
         from     = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir);
         document = listing::detectors(detect::scan(from));
-    } else {
-        requireAtMostOnce(argc, argv, "--presets", "the presets are one file");
-        from = argValue(argc, argv, "--presets", platform::appPath("presets.json").c_str());
-        std::vector<Preset> presets;
-        std::error_code     ec;
-        if (fs::exists(from, ec)) {
-            auto read = PresetManager::read(from.string());
-            if (!read) throw BadCommandLine("the presets cannot be read (not a JSON array): " + from.string());
-            presets = std::move(*read);
-        }
-        document = listing::presets(presets);
     }
 
     const std::size_t count = document.at("items").size();

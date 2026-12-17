@@ -293,7 +293,7 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     // inpainting run on it. Not for a run on an image in memory.
     const outpaint::Sides added = memory ? outpaint::Sides{} : extendSources(sources, params, cfg);
     applyRequestedSize(cfg, params, sources.init, added.any());
-    // Clamp: presets / headless flags can carry 0 or negative values that the UI
+    // Clamp: headless flags can carry 0 or negative values that the UI
     // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
     const int num_steps  = std::max(params.numSteps, 1);
     const int num_images = memory ? 1 : std::max(params.numImages, 1);

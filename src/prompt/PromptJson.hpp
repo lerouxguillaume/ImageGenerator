@@ -43,8 +43,8 @@ inline void to_json(nlohmann::json& j, const Prompt& p) {
 }
 
 // Lenient prompt read: wrong-typed parts (a non-array token list, a malformed
-// token) are skipped instead of throwing, so one bad value in presets.json does
-// not discard every preset. Returns the number of parts that were dropped.
+// token) are skipped instead of throwing, so one bad value in an image's data does
+// not discard the whole prompt. Returns the number of parts that were dropped.
 inline int promptFromJsonLenient(const nlohmann::json& j, Prompt& p) {
     if (!j.is_object()) return 1;
     int skipped = 0;

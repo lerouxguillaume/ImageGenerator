@@ -6,7 +6,6 @@
 #include "controlnet/ControlNetCatalog.hpp"
 #include "controlnet/ControlCardState.hpp"
 #include "controlnet/ControlJson.hpp"
-#include "presets/PresetManager.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -17,7 +16,7 @@
 // ── model.json ────────────────────────────────────────────────────────────────
 // controlnet.json of an exported ControlNet (ControlNetInfo.hpp).
 // How a control image is made and what the CONTROLNET card holds: one
-// description for the run, the PNG's data, config.json and the presets.
+// description for the run, the PNG's data and config.json.
 void testControlImageSpec(const fs::path& tmp) {
     using namespace controlnet;
     using nlohmann::json;
@@ -278,7 +277,7 @@ void testControlImageSpec(const fs::path& tmp) {
         if (given) CHECK(!json::parse(gallery::recordToJson(*given)).at("controlnet").contains("preprocess"));
     }
 
-    // config.json and presets.json written before this change are read the same.
+    // A config.json written before this change is read the same.
     {
         const fs::path dir = tmp / "control_spec";
         fs::create_directories(dir);
@@ -303,22 +302,6 @@ void testControlImageSpec(const fs::path& tmp) {
         }
         CHECK(AppConfig::load(configPath.string()).controlCard == config.controlCard);
 
-        const fs::path presetPath = dir / "presets.json";
-        write(presetPath, R"([{"id": "preset_1", "name": "Old", "steps": 20, "cfg": 7.0,
-            "controlnet": {"id": "control_v11p_sd15_canny", "image": "out/photo.png",
-                           "detectEdges": false, "edgeDetail": 0.25, "strength": 1.5}},
-            {"id": "preset_2", "name": "Edges",
-             "controlnet": {"id": "c", "image": "p.png", "detectEdges": true, "edgeDetail": 0.6, "strength": 1.0}},
-            {"id": "preset_3", "name": "No card"}])");
-        PresetManager pm(presetPath.string());
-        const auto p1 = pm.getPreset("preset_1");
-        const auto p2 = pm.getPreset("preset_2");
-        const auto p3 = pm.getPreset("preset_3");
-        CHECK(p1 && p1->control.enabled && p1->control.settings == expected);
-        CHECK(p2 && p2->control.enabled
-              && p2->control.settings == (CardSettings{"c", "p.png", ImageMethod::Canny, 0.6f, 1.0f, {}}));
-        CHECK(p3 && !p3->control.enabled);
-        CHECK(!fs::exists(presetPath.string() + ".corrupt"));
     }
 }
 
@@ -410,7 +393,7 @@ void testControlNetCatalog(const fs::path& tmp) {
 }
 
 // The CONTROLNET card's state (ControlCardState.hpp): one ControlNet per
-// family, what a preset or Reuse puts on it, what a restart brings back, the
+// family, what Reuse puts on it, what a restart brings back, the
 // way a photo is read, and when a preview is asked for.
 void testControlCardState(const fs::path& tmp) {
     using namespace controlnet;
@@ -503,16 +486,16 @@ void testControlCardState(const fs::path& tmp) {
     CHECK(card.saved().idSd15 == "sd15_depth" && card.saved().idSdxl == "xl_depth");
     CHECK(card.saved().settings.id == "xl_depth" && card.saved().on);
 
-    // A preset or Reuse: its ControlNet for its own family only, the values
+    // Reuse: its ControlNet for its own family only, the values
     // clamped. The other family keeps its choice.
     {
-        CardSettings preset;
-        preset.id       = "sd15_pose";
-        preset.image    = "/p/pose.png";
-        preset.method   = ImageMethod::Pose;
-        preset.strength = 5.0f;
-        preset.detector = "p2";
-        card.put(preset, ModelType::SD15);
+        CardSettings reused;
+        reused.id       = "sd15_pose";
+        reused.image    = "/p/pose.png";
+        reused.method   = ImageMethod::Pose;
+        reused.strength = 5.0f;
+        reused.detector = "p2";
+        card.put(reused, ModelType::SD15);
         CHECK(card.selected()->id == "sd15_pose" && card.image() == "/p/pose.png");
         CHECK(card.method() == ImageMethod::Pose && card.detector() == "p2" && card.detectorIndex() == 1);
         CHECK(card.strength() == kStrengthMax);

@@ -97,7 +97,7 @@ HiresPlan planHires(const GenerationParams&   params,
     const bool hiresOn = run.on;
     switch (run.off) {
         case imagesize::HiresRun::Off::NotCapable:
-            // A preset or a command can carry hires onto a model whose UNet or
+            // A command or Reuse can carry hires onto a model whose UNet or
             // VAE decoder has a fixed shape (read from the graphs at import):
             // refused rather than crash on the larger latent.
             Logger::warn("Hires fix requested but this model is not hires-capable "
@@ -249,7 +249,7 @@ Latent runHiresPass(const Latent&             base,
         // branch) — NO silent fall back to latent, which would violate the
         // reproducibility contract (output must match the requested mode).
         // In-app this path is unreachable: the UI gates the Pixel option on
-        // pixel_hires_capable. The guard remains for presets / headless runs.
+        // pixel_hires_capable. The guard remains for headless runs.
         cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
         const cv::Mat bigImg = resizeToPass(baseImg, hiresPxW, hiresPxH);
         up = encodeImage(c.requireVaeEncoder(), bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,

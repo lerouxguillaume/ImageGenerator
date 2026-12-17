@@ -159,7 +159,7 @@ void testModelSelection(const fs::path& tmp) {
         CHECK(!s.selectIndex(2, By::Hand).changed && !s.selectIndex(-1, By::Hand).changed);
         CHECK(idOf(s) == "a");
     }
-    // A restore (a preset, Reuse): selected, the values it brings stay.
+    // A restore (Reuse): selected, the values it brings stay.
     {
         models::Selection s;
         s.refill({model("a"), model("b")}, {}, "a");

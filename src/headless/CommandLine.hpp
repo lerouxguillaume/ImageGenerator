@@ -104,8 +104,6 @@ inline constexpr Flag kSettingsFlags[] = {
 inline constexpr Flag kGenerateFlags[] = {
     {"--out", FlagValues::One, "FILE", "the image written (required)"},
     {"--from-image", FlagValues::One, "FILE", "start from the settings of that image; every other flag wins"},
-    {"--preset", FlagValues::One, "NAME", "start from a preset of the window, by its name or its id; every other flag wins"},
-    {"--presets", FlagValues::One, "FILE", "another presets file than the app's presets.json; never written to"},
     {"--images", FlagValues::One, "N", "a batch: the seeds follow each other"},
     {"--contact-sheet", FlagValues::None, "", "with --images: the batch side by side in <out>_sheet.png"},
     {"--width", FlagValues::One, "W", "the width, rounded to what the model takes"},
@@ -267,7 +265,6 @@ inline constexpr Flag kListFlags[] = {
     {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
     {"--controlnets-dir", FlagValues::One, "DIR", "the ControlNet folder (the one of the settings)"},
     {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
-    {"--presets", FlagValues::One, "FILE", "another presets file than the app's presets.json; never written to"},
 };
 
 inline constexpr Flag kDeleteFlags[] = {
@@ -318,7 +315,7 @@ inline constexpr Command kCommands[] = {
     {"recolour", "", "gives a masked area a new colour", {{kRecolourFlags}}},
     {"sheet", "", "makes one image of several, side by side", {{kSheetFlags}}},
     {"info", "FILE", "prints the generation data of an image", {{kInfoFlags}}},
-    {"list", "WHAT", "prints what is installed: models, loras, controlnets, upscalers, detectors or presets",
+    {"list", "WHAT", "prints what is installed: models, loras, controlnets, upscalers or detectors",
      {{kListFlags, kSettingsFlags}}},
     {"delete", "", "moves images of the output folder to its trash, or brings the last one back",
      {{kDeleteFlags, kSettingsFlags}}},

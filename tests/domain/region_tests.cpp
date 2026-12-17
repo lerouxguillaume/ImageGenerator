@@ -4,7 +4,6 @@
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
-#include "presets/PresetManager.hpp"
 #include "region/RegionBoxes.hpp"
 #include "region/RegionPlan.hpp"
 #include "sd/core/RecordParams.hpp"
@@ -17,7 +16,7 @@
 
 // A prompt per region: the rectangles, the text of a region, the weight of each
 // run in each latent cell.
-void testRegionPlan(const fs::path& tmp) {
+void testRegionPlan() {
     using region::Region;
     using region::Weights;
 
@@ -319,30 +318,6 @@ void testRegionPlan(const fs::path& tmp) {
         CHECK(!sd::planTextStep(kept, "a forest", "blurry", state).reuse);
     }
 
-    // In a preset: the card when it was on, with its texts; a preset saved
-    // without it has none.
-    {
-        const std::string path = (tmp / "region_presets.json").string();
-        std::string withId, withoutId;
-        {
-            PresetManager pm(path);
-            GenerationSettings g;
-            g.dsl.subject = Token{"forest", 1.0f};
-            withoutId = pm.createFromGeneration(g, "plain").id;
-            g.regions = {true, {region::Layout::Columns3, {"an elf, (silver hair:1.3)", "", "a wolf"}}};
-            withId = pm.createFromGeneration(g, "three").id;
-        }
-        PresetManager pm(path);
-        const auto all = pm.getAllPresets();
-        CHECK(all.size() == 2);
-        for (const Preset& p : all) {
-            if (p.id == withoutId) CHECK(!p.regions.enabled);
-            if (p.id == withId)
-                CHECK(p.regions.enabled && p.regions.card.layout == region::Layout::Columns3
-                      && p.regions.card.texts[0] == "an elf, (silver hair:1.3)"
-                      && p.regions.card.texts[1].empty() && p.regions.card.texts[2] == "a wolf");
-        }
-    }
 }
 
 // The boxes of the window (RegionBoxes.hpp): drawn, moved, sized, their texts,

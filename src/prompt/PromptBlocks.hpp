@@ -69,7 +69,7 @@ public:
     // has not changed since Blocks was left; otherwise the whole text goes to
     // the first block (Character). Blocks → Classic: the blocks joined.
     Fields switchTo(bool blocks, Fields current);
-    // A prompt loaded (a preset, Reuse): Blocks when it carries a cut, the
+    // A prompt loaded (Reuse): Blocks when it carries a cut, the
     // classic field then holding the same prompt (a switch to Classic and back
     // keeps the blocks); otherwise Classic, with its text compiled.
     Fields load(const Prompt& p);

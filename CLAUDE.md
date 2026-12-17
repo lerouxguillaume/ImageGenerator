@@ -130,5 +130,5 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - Never read `ModelImporter::getOutputDir()` / `getModelId()` before `State::Done`
 - Never scan a model base directory for `unet.onnx` — use `ImportedModelRegistry::list()` for all model discovery
 - Model display name comes from `models::Entry::displayName`, set only by `models::entryOf()` from the registry; never re-derive it from `path.filename()`
-- Persisted model references (presets `modelId`, `AppConfig::modelConfigs` keys) use the stable model id (`models::Entry::id`), never the display name
+- Persisted model references (`AppConfig::modelConfigs` keys, `lastModelId`) use the stable model id (`models::Entry::id`), never the display name
 - The selected model changes only through `models::Selection` (`src/models/ModelSelection`), whose answer says whether the model's defaults apply

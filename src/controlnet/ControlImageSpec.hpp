@@ -5,7 +5,7 @@
 
 // How the control image of a ControlNet is made from the image the user gives,
 // and what the CONTROLNET card holds. One description for the run, the PNG's
-// generation data, config.json and the presets; their JSON is in
+// generation data and config.json; their JSON is in
 // ControlJson.hpp. No SFML, no OpenCV and no ONNX Runtime, so domain_tests
 // covers it.
 namespace controlnet {
@@ -91,7 +91,7 @@ const char* methodName(ImageMethod method);
 // false, with `out` untouched, for a name this version does not know.
 bool methodFromName(const std::string& name, ImageMethod& out);
 
-// The card without its on / off state: what config.json and a preset keep.
+// The card without its on / off state: what config.json keeps, and Reuse puts back.
 struct CardSettings {
     std::string id;                               // ControlNet (folder name)
     std::string image;                            // path of the image given

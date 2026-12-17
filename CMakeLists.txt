@@ -126,8 +126,6 @@ set(DOMAIN_SOURCES
     src/catalogs/CatalogWatcher.cpp
     src/config/AppConfig.cpp
     src/config/SettingsStore.cpp
-    src/presets/PresetManager.cpp
-    src/presets/PresetPlan.cpp
     src/sd/core/SdModelConfig.cpp
     src/sd/core/ExecutionPlan.cpp
     src/sd/core/OrtFailure.cpp

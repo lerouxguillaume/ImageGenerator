@@ -128,7 +128,7 @@ struct Built {
 //   rescale and the hires strength 0 to 1, the hires steps 0 to kMaxSteps (a
 //   record's values are not bounded by a control);
 // - hires: off in an Edit; Pixel and Upscaler become Latent on a model whose
-//   VAE encoder has a fixed size (the request is then stale state or a preset,
+//   VAE encoder has a fixed size (the request is then stale state or a command,
 //   the window does not offer them); Upscaler without an upscaler becomes Pixel
 //   (imagesize::hiresRun, which the panel shows).
 Built build(const Request& request);

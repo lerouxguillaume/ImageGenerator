@@ -1,9 +1,6 @@
 #include "ListOutput.hpp"
 
 #include "../family/ModelFamily.hpp"
-#include "../prompt/PromptCompiler.hpp"
-#include "../region/RegionPlan.hpp"
-#include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -146,27 +143,6 @@ Json detectors(const detect::Catalog& catalog) {
     for (const detect::Rejected& r : catalog.rejected) left.push_back(Json{{"name", r.id}, {"reason", r.reason}});
     if (!left.empty()) document["notListed"] = std::move(left);
     return document;
-}
-
-Json presets(const std::vector<Preset>& list) {
-    Json items = Json::array();
-    for (const Preset& p : list) {
-        Json item;
-        item["name"]     = p.name;
-        item["id"]       = p.id;
-        item["model"]    = p.modelId;
-        item["steps"]    = p.steps;
-        item["guidance"] = p.cfg;
-        item["sampler"]  = sd::samplerId(p.sampler);
-        item["schedule"] = sd::scheduleId(p.schedule);
-        if (p.width > 0 && p.height > 0) item["size"] = std::to_string(p.width) + "x" + std::to_string(p.height);
-        if (p.control.enabled) item["controlnet"] = p.control.settings.id;
-        if (p.regions.enabled) item["regions"] = region::layoutId(p.regions.card.layout);
-        item["prompt"]   = PromptCompiler::compile(p.dsl, ModelType::SDXL);
-        item["negative"] = PromptCompiler::compileNegative(p.dsl);
-        items.push_back(std::move(item));
-    }
-    return Json{{"items", std::move(items)}};
 }
 
 std::string lines(const Json& document, const std::vector<std::string_view>& jsonOnly) {

@@ -284,8 +284,7 @@ Same thread and script protocol, with these differences:
 - An entry whose folder is missing is left out of `list()`, kept in the file and
   returned by `missing()`; the Generate screen names it.
 - A file that cannot be read gives an empty list and is first copied to
-  `registry.json.corrupt` (`.corrupt.2` and so on), like `config.json` and
-  `presets.json`.
+  `registry.json.corrupt` (`.corrupt.2` and so on), like `config.json`.
 - `add()` reads the file again before it saves, so a model registered by a second
   instance is not erased.
 

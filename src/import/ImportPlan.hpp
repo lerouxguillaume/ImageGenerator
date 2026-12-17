@@ -155,7 +155,7 @@ struct Plan {
 //   fingerprint differs                  → a different model: try <id>_2, <id>_3, …
 //   no fingerprint, model.json           → Reimport (imported before
 //                                          fingerprints existed; keeps its id so
-//                                          presets and the re-import flow still work)
+//                                          the settings and the re-import flow still work)
 //   no fingerprint, no model.json        → WipeAndFresh, unless the id is in
 //                                          `registeredIds` (then Reimport:
 //                                          never delete a model the user can select)
@@ -175,7 +175,7 @@ Plan planImport(const std::filesystem::path& managedDir,
 // The id is the sanitized file stem without a final `_fp16`: the export is
 // fp16 whatever the file was, and the two published files of one ControlNet
 // are then one ControlNet. There is no `_2`: the same name imported again
-// replaces the ControlNet and keeps its id, which is what presets and the
+// replaces the ControlNet and keeps its id, which is what the settings and the
 // generation data of the images refer to.
 //
 // The export always goes to `<id>.staging`, which becomes `<id>` only when it

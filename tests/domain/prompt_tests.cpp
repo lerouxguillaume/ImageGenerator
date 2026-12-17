@@ -199,7 +199,7 @@ void testPromptBlocks(const fs::path& modelsDir) {
         CHECK(q.subject && q.subject->value == "forest" && q.positive.size() == 2);
         CHECK(prompt_blocks::valid(q) && prompt_blocks::toTexts(q) == t);
     }
-    // No text at all is still a prompt in blocks (the form is kept by a preset).
+    // No text at all is still a prompt in blocks (the form is kept by Reuse).
     {
         const Prompt q = prompt_blocks::fromTexts(Texts{}, "blurry");
         CHECK(!q.subject && q.positive.empty() && prompt_blocks::valid(q));

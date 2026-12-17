@@ -22,7 +22,7 @@ enum class Family { Unknown, Sd15, Sdxl };
 // Which file of a list (paths) has this file name: its index, -1 when none.
 // `name` may be a path, its file name is what counts; "/" and "\" both end a
 // folder, so a path written on Windows is read the same on Linux. What a
-// record, a training or a preset names a LoRA by is its file name.
+// record or a training names a LoRA by is its file name.
 int findByName(const std::vector<std::string>& files, std::string_view name);
 
 // ── What a LoRA file says of itself ──────────────────────────────────────────

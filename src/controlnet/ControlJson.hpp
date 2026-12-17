@@ -4,7 +4,7 @@
 #include <nlohmann/json.hpp>
 
 // The JSON of ControlImageSpec.hpp: the one writer and reader of the card
-// (config.json, presets.json) and of the image spec in the generation data of
+// (config.json) and of the image spec in the generation data of
 // a PNG. Headless, covered by domain_tests.
 namespace controlnet {
 

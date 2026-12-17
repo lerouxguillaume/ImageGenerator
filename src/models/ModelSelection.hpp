@@ -3,7 +3,7 @@
 // the registry, kept by id when the list is read again, back on the model of
 // the last session at the first open. Every change of the selection goes
 // through here and says whether the model's defaults (steps, CFG) are to be
-// applied: they are on a change by hand, never on a restore (a preset, Reuse),
+// applied: they are on a change by hand, never on a restore (Reuse),
 // so that the values those bring are not overwritten (docs/ui.md, the rail).
 // Headless, so the window and the tests share the rules.
 #include "../import/ImportedModelRegistry.hpp"
@@ -16,7 +16,7 @@
 
 namespace models {
 
-// One model of the list. Persisted references (presets, AppConfig's
+// One model of the list. Persisted references (AppConfig's
 // modelConfigs and lastModelId, a record's modelId) use `id`, never the
 // display name.
 struct Entry {
@@ -40,7 +40,7 @@ struct UnknownFamily {
 };
 
 // Who asks for another model: by hand (the model list, Try it) the model's
-// defaults apply; a restore (a preset, Reuse) brings its own values.
+// defaults apply; a restore (Reuse) brings its own values.
 enum class By { Hand, Restore };
 
 // What a call did to the selection.

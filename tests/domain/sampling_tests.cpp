@@ -74,7 +74,7 @@ void testImageSize() {
     CHECK((fitFamily({832, 1216}, xl) == Size{832, 1216}));
     CHECK((fitFamily({640, 640}, xl) == Size{640, 640}));
     CHECK((fitFamily({0, 0}, xl) == Size{0, 0}));
-    // A size without a name, the family of before not known (a preset, Reuse):
+    // A size without a name, the family of before not known (Reuse):
     // kept when it can be run, else brought inside with its shape (QA pass 20,
     // F5: 1536 x 1024 on SD 1.5 was cut to 1024 x 1024).
     CHECK((fitFamily({1536, 1024}, sd) == forSource(1536, 1024, sd)));

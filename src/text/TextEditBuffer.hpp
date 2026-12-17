@@ -39,7 +39,7 @@ public:
     std::string selectedText() const;
 
     // Replace everything, caret at the end, history CLEARED (a different text
-    // was loaded: startup, preset).
+    // was loaded: startup).
     void setText(std::string t);
     // Replace everything as ONE undoable step (an edit made on the user's
     // behalf, e.g. an LLM enhancement: Ctrl+Z brings the old text back).

@@ -64,13 +64,13 @@ public:
     void setFamily(ModelType family);
 
     // ── The card set from outside ─────────────────────────────────────────────
-    // Both take the family of the model selected at that moment (a preset and
-    // Reuse select their model first): the way a photo is read is matched to
+    // Both take the family of the model selected at that moment (Reuse selects
+    // its model first): the way a photo is read is matched to
     // the ControlNet of that family, not of the one before.
     // As it was left at the last run of the app. An image that is no longer on
     // disk is not put back, nor that of a card that was off.
     void restore(const SavedCard& saved, ModelType family);
-    // A preset, Reuse: the image, the method, the edge detail, the strength
+    // Reuse: the image, the method, the edge detail, the strength
     // and the detector (clamped), and the ControlNet `card.id` selected for
     // its own family; the other family keeps its choice. An id that is not
     // installed selects nothing.
@@ -128,7 +128,7 @@ public:
     const std::vector<DetectorChoice>& poseDetectors() const { return pose_; }
     const std::vector<DetectorChoice>& depthDetectors() const { return depth_; }
 
-    // The card as a preset keeps it. An empty id when no ControlNet is listed.
+    // The card as a run takes it. An empty id when no ControlNet is listed.
     CardSettings settings() const;
     // The card as config.json keeps it: each family's ControlNet, and in
     // `settings.id` the current family's even when none of it is listed.

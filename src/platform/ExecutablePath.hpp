@@ -23,7 +23,7 @@ std::filesystem::path localDataDir();
 // path has to. Nothing else of the path changes; empty stays empty.
 std::string systemPath(const std::string& path);
 
-// A path of the app (config.json, presets.json, a folder of the settings) as an
+// A path of the app (config.json, a folder of the settings) as an
 // absolute one: `configured` when it is absolute, else taken from `base`; with
 // the system's separators (systemPath). Empty stays empty.
 std::string absoluteFrom(const std::string& configured, const std::filesystem::path& base);

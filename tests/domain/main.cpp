@@ -133,8 +133,6 @@ const std::vector<Test>& tests() {
         {"config", "testCatalogWatcher", [](const Given& in) { (void)in; testCatalogWatcher(in.tmp); }},
         {"config", "testUpscalePlan", [](const Given& in) { (void)in; testUpscalePlan(in.tmp); }},
         {"config", "testGpuMemory", [](const Given& in) { (void)in; testGpuMemory(); }},
-        {"config", "testPresets", [](const Given& in) { (void)in; testPresets(in.tmp); }},
-        {"config", "testPresetApply", [](const Given& in) { (void)in; testPresetApply(in.tmp); }},
         {"config", "testModelConfig", [](const Given& in) { (void)in; testModelConfig(in.tmp); }},
         // controlnet_tests.cpp
         {"controlnet", "testControlImageSpec", [](const Given& in) { (void)in; testControlImageSpec(in.tmp); }},
@@ -159,14 +157,13 @@ const std::vector<Test>& tests() {
         {"inpaint", "testEditSession", [](const Given& in) { (void)in; testEditSession(in.tmp); }},
         {"inpaint", "testToolbox", [](const Given& in) { (void)in; testToolbox(in.tmp); }},
         // region_tests.cpp
-        {"region", "testRegionPlan", [](const Given& in) { (void)in; testRegionPlan(in.tmp); }},
+        {"region", "testRegionPlan", [](const Given&) { testRegionPlan(); }},
         {"region", "testRegionBoxes", [](const Given&) { testRegionBoxes(); }},
         // headless_tests.cpp
         {"headless", "testSheetLayout", [](const Given& in) { (void)in; testSheetLayout(); }},
         {"headless", "testHeadlessArgs", [](const Given& in) { (void)in; testHeadlessArgs(); }},
-        {"headless", "testListOutput", [](const Given& in) { (void)in; testListOutput(in.tmp); }},
+        {"headless", "testListOutput", [](const Given&) { testListOutput(); }},
         {"headless", "testSameJobBothWays", [](const Given& in) { (void)in; testSameJobBothWays(in.tmp); }},
-        {"headless", "testGeneratePreset", [](const Given& in) { (void)in; testGeneratePreset(in.tmp); }},
         {"headless", "testRecordNamesAndThenUpscale", [](const Given& in) { (void)in; testRecordNamesAndThenUpscale(in.tmp); }},
         // models_tests.cpp
         {"models", "testModelSelection", [](const Given& in) { (void)in; testModelSelection(in.tmp); }},
