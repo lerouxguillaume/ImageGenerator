@@ -128,7 +128,7 @@ private:
     QString  build_;
 
     bool             pythonShown_ = false;
-    bool             confirming_  = false;   // the first click on the install button was made
+    pyenv::Asking    asking_      = pyenv::Asking::None;   // the change a first click asked about
     pyenv::SwitchRow row_;
     PythonEnvSwitch::State wasState_ = PythonEnvSwitch::State::Idle;
     QTimer           pythonTimer_;           // while a change runs: pip's line and its end

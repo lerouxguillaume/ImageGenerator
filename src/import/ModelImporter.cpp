@@ -68,6 +68,8 @@ void ModelImporter::start(const std::filesystem::path& path, const std::string& 
     exportStep_.store(0);
     exportTotal_.store(0);
     stoppedPhase_.store(State::Idle);
+    leaves_.store(Leaves::NotPlanned);
+    replaces_.store(false);
     {
         std::lock_guard lk(dataMutex_);
         statusMsg_.clear();
@@ -106,6 +108,8 @@ void ModelImporter::reset() {
     task_.wait();
     state_ = State::Idle;
     stoppedPhase_.store(State::Idle);
+    leaves_.store(Leaves::NotPlanned);
+    replaces_.store(false);
     std::lock_guard lk(dataMutex_);
     statusMsg_.clear();
     logLines_.clear();
@@ -378,6 +382,8 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         modelId_   = id;
         outputDir_ = outDir;
     }
+    leaves_.store(plan.staged() ? Leaves::StartsOver : Leaves::Resumed);
+    replaces_.store(plan.mode == import_plan::Mode::Reimport);
     appendLog("Output: " + outDir.string());
     if (plan.mode == import_plan::Mode::Reimport)
         appendLog(std::string(isControlNet ? "This ControlNet exists" : "This model exists")

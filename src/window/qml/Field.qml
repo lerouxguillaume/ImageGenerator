@@ -8,6 +8,9 @@ import QtQuick.Templates as T
 // for the assistant, it can be typed into (AssistantTyping), and what was
 // typed is given when the typing ends. One that acts as it is typed (`live`)
 // has nothing to put back: Escape empties it, and once empty leaves it (`dismissed`).
+// One given as it is typed (`asTyped`: what the typing changes is worked out
+// after a pause, the Train step's checks) gives each change, and Escape gives
+// back the text it puts back.
 T.TextField {
     id: field
 
@@ -19,8 +22,11 @@ T.TextField {
     // Its name for the assistant; empty: it has none.
     property string controlName
     property bool live: false
+    property bool asTyped: false
     signal committed(string text)
     signal dismissed()
+    // Escape, on one that is not live, once the text is put back.
+    signal escaped()
 
     // What it held when the keyboard came, or what it gave last: for Escape.
     property string before
@@ -52,6 +58,7 @@ T.TextField {
         else giveTyped()
     }
     onAccepted: give()
+    onTextEdited: if (asTyped) committed(text)
     Keys.onEscapePressed: {
         if (live) {
             if (text.length > 0) clear()
@@ -60,6 +67,8 @@ T.TextField {
         }
         text = before
         selectAll()
+        if (asTyped) committed(text)
+        escaped()
     }
 
     background: Rectangle {

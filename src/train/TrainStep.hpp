@@ -36,6 +36,12 @@ struct Form {
 // written for stays). The length is the preset's.
 Form firstForm(const std::string& freeName, const std::optional<RunRecord>& last);
 
+// The name a dataset's fields hold once a training under `ran` has ended: the
+// name that replaces nothing (`freeName`) when the field still names that
+// training, as the step opened with; a name typed since stays (QA pass 44 saw
+// the name of the training just made offered again, "already there").
+std::string nameAfterRun(const Form& form, const std::string& ran, const std::string& freeName);
+
 // The steps typed: 0 for an empty field (the preset's), nothing for what is
 // not a whole number of steps from 1 to kMaxSteps.
 inline constexpr int kMaxSteps = 100000;
@@ -86,8 +92,10 @@ struct CheckRow {
 CheckRow rowOf(CheckMark mark, const std::string& text);
 // The rows of the checks: what cannot be passed, what is only said, then
 // what is fine (the images that go in, the original file, the Python
-// packages, the card), each only when nothing was said of it.
-std::vector<CheckRow> checkRows(const CheckInput& input, const CheckReport& report);
+// packages, the card), each only when nothing was said of it. `cardHeld`: a
+// job of the line has the card (kCardHeld is said under them), so it is not
+// said to be free (QA pass 44 saw it green beside "a job is running").
+std::vector<CheckRow> checkRows(const CheckInput& input, const CheckReport& report, bool cardHeld = false);
 
 // ── A run ────────────────────────────────────────────────────────────────────
 

@@ -52,6 +52,11 @@ public:
     using Wall  = std::chrono::system_clock;
     // How long a Done notice is shown.
     static constexpr std::chrono::seconds kDoneStays{6};
+    // One that offers something (Undo): longer, to be read and reached (QA
+    // pass 44 missed several Undos).
+    static constexpr std::chrono::seconds kActionStays{12};
+    // After the mouse leaves the notices, at least this before one leaves.
+    static constexpr std::chrono::seconds kAfterHold{3};
     // How many notices the record keeps: the latest ones, until the app
     // closes.
     static constexpr std::size_t kKeptMax = 50;
@@ -69,7 +74,12 @@ public:
     bool close(int id);
 
     // Removes the Done notices whose time is over at `now`. True when one left.
+    // None leaves while they are held.
     bool expire(Clock::time_point now);
+
+    // The mouse is over the notices (`held`), or has left them at `now`: while
+    // held none leaves, after it each has kAfterHold at least.
+    void hold(bool held, Clock::time_point now);
 
     // When the next Done notice leaves; nothing when none is shown.
     std::optional<Clock::time_point> nextExpiry() const;
@@ -93,6 +103,7 @@ private:
     std::vector<Notice>            notices_;
     std::vector<Clock::time_point> leavesAt_;   // beside notices_; unused for an Error
     int                            lastId_ = 0;
+    bool                           held_   = false;
 };
 
 }  // namespace notice

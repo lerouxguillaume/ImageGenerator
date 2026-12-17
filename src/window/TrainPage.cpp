@@ -71,9 +71,10 @@ TrainPage::TrainPage(Session& session, sd::Pipeline& pipeline, DatasetImages& da
     connect(&dataset_, &DatasetImages::changed, this, [this] {
         if (shown_ && !running()) soon();
     });
-    // The line is empty again: the card can be given back, and read.
+    // The line is empty again: the card can be given back, and read. A job
+    // has come to it: the checks read it as it is, and Start says why.
     connect(&jobs_, &JobQueue::changed, this, [this] {
-        if (shown_ && cardHeld_ && !jobOnCard() && !running()) requestChecks();
+        if (shown_ && cardHeld_ != jobOnCard() && !running()) requestChecks();
     });
 }
 
@@ -378,7 +379,7 @@ QVariantList TrainPage::checks() const {
         return rows;
     }
     if (!checked_) return rows;
-    for (const train::CheckRow& row : train::checkRows(checked_->input, checked_->report))
+    for (const train::CheckRow& row : train::checkRows(checked_->input, checked_->report, cardHeld_ && !running()))
         rows.push_back(QVariantMap{{"mark", markWord(row.mark)},
                                    {"line", QString::fromStdString(row.line)},
                                    {"detail", QString::fromStdString(row.detail)}});
@@ -500,7 +501,14 @@ void TrainPage::ended() {
     raise_(end == train::RunEnd::Failed ? notice::Kind::Error : notice::Kind::Done, words.title, words.text);
     stopping_ = false;
     emit runChanged();
-    // The LoRA list has it (or its files went), the name is taken, the card is free.
+    // The name is taken now: the fields that named it propose the next free one.
+    for (auto& [folder, f] : forms_) {
+        const std::string base = train::datasetName(folder);
+        if (!train::validDatasetName(base)) continue;
+        f.name = train::nameAfterRun(f, runName_, train::freeName(loraDir(), base));
+    }
+    emit formChanged();
+    // The LoRA list has it (or its files went), the card is free.
     if (lorasChanged_) lorasChanged_();
     refreshRuns();
     if (shown_) requestChecks();

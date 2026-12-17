@@ -80,7 +80,8 @@ enum class RowAction {
     None,
     AskCuda,   // first click: show the sizes, start nothing
     ToCuda,    // the confirming click
-    ToLight,
+    AskLight,  // first click: say what goes, start nothing
+    ToLight,   // the confirming click
     Cancel,    // stop the change that is running
     Dismiss,   // leave the confirmation
 };
@@ -95,8 +96,12 @@ struct SwitchRow {
     bool operator==(const SwitchRow&) const = default;
 };
 
-// `confirming`: the first click on the install button was made.
+// The change a first click asked about: each way asks before it starts, since
+// the packages are shared with every build of the app in that folder (QA pass 44
+// saw "Back to light" uninstall at once).
+enum class Asking { None, Cuda, Light };
+
 SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::string& lastLine,
-                    const Situation& files, bool confirming);
+                    const Situation& files, Asking asking);
 
 } // namespace pyenv

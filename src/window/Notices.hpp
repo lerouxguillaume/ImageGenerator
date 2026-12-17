@@ -43,6 +43,10 @@ public:
     // The card of that id leaves (the command notice.close).
     void close(int id);
 
+    // The mouse is over the notices: none leaves until it has gone
+    // (notice::List::hold). Not an action of the user: the stack tells it.
+    Q_INVOKABLE void hold(bool held);
+
 signals:
     void changed();
     // The record or what is seen of it: not said by a card that leaves.

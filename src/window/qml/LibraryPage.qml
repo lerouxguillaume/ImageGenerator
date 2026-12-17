@@ -320,7 +320,9 @@ Item {
         text: page.images.selectedText
         datasets: page.dataset.recentNames
         datasetFolders: page.dataset.recentFolders
-        onDatasetPicked: (row) => Commands.run("library.todataset", page.dataset.recentFolderAt(row))
+        onDatasetPicked: (row) => row < datasets.length
+                                  ? Commands.run("library.todataset", page.dataset.recentFolderAt(row))
+                                  : Commands.run("library.todatasetchoose")
     }
     Connections {
         target: page.trash

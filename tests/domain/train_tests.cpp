@@ -191,9 +191,10 @@ void testTrainIncoming(const fs::path& tmp) {
         CHECK(plan.images[2] == (IncomingImage{sub / "a.png", sub / "a.txt"}));   // each a its own caption
         CHECK(plan.images[3] == (IncomingImage{src / "c.webp", src / "c.txt"}));
     }
-    CHECK(plan.ignored == 4);        // lonely.txt, notes.pdf, the folder, the file that is not there
+    CHECK(plan.ignored == 3 && plan.folders == 1);   // lonely.txt, notes.pdf, the file that is not there; the folder
     CHECK(plan.alreadyThere == 1);
-    CHECK(incomingNote(plan) == "4 files were not images and were left; 1 image is in this dataset already.");
+    CHECK(incomingNote(plan) == "3 files were not images and were left; 1 folder was left (only images are taken); "
+                                "1 image is in this dataset already.");
     CHECK(incomingNote({}).empty());
     IncomingPlan one;
     one.ignored = 1;
@@ -499,6 +500,11 @@ void testTrainStep() {
     last.preset = "";
     CHECK(firstForm("", last).preset == Preset::Character && firstForm("", last).name.empty());
 
+    // After a training: the next free name where the field still named it.
+    CHECK(nameAfterRun(first, "kael_3", "kael_4") == "kael_4");
+    CHECK(nameAfterRun(first, "kael_2", "kael_4") == "kael_3");   // another training's name: kept
+    CHECK(nameAfterRun(first, "kael_3", "") == "kael_3");
+
     // The length as typed.
     CHECK(stepsTyped("") == 0 && stepsTyped("  ") == 0 && stepsTyped("2300") == 2300 && stepsTyped(" 2,300 ") == 2300);
     CHECK(!stepsTyped("0") && !stepsTyped("-5") && !stepsTyped("12a") && !stepsTyped("1.5") && !stepsTyped("100001"));
@@ -565,6 +571,9 @@ void testTrainStep() {
     CHECK(rows[2].line == "The model's original file is there" && rows[2].detail == "/m/animagine.safetensors");
     CHECK(rows[3].line == "The CUDA Python packages are installed");
     CHECK(rows[4].line == "The graphics card is free" && rows[4].detail == "11.0 GB of 12.0 GB free");
+    // A job holds the card: it is not said to be free.
+    rows = checkRows(in, report, true);
+    CHECK(rows.size() == 4 && rows[3].line == "The CUDA Python packages are installed");
     // What was said of a thing has no tick of its own.
     report.blockers.push_back({Finding::LightPackages, "The training needs the CUDA Python packages."});
     report.warnings.push_back({Finding::CardBusy, "Only 1 GB of the card is free."});

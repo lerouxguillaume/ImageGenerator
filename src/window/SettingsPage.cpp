@@ -75,7 +75,9 @@ QVariantList SettingsPage::folders() const {
             {"label", text(spec.label)},
             {"note", text(spec.note)},
             {"text", QString::fromStdString(refused ? refused->typed : settings::valueOf(config, spec.folder))},
-            {"why", QString::fromStdString(refused ? refused->why : std::string())}});
+            {"why", QString::fromStdString(refused ? refused->why : std::string())},
+            // What Escape puts back: the folder in use.
+            {"inUse", QString::fromStdString(settings::valueOf(config, spec.folder))}});
     }
     return list;
 }
@@ -163,14 +165,16 @@ QString SettingsPage::whyNotPython(bool first) const {
 bool SettingsPage::pythonButton(bool first) {
     if (!whyNotPython(first).isEmpty()) return false;
     switch (first ? row_.primaryAction : row_.secondaryAction) {
-        case pyenv::RowAction::AskCuda: confirming_ = true; break;
-        case pyenv::RowAction::Dismiss: confirming_ = false; break;
+        case pyenv::RowAction::AskCuda: asking_ = pyenv::Asking::Cuda; break;
+        case pyenv::RowAction::AskLight: asking_ = pyenv::Asking::Light; break;
+        case pyenv::RowAction::Dismiss: asking_ = pyenv::Asking::None; break;
         case pyenv::RowAction::ToCuda:
-            confirming_ = false;
+            asking_ = pyenv::Asking::None;
             Logger::info("Settings: Python packages, change to CUDA asked");
             startPython(pyenv::State::Cuda);
             break;
         case pyenv::RowAction::ToLight:
+            asking_ = pyenv::Asking::None;
             Logger::info("Settings: Python packages, change to light asked");
             startPython(pyenv::State::Light);
             break;
@@ -220,7 +224,7 @@ void SettingsPage::syncPython() {
     wasState_ = now;
 
     const pyenv::SwitchRow row =
-        pyenv::switchRow(now, python_.target(), python_.lastLine(), python_.situation(), confirming_);
+        pyenv::switchRow(now, python_.target(), python_.lastLine(), python_.situation(), asking_);
     if (row != row_) {
         row_ = row;
         emit pythonChanged();

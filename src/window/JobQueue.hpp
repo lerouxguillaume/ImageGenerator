@@ -150,6 +150,8 @@ public:
     // The command whose job runs; "" when none does.
     std::string command() const { return busy() ? command_ : std::string(); }
     QString stage() const;
+    // The image of the job that runs being made, from 1; 0 before the first.
+    int imageNow() const { return progress_.image(); }
     double  progress() const;
     QString timeLeft() const;
     QImage  frame() const { return frame_; }

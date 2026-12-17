@@ -408,6 +408,10 @@ inline constexpr Spec kCommands[] = {
     {.id = "train.tryit", .title = "Try the LoRA in Create", .screen = Screen::Train, .icon = "create"},
     {.id = "library.todataset", .title = "Add the selected images to a dataset", .screen = Screen::Library,
      .takes = Takes::Value, .control = false},
+    // The menu's "Choose a folder…": a command of its own, since a value may
+    // not be empty (QA pass 44 saw it refused).
+    {.id = "library.todatasetchoose", .title = "Add the selected images to a dataset chosen in a folder",
+     .screen = Screen::Library, .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},
     {.id = "nav.library", .title = "Open the Library", .icon = "library"},
     {.id = "nav.train", .title = "Open Train", .icon = "train"},

@@ -1485,38 +1485,42 @@ void testPythonEnvRow() {
     const std::string install = "Install CUDA packages (2.1 GB)";
 
     // Light: the install button asks first, the second click starts.
-    SwitchRow row = switchRow(S::Idle, State::Light, "", light, false);
+    SwitchRow row = switchRow(S::Idle, State::Light, "", light, Asking::None);
     CHECK(row.text == "light" && row.note.empty() && row.primary == install && row.secondary.empty());
     CHECK(row.primaryAction == RowAction::AskCuda);
-    row = switchRow(S::Idle, State::Light, "", light, true);
+    row = switchRow(S::Idle, State::Light, "", light, Asking::Cuda);
     CHECK(row.note.find("2.1 GB to download, 2.6 GB more on disk") == 0);
     CHECK(row.primaryAction == RowAction::ToCuda && row.secondaryAction == RowAction::Dismiss);
 
     // CUDA: one button, back.
-    row = switchRow(S::Done, State::Cuda, "Python environment ready (cuda state).", cuda, false);
+    row = switchRow(S::Done, State::Cuda, "Python environment ready (cuda state).", cuda, Asking::None);
     CHECK(row.text.find("CUDA") == 0 && row.note.empty());
-    CHECK(row.primary == "Back to light" && row.primaryAction == RowAction::ToLight && row.secondary.empty());
+    CHECK(row.primary == "Back to light" && row.primaryAction == RowAction::AskLight && row.secondary.empty());
+    // Back to light asks first too: the packages are shared (QA pass 44).
+    row = switchRow(S::Idle, State::Cuda, "", cuda, Asking::Light);
+    CHECK(row.text == "go back to the light packages?" && row.note.find("2.1 GB again") != std::string::npos);
+    CHECK(row.primaryAction == RowAction::ToLight && row.secondaryAction == RowAction::Dismiss);
 
     // A change that runs: pip's last line and Cancel, whatever else is true.
-    row = switchRow(S::Running, State::Cuda, "Downloading torch (2108.4 MB)", light, true);
+    row = switchRow(S::Running, State::Cuda, "Downloading torch (2108.4 MB)", light, Asking::Cuda);
     CHECK(row.text == "changing to CUDA..." && row.note == "Downloading torch (2108.4 MB)");
     CHECK(row.primary == "Cancel" && row.primaryAction == RowAction::Cancel && row.secondary.empty());
-    CHECK(switchRow(S::Running, State::Light, "", cuda, false).text == "changing back to light...");
+    CHECK(switchRow(S::Running, State::Light, "", cuda, Asking::None).text == "changing back to light...");
 
     // Never set up.
-    row = switchRow(S::Idle, State::Light, "", fresh, false);
+    row = switchRow(S::Idle, State::Light, "", fresh, Asking::None);
     CHECK(row.text == "not installed yet" && row.primaryAction == RowAction::AskCuda);
     CHECK(row.note.find("first import") != std::string::npos);
 
     // Stopped on the way, or failed: what happened, and both ways out.
-    row = switchRow(S::Cancelled, State::Cuda, "Cancelled.", unfinished, false);
+    row = switchRow(S::Cancelled, State::Cuda, "Cancelled.", unfinished, Asking::None);
     CHECK(row.text == "change to CUDA not finished");
     CHECK(row.note == "Cancelled. The next import finishes it.");
-    CHECK(row.primaryAction == RowAction::AskCuda && row.secondaryAction == RowAction::ToLight);
-    CHECK(switchRow(S::Idle, State::Cuda, "", unfinished, false).note == "The next import finishes it.");
+    CHECK(row.primaryAction == RowAction::AskCuda && row.secondaryAction == RowAction::AskLight);
+    CHECK(switchRow(S::Idle, State::Cuda, "", unfinished, Asking::None).note == "The next import finishes it.");
 
     // Refused during an import: the state is whole, the reason is shown.
-    row = switchRow(S::Refused, State::Light, "An import is running: change the packages when it has ended.", cuda, false);
+    row = switchRow(S::Refused, State::Light, "An import is running: change the packages when it has ended.", cuda, Asking::None);
     CHECK(row.text.find("CUDA") == 0 && row.note.find("An import is running") == 0);
 
     // Where the CUDA state is offered.
@@ -1990,7 +1994,16 @@ void testImportView() {
     cancelled.state   = State::Cancelled;
     cancelled.stopped = State::SettingUpPython;
     CHECK((marks(cancelled) == std::vector<Mark>{Mark::Done, Mark::Cancelled, Mark::Waiting, Mark::Waiting, Mark::Waiting}));
-    CHECK(import_view::endTitle(cancelled).starts_with("Stopped."));
+    CHECK(import_view::endTitle(cancelled) == "Stopped.");   // before the export: nothing to resume
+    // During the export: what the next import of the file does (QA pass 44).
+    cancelled.stopped = State::Exporting;
+    cancelled.leaves  = ModelImporter::Leaves::Resumed;
+    CHECK(import_view::endTitle(cancelled) == "Stopped. Importing the same file again resumes.");
+    cancelled.leaves   = ModelImporter::Leaves::StartsOver;
+    CHECK(import_view::endTitle(cancelled) == "Stopped. Importing the file again starts over.");
+    cancelled.replaces = true;
+    CHECK(import_view::endTitle(cancelled)
+          == "Stopped. The model is kept as it was; importing the file again starts over.");
     // Refused before any phase (another import holds the lock): the first step.
     Facts refused;
     refused.state = State::Failed;

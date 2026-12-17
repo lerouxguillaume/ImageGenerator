@@ -767,15 +767,21 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("settings.python", {[&settings](const QString&) {
                                           return settings.pythonButton(true) ? Ran::Done : Ran::Failed;
                                       },
-                                      [&settings, &training] {
+                                      [&settings, &training, &importer] {
                                           if (training.running()) return QStringLiteral("A training is running.");
+                                          // An import takes the packages only at its Python step:
+                                          // refused from its start (QA pass 44). Cancel stays.
+                                          if (importer.running() && !settings.pythonRunning())
+                                              return QStringLiteral("An import is running.");
                                           return settings.whyNotPython(true);
                                       }});
     commands.give("settings.pythonother", {[&settings](const QString&) {
                                                return settings.pythonButton(false) ? Ran::Done : Ran::Failed;
                                            },
-                                           [&settings, &training] {
+                                           [&settings, &training, &importer] {
                                                if (training.running()) return QStringLiteral("A training is running.");
+                                               if (importer.running() && !settings.pythonRunning())
+                                                   return QStringLiteral("An import is running.");
                                                return settings.whyNotPython(false);
                                            }});
     QObject::connect(&settings, &SettingsPage::pythonChanged, &commands, &Commands::refresh);
@@ -959,6 +965,14 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                             return library.selected() > 0 ? QString()
                                                                           : QStringLiteral("Select images first.");
                                         }});
+    commands.give("library.todatasetchoose", {[&dataset](const QString&) {
+                                                  return dataset.addSelected({}) ? Ran::Done : Ran::Failed;
+                                              },
+                                              [&library] {
+                                                  return library.selected() > 0
+                                                             ? QString()
+                                                             : QStringLiteral("Select images first.");
+                                              }});
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });

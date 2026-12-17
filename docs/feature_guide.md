@@ -90,7 +90,7 @@ The gallery's thumbnails are kept in the app's data folder (`thumbs`, on Windows
 folder can be removed at any time: it is made again.
 
 The top bar has **Settings** (output folder, LLM folder,
-LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `python-env`.
+LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" (asked twice too: the CUDA packages are removed) undoes it; the same as `python-env`. Neither is offered while an import or a training runs.
 
 `Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
 menu; never during a generation.
@@ -127,7 +127,7 @@ never looks at the card, nor does `detail --boxes-only`.
 **Ctrl+C** stops a command, which prints `<command>: stopped` and ends with exit code
 130. A generation, a sequence, an upscale, a sharpen, a training, an import and `enhance` stop as
 with Cancel or Stop in the window (no image is written; the training's record says
-stopped; an import leaves a folder a later import of the same file resumes) and print
+stopped; a first import leaves a folder a later import of the same file resumes, a re-import starts over) and print
 `stopping (Ctrl+C again ends it at once)` first; a second Ctrl+C, or ten seconds
 without an end, ends the process at once. `enhance` stops at the next word of the
 answer: a Ctrl+C while the model is still reading the request takes a few seconds.
@@ -181,7 +181,7 @@ Such a command line is refused with a message that says so. What changed with th
 | `window` | opens the window, as the program without a command does. For testing, `--debug-crash-after MS` crashes it on purpose that long after its first frame, to see what a crash leaves |
 | `gpu-info` | prints what the app reads of the graphics card's memory |
 | `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
-| `import FILE` | imports a checkpoint (SD 1.5, SDXL) or a ControlNet as **Import Model** does: the Python environment set up when needed, the export, the checks, and the model added to the list of the Generate screen (an open window shows it by itself). It prints each phase, the status line and the export's steps, the checks of the model, then `import OK: <id> in <folder>` or `import FAILED: <why>`. `--controlnets-dir DIR` is where a ControlNet goes (the folder of the settings without it). Ctrl+C cancels it; the same file imported again resumes. A LoRA is refused, as in the window. One import at a time for an app folder: while another Image Generator (a window or a command) imports, it ends at once with `import FAILED: Another import is running in another Image Generator (a window or a command): wait for it to end.`; and no process started meanwhile removes what that import has written (its `.staging` folder) |
+| `import FILE` | imports a checkpoint (SD 1.5, SDXL) or a ControlNet as **Import Model** does: the Python environment set up when needed, the export, the checks, and the model added to the list of the Generate screen (an open window shows it by itself). It prints each phase, the status line and the export's steps, the checks of the model, then `import OK: <id> in <folder>` or `import FAILED: <why>`. `--controlnets-dir DIR` is where a ControlNet goes (the folder of the settings without it). Ctrl+C cancels it; the same file imported again resumes a first import, and starts a re-import over. A LoRA is refused, as in the window. One import at a time for an app folder: while another Image Generator (a window or a command) imports, it ends at once with `import FAILED: Another import is running in another Image Generator (a window or a command): wait for it to end.`; and no process started meanwhile removes what that import has written (its `.staging` folder) |
 | `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--loras-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START` and a line that says what `--replace` would take (`The name "..." is taken: --replace replaces the LoRA and removes the files of its training.`); with `--replace` the earlier training's files go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--loras-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not, except a card that other programs use, which needs `--allow-busy-card`), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
 | `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--loras-dir` and `--config` as for `train start` |
 | `train delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--loras-dir` and `--config` as for `train start` |
@@ -342,6 +342,7 @@ beside each.
   not know where it is, **Choose...** names it. The name proposed is the dataset
   folder's, or the first of `<name>_2`, `<name>_3`... when a LoRA or a training of that
   name is already there, so a training replaces nothing unless a taken name is typed.
+  Once a training ends, a name field that still names it proposes the next free one.
 - The right side lists what was found before the training: "Cannot start" lines must be
   put right (the CUDA Python packages missing, no usable image, the original file not
   found, or one that is not a `.safetensors` model of the model's family: a `.ckpt`, a
@@ -670,7 +671,9 @@ environment by itself, which takes a while and needs the network. After that an 
 of an SD 1.5 or SDXL model or of a ControlNet needs no network: what it needs to know
 about the family comes with the app. An SD 1.5 model takes
 about a minute and a half, an SDXL model about four. The dialog stays open during an
-import; Cancel stops it, and importing the same file again resumes.
+import; Cancel stops it. Importing the same file again resumes a first import; a
+re-import of a model that is there (and a ControlNet) starts over, the model kept as it
+was, and the end line says which.
 
 An import starts by reading the whole file (`Reading the model file… n %`): the file
 is known by its content, so the same file under another name, in another folder or

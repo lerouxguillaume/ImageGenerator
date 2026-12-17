@@ -126,7 +126,8 @@ Rectangle {
             Timer {
                 id: again
                 interval: Theme.askAgainMs
-                onTriggered: forget.asking = false
+                // Not while the mouse is on it: a slow click would land on what comes back.
+                onTriggered: forget.hovered ? restart() : forget.asking = false
             }
         }
     }

@@ -228,6 +228,7 @@ IncomingPlan planIncoming(const fs::path& datasetFolder, const std::vector<fs::p
         if (std::find(seen.begin(), seen.end(), file) != seen.end()) continue;
         seen.push_back(file);
         std::error_code ec;
+        if (fs::is_directory(file, ec)) { ++plan.folders; continue; }
         if (!fs::is_regular_file(file, ec)) { ++plan.ignored; continue; }
         if (isImageFile(file)) {
             if (file.parent_path() == dataset) ++plan.alreadyThere;
@@ -275,6 +276,9 @@ std::string incomingNote(const IncomingPlan& plan) {
     if (plan.ignored > 0)
         note = std::to_string(plan.ignored) + (plan.ignored == 1 ? " file was not an image and was left"
                                                                  : " files were not images and were left");
+    if (plan.folders > 0)
+        note += (note.empty() ? "" : "; ") + std::to_string(plan.folders)
+              + (plan.folders == 1 ? " folder was" : " folders were") + " left (only images are taken)";
     if (plan.alreadyThere > 0)
         note += (note.empty() ? "" : "; ") + std::to_string(plan.alreadyThere)
               + (plan.alreadyThere == 1 ? " image is" : " images are") + " in this dataset already";

@@ -95,7 +95,8 @@ struct IncomingImage {
 };
 struct IncomingPlan {
     std::vector<IncomingImage> images;   // in the order given, none twice
-    int ignored = 0;                     // what is not an image file, nor the caption of an image given
+    int ignored = 0;                     // a file that is not an image, nor the caption of an image given
+    int folders = 0;                     // a folder given: not looked into (said apart, QA pass 44)
     int alreadyThere = 0;                // images given from the dataset's own folder
 };
 // - an image file (isImageFile, a regular file) is taken, unless it is in
@@ -118,7 +119,8 @@ struct IncomingResult {
 };
 IncomingResult addIncoming(const std::filesystem::path& datasetFolder, const IncomingPlan& plan);
 
-// "3 files were not images and were left; 1 image is in this dataset already."
+// "3 files were not images and were left; 1 folder was left (only images are
+// taken); 1 image is in this dataset already."
 // Empty when there is nothing to say.
 std::string incomingNote(const IncomingPlan& plan);
 

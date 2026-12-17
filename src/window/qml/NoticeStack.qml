@@ -7,6 +7,9 @@ import ImageGenerator
 Column {
     spacing: Theme.space8
 
+    // A notice under the mouse does not leave: its Undo can be reached.
+    HoverHandler { onHoveredChanged: Notices.hold(hovered) }
+
     Repeater {
         model: Notices.shown
 

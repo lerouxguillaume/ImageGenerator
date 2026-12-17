@@ -39,8 +39,10 @@ Rectangle {
     Timer {
         id: again
         interval: Theme.askAgainMs
-        onTriggered: row.asking = ""
+        // Not while the mouse is on the row: a slow click would land on what comes back.
+        onTriggered: rowHover.hovered ? restart() : row.asking = ""
     }
+    HoverHandler { id: rowHover }
 
     Column {
         id: words

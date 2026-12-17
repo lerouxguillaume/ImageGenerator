@@ -335,7 +335,8 @@ Item {
                 Timer {
                     id: useAgain
                     interval: Theme.askAgainMs
-                    onTriggered: use.asking = false
+                    // Not while the mouse is on it: "Try it in Create" would come under it (QA pass 44).
+                    onTriggered: use.hovered ? restart() : use.asking = false
                 }
             }
             PushButton {

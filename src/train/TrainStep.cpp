@@ -38,6 +38,10 @@ Form firstForm(const std::string& freeName, const std::optional<RunRecord>& last
     return form;
 }
 
+std::string nameAfterRun(const Form& form, const std::string& ran, const std::string& freeName) {
+    return form.name == ran && !freeName.empty() ? freeName : form.name;
+}
+
 std::optional<int> stepsTyped(std::string_view typed) {
     const std::string text = trimmed(typed);
     if (text.empty()) return 0;
@@ -104,7 +108,7 @@ CheckRow rowOf(CheckMark mark, const std::string& text) {
     return row;
 }
 
-std::vector<CheckRow> checkRows(const CheckInput& in, const CheckReport& report) {
+std::vector<CheckRow> checkRows(const CheckInput& in, const CheckReport& report, bool cardHeld) {
     std::vector<CheckRow> rows;
     // The said ones, and the four that are fine at most.
     rows.reserve(report.blockers.size() + report.warnings.size() + 4);
@@ -119,7 +123,7 @@ std::vector<CheckRow> checkRows(const CheckInput& in, const CheckReport& report)
         rows.push_back({CheckMark::Fine, "The model's original file is there", in.checkpointPath});
     if (!said({Finding::LightPackages}))
         rows.push_back({CheckMark::Fine, "The CUDA Python packages are installed", {}});
-    if (in.card.detected && !said({Finding::CardSmall, Finding::CardBusy}))
+    if (in.card.detected && !cardHeld && !said({Finding::CardSmall, Finding::CardBusy}))
         rows.push_back({CheckMark::Fine, "The graphics card is free",
                         gbOf(in.card.freeMb()) + " of " + gbOf(in.card.totalMb) + " free"});
     return rows;

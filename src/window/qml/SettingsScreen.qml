@@ -67,6 +67,13 @@ Item {
                             controlName: "settings." + folderRow.row.id
                             text: folderRow.row.text
                             onCommitted: (typed) => page.settings.setFolder(folderRow.row.id, typed)
+                            // Escape: the folder in use, its refusal let go (QA pass 44).
+                            onEscaped: {
+                                page.settings.setFolder(folderRow.row.id, folderRow.row.inUse)
+                                text = folderRow.row.inUse
+                                before = text
+                                selectAll()
+                            }
                         }
                         PushButton {
                             id: choose

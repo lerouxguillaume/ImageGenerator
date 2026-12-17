@@ -58,6 +58,11 @@ void Notices::close(int id) {
     emit changed();
 }
 
+void Notices::hold(bool held) {
+    list_.hold(held, notice::List::Clock::now());
+    armTimer();
+}
+
 void Notices::leaveWhenDue() {
     const bool left = list_.expire(notice::List::Clock::now());
     armTimer();

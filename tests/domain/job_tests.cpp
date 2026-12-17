@@ -1112,6 +1112,16 @@ void testNotices() {
         CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0, undo) == one);
         CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0) != one);
         CHECK(offers.shown().front().action == undo && offers.shown().back().action.command.empty());
+        // One that offers something stays longer.
+        CHECK(offers.nextExpiry() == t0 + 1s + stays);
+        CHECK(offers.expire(t0 + 1s + stays) && offers.shown().size() == 1 && offers.shown().front().id == one);
+        CHECK(offers.nextExpiry() == t0 + 1s + notice::List::kActionStays);
+        // Held under the mouse: none leaves; let go, a few seconds more.
+        offers.hold(true, t0 + 5s);
+        CHECK(!offers.nextExpiry() && !offers.expire(t0 + 60s) && offers.shown().size() == 1);
+        offers.hold(false, t0 + 60s);
+        CHECK(offers.nextExpiry() == t0 + 60s + notice::List::kAfterHold);
+        CHECK(!offers.expire(t0 + 61s) && offers.expire(t0 + 60s + notice::List::kAfterHold));
     }
     const int note = list.post(Kind::Done, "Note", "x", t0 + 30s, w0);
     CHECK(list.post(Kind::Done, "Note", "x", t0 + 33s, w0) == note);
@@ -1160,7 +1170,7 @@ void testNotices() {
     notice::List undo;
     const notice::Action back{"frame.undodelete", "Undo"};
     undo.post(Kind::Done, "Image deleted", "", t0, w0, back);
-    CHECK(undo.expire(t0 + stays) && undo.kept().size() == 1 && undo.kept()[0].action == back);
+    CHECK(undo.expire(t0 + notice::List::kActionStays) && undo.kept().size() == 1 && undo.kept()[0].action == back);
     undo.post(Kind::Done, "Image copied", "", t0 + 10s, w0 + 10s);
     CHECK(undo.kept()[0].action == back && undo.kept()[1].action == notice::Action{});
     undo.post(Kind::Done, "Image deleted", "", t0 + 20s, w0 + 20s, back);

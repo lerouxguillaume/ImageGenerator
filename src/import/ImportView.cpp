@@ -101,7 +101,14 @@ std::string endTitle(const Facts& f) {
     switch (f.state) {
         case State::Done:      return f.controlNet ? "Imported: it is in the guides" : "Imported: it is in the model list";
         case State::Failed:    return "The import failed";
-        case State::Cancelled: return "Stopped. Importing the same file again resumes.";
+        // What the next import of the file does, as the stop left it (QA
+        // pass 44: a stopped re-import said it resumed, and started over).
+        case State::Cancelled:
+            if (f.leaves == ModelImporter::Leaves::NotPlanned || indexOf(f.stopped) < indexOf(State::Exporting))
+                return "Stopped.";
+            if (f.leaves == ModelImporter::Leaves::Resumed) return "Stopped. Importing the same file again resumes.";
+            return f.replaces ? "Stopped. The model is kept as it was; importing the file again starts over."
+                              : "Stopped. Importing the file again starts over.";
         default:               return {};
     }
 }

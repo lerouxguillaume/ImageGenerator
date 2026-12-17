@@ -96,6 +96,16 @@ public:
     // has not). The dialog marks that step, instead of guessing it.
     State getStoppedPhase() const;
 
+    // Where the export of this run writes, once the run has planned it: what a
+    // stop leaves to the next import of the same file. A re-import and a
+    // ControlNet export to a staging folder, removed after a stop (the window
+    // and the command do it): the next one starts over. Otherwise the folder
+    // stays and is resumed. `replaces`: a model of that name is there and is
+    // kept as it was.
+    enum class Leaves { NotPlanned, Resumed, StartsOver };
+    Leaves getLeaves() const { return leaves_.load(); }
+    bool   getReplaces() const { return replaces_.load(); }
+
     // Full output of the export script (empty until the export starts).
     std::filesystem::path getExportLogPath() const;
 
@@ -135,6 +145,8 @@ private:
 
     std::atomic<State>     state_{State::Idle};
     std::atomic<State>     stoppedPhase_{State::Idle};
+    std::atomic<Leaves>    leaves_{Leaves::NotPlanned};
+    std::atomic<bool>      replaces_{false};
 
     // Timing (steady_clock epoch nanoseconds). endNs_ frozen on first terminal poll.
     std::atomic<int64_t>   startNs_{0};

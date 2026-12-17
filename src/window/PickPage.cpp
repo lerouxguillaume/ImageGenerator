@@ -123,7 +123,11 @@ void PickPage::readCells() {
     sources_.assign(epochs_.size(), QString());
     const bool going = making() && sheetName_ == name_;
     std::string settings;
+    // While it is made, only the images before the one being written: that
+    // one's file can be there and not whole (QA pass 44, "Cannot open").
+    const std::size_t whole = going ? static_cast<std::size_t>(std::max(jobs_.imageNow() - 1, 0)) : epochs_.size();
     for (std::size_t i = 0; i < epochs_.size(); ++i) {
+        if (i >= whole) continue;
         // While its sheet is made, the images of this run as they come; else
         // those in place.
         const fs::path image = going ? train::sheetMakingImageFile(loraDir(), name_, epochs_[i])

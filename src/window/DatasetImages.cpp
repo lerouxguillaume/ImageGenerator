@@ -240,7 +240,9 @@ bool DatasetImages::addFiles(const QString& paths) {
     bool withoutCaption = false;
     for (const std::string& name : result.added)
         if (const train::DatasetImage* image = dataset_.find(name); image && !image->hasCaption()) withoutCaption = true;
-    raise_(result.failed > 0 || result.added.empty() ? notice::Kind::Error : notice::Kind::Done,
+    // Only a copy that failed stays until closed: files that are not images,
+    // left as asked, are said and leave (QA pass 44).
+    raise_(result.failed > 0 ? notice::Kind::Error : notice::Kind::Done,
            result.added.empty() ? "Nothing added" : "Images added", line,
            withoutCaption ? notice::Action{"train.captions", "Caption them"} : notice::Action{});
     return !result.added.empty();

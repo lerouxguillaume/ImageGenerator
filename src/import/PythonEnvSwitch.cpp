@@ -87,7 +87,7 @@ void PythonEnvSwitch::refresh() {
 namespace pyenv {
 
 SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::string& lastLine,
-                    const Situation& files, bool confirming) {
+                    const Situation& files, Asking asking) {
     using S = PythonEnvSwitch::State;
     const std::string install = "Install CUDA packages (" + std::string(kCudaDownloadGb) + " GB)";
     SwitchRow row;
@@ -99,7 +99,17 @@ SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::strin
         row.primaryAction = RowAction::Cancel;
         return row;
     }
-    if (confirming) {
+    if (asking == Asking::Light) {
+        row.text = "go back to the light packages?";
+        row.note = "The CUDA packages are removed: coming back to them downloads "
+                 + std::string(kCudaDownloadGb) + " GB again.";
+        row.primary   = "Confirm, back to light";
+        row.secondary = "Not now";
+        row.primaryAction   = RowAction::ToLight;
+        row.secondaryAction = RowAction::Dismiss;
+        return row;
+    }
+    if (asking == Asking::Cuda) {
         row.text = "install the CUDA packages?";
         row.note = std::string(kCudaDownloadGb) + " GB to download, " + std::string(kCudaExtraDiskGb)
                  + " GB more on disk. A few minutes.";
@@ -118,7 +128,7 @@ SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::strin
         if (files.wanted == State::Cuda) {
             row.text    = "CUDA (imports are checked on the card)";
             row.primary = "Back to light";
-            row.primaryAction = RowAction::ToLight;
+            row.primaryAction = RowAction::AskLight;
         } else {
             row.text    = "light";
             row.primary = install;
@@ -141,7 +151,7 @@ SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::strin
     row.primary   = install;
     row.secondary = "Back to light";
     row.primaryAction   = RowAction::AskCuda;
-    row.secondaryAction = RowAction::ToLight;
+    row.secondaryAction = RowAction::AskLight;
     return row;
 }
 

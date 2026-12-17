@@ -16,6 +16,8 @@ namespace import_view {
 struct Facts {
     ModelImporter::State                     state   = ModelImporter::State::Idle;
     ModelImporter::State                     stopped = ModelImporter::State::Idle;   // getStoppedPhase()
+    ModelImporter::Leaves                    leaves  = ModelImporter::Leaves::NotPlanned;   // getLeaves()
+    bool                                     replaces = false;                       // getReplaces()
     bool                                     controlNet = false;                     // what the file is
     int                                      exportStep  = 0;
     int                                      exportTotal = 0;

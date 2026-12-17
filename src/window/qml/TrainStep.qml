@@ -49,6 +49,7 @@ Item {
                     width: parent.width
                     name: "The LoRA's file name"
                     controlName: "train.name"
+                    asTyped: true
                     text: step.training.name
                     onCommitted: (typed) => step.training.setName(typed)
                 }
@@ -61,6 +62,7 @@ Item {
                     width: parent.width
                     name: "The word that calls it"
                     controlName: "train.trigger"
+                    asTyped: true
                     text: step.training.trigger
                     onCommitted: (typed) => step.training.setTrigger(typed)
                 }
@@ -138,6 +140,7 @@ Item {
                     small: true
                     name: "Steps"
                     controlName: "train.length"
+                    asTyped: true
                     text: step.training.length
                     onCommitted: (typed) => step.training.setLength(typed)
                 }
@@ -199,7 +202,8 @@ Item {
             Timer {
                 id: startAgain
                 interval: Theme.askAgainMs
-                onTriggered: start.asking = false
+                // Not while the mouse is on it.
+                onTriggered: start.hovered ? restart() : start.asking = false
             }
         }
         TickBox {
@@ -290,7 +294,8 @@ Item {
                 Timer {
                     id: stopAgain
                     interval: Theme.askAgainMs
-                    onTriggered: stop.asking = false
+                    // Not while the mouse is on it.
+                    onTriggered: stop.hovered ? restart() : stop.asking = false
                 }
             }
             PushButton {

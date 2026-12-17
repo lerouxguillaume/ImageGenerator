@@ -141,6 +141,8 @@ void ImportPage::sync() {
     import_view::Facts now;
     now.state   = importer_.getState();
     now.stopped = importer_.getStoppedPhase();
+    now.leaves   = importer_.getLeaves();
+    now.replaces = importer_.getReplaces();
     // What the run read of the file, else what its header said at the choice.
     const SafetensorsInfo read = importer_.getInspectionResult();
     now.controlNet = (read.valid ? read : info_).modelType == SafetensorsInfo::ModelType::ControlNet;
