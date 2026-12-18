@@ -75,11 +75,13 @@ def _guided(model: Model, x_t: torch.Tensor, timestep: int, prompt: Text, negati
 def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.ndarray, sampler: str,
             prompt: Text, negative: Text, guidance: Guidance, time_ids: torch.Tensor | None,
             check_stop: Callable[[], None], on_step: Callable[[int], None]) -> torch.Tensor:
-    """From `noise` (N(0,1), (1, 4, h, w), fp32) down the levels of `sigmas`.
-    `check_stop` is called before each step; `on_step` after it, with its
-    number from 1."""
+    """From `noise` (N(0,1), (blocks, 4, h, w), fp32: sampling.noise_blocks)
+    down the levels of `sigmas`: its first latent is what the run starts from,
+    the next ones what a sampler that adds noise takes, one at each step but
+    the last. `check_stop` is called before each step; `on_step` after it,
+    with its number from 1."""
     steps = len(sigmas) - 1
-    x = noise * float(sigmas[0])
+    x = noise[0:1] * float(sigmas[0])
     state = sampling.SamplerState()
     for index in range(steps):
         check_stop()
@@ -91,6 +93,7 @@ def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.nd
             raise NonFinite("unet", f"The UNet gave values that are not numbers at step {index + 1} "
                                     f"(noise level {sigma:.3f}): try a lower guidance.")
         denoised = x - sigma * eps
-        x = sampling.step(sampler, x, denoised, sigma, sigma_next, state)
+        added = noise[index + 1:index + 2] if index + 1 < noise.shape[0] else None
+        x = sampling.step(sampler, x, denoised, sigma, sigma_next, state, added)
         on_step(index + 1)
     return x

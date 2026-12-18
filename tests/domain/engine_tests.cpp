@@ -225,11 +225,8 @@ void testEngineJob(const fs::path& tmp) {
     { GenerationParams p; p.hires.enabled = true; CHECK(refused(p, "hires")); }
     { GenerationParams p; p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
     { GenerationParams p; p.regions.push_back({0.0f, 0.0f, 0.5f, 1.0f, "a cat"}); CHECK(refused(p, "Regions")); }
-    // The samplers that draw noise at each step, whatever the schedule.
-    { GenerationParams p; p.sampler = Sampler::EulerA; CHECK(refused(p, "Euler a")); }
-    { GenerationParams p; p.sampler = Sampler::Lcm; p.schedule = NoiseSchedule::SgmUniform; CHECK(refused(p, "LCM")); }
-    // DPM++ 2M and Euler with each schedule are made.
-    for (const Sampler sampler : {Sampler::DpmPp2M, Sampler::Euler})
+    // Every sampler with each schedule is made.
+    for (const Sampler sampler : sd::kSamplers)
         for (const NoiseSchedule schedule : sd::kSchedules) {
             GenerationParams p;
             p.sampler  = sampler;
@@ -302,13 +299,30 @@ void testEngineJob(const fs::path& tmp) {
     }
 
     // ── The noise of an image: the ONNX path's for the same seed ────────────
-    const std::vector<float> noise = noiseOf(42, 512, 768);
+    const std::vector<float> noise = noiseOf(42, 512, 768, Sampler::DpmPp2M, 20);
     CHECK(noise.size() == 4u * 96u * 64u);
     sd::NoiseRng rng(42);
     bool same = true;
     for (const float v : noise) same = same && v == rng.normal();
     CHECK(same);
-    CHECK(noiseOf(42, 512, 768) == noise && noiseOf(43, 512, 768) != noise);
+    CHECK(noiseOf(42, 512, 768, Sampler::DpmPp2M, 20) == noise && noiseOf(43, 512, 768, Sampler::DpmPp2M, 20) != noise);
+    // A sampler that adds noise at each step but the last: those latents
+    // follow, from the same stream, so the start is the same and the whole is
+    // what the ONNX loop draws for the seed. The others take the start alone.
+    CHECK(noiseLatents(Sampler::DpmPp2M, 20) == 1 && noiseLatents(Sampler::Euler, 20) == 1);
+    CHECK(noiseLatents(Sampler::EulerA, 20) == 20 && noiseLatents(Sampler::Lcm, 4) == 4);
+    CHECK(noiseLatents(Sampler::Lcm, 1) == 1 && noiseLatents(Sampler::EulerA, 0) == 1);
+    CHECK(noiseOf(42, 512, 768, Sampler::Euler, 20) == noise);
+    for (const Sampler adds : {Sampler::EulerA, Sampler::Lcm}) {
+        const std::vector<float> all = noiseOf(42, 512, 768, adds, 5);
+        CHECK(all.size() == 5 * noise.size());
+        CHECK(std::equal(noise.begin(), noise.end(), all.begin()));
+        sd::NoiseRng stream(42);
+        bool         whole = true;
+        for (const float v : all) whole = whole && v == stream.normal();
+        CHECK(whole);
+        CHECK(noiseOf(42, 512, 768, adds, 1) == noise);
+    }
     double sum = 0.0, squares = 0.0;
     for (const float v : noise) { sum += v; squares += static_cast<double>(v) * v; }
     const double mean = sum / static_cast<double>(noise.size());

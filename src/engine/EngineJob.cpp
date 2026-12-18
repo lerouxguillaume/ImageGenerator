@@ -25,10 +25,6 @@ std::string whyNotYet(const GenerationParams& params) {
     if (params.hires.enabled) return notYet("The hires pass (\"Sharpen during the run\") is");
     if (params.control.enabled()) return notYet("A ControlNet is");
     if (!params.regions.empty()) return notYet("Regions are");
-    // The two that draw noise at each step: the engine takes no such noise yet.
-    if (params.sampler == Sampler::EulerA || params.sampler == Sampler::Lcm)
-        return notYet(std::string("The sampler ") + sd::samplerName(params.sampler) + " is")
-               + " It runs DPM++ 2M and Euler, with every schedule.";
     if (!params.debug.latentPath.empty() || !params.debug.condPath.empty())
         return notYet("A debug dump of the latent or of the text is");
     return {};
@@ -68,10 +64,15 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
     return job;
 }
 
-std::vector<float> noiseOf(std::int64_t seed, int width, int height) {
+int noiseLatents(Sampler sampler, int steps) {
+    const bool adds = sampler == Sampler::EulerA || sampler == Sampler::Lcm;
+    return 1 + (adds ? std::max(steps, 1) - 1 : 0);
+}
+
+std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps) {
     sd::NoiseRng       rng(static_cast<std::uint64_t>(seed));
-    std::vector<float> noise(static_cast<std::size_t>(4) * static_cast<std::size_t>(height / 8)
-                             * static_cast<std::size_t>(width / 8));
+    std::vector<float> noise(static_cast<std::size_t>(noiseLatents(sampler, steps)) * 4
+                             * static_cast<std::size_t>(height / 8) * static_cast<std::size_t>(width / 8));
     for (float& v : noise) v = rng.normal();
     return noise;
 }

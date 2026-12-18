@@ -71,18 +71,26 @@ def chunk(words=(), second: bool = False) -> dict:
     return out
 
 
-def write_noise(path: str, width: int, height: int, seed: int) -> str:
-    values = np.random.default_rng(seed).standard_normal(4 * (height // 8) * (width // 8))
-    values.astype("<f4").tofile(path)
+def write_noise(path: str, width: int, height: int, seed: int, blocks: int = 1, step_seed: int = 0) -> str:
+    """The noise file of an image: the starting noise of `seed`, then
+    `blocks` - 1 latents for the steps of a sampler that adds noise, which
+    `step_seed` alone changes."""
+    count = 4 * (height // 8) * (width // 8)
+    values = [np.random.default_rng(seed).standard_normal(count),
+              np.random.default_rng([seed, step_seed]).standard_normal(count * (blocks - 1))]
+    np.concatenate(values).astype("<f4").tofile(path)
     return path
 
 
 def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: int = 64, height: int = 64,
-        steps: int = 3, seeds=(1,), name: str = "out", **changes) -> dict:
-    """A txt2img job with its noise files written in `folder`."""
+        steps: int = 3, seeds=(1,), name: str = "out", step_seed: int = 0, **changes) -> dict:
+    """A txt2img job with its noise files written in `folder`: with the noise
+    of the steps for a sampler that adds some."""
     xl = family == "sdxl"
+    blocks = steps if changes.get("sampler") in ("euler_a", "lcm") else 1
     images = [{"seed": seed,
-               "noise": write_noise(os.path.join(folder, f"{name}_{id}_{seed}.noise"), width, height, seed),
+               "noise": write_noise(os.path.join(folder, f"{name}_{id}_{seed}.noise"), width, height, seed,
+                                    blocks, step_seed),
                "output": os.path.join(folder, f"{name}_{id}_{seed}.rgb")} for seed in seeds]
     message = {"type": "job", "id": id, "model_dir": model_dir, "width": width, "height": height,
                "steps": steps, "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7.0,

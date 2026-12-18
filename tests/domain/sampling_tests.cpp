@@ -539,8 +539,7 @@ void testScheduler() {
 // tests/engine/sampling_parity.json: this test checks the C++ against it,
 // tests/engine/test_sampling.py the Python. The file is written from the C++
 // (`domain_tests models sampling --debug-write-parity`), after a change of a
-// schedule or a sampler that is wanted. The samplers that draw noise are not
-// in it until the engine has them.
+// schedule or a sampler that is wanted.
 namespace {
 
 using nlohmann::json;
@@ -566,26 +565,32 @@ json parityCases() {
                                  {"timesteps", timesteps}});
         }
     // Five steps of each sampler down a schedule's own levels, the estimate
-    // of each step given; what x is after each.
+    // of each step given, and the noise of each step for the samplers that
+    // draw some (fixed values too, a block per step that drew); what x is
+    // after each.
     json runs = json::array();
-    const std::function<float()> noNoise = [] { return 0.0f; };
-    for (const Sampler sampler : {Sampler::DpmPp2M, Sampler::Euler})
+    for (const Sampler sampler : sd::kSamplers)
         for (const NoiseSchedule kind : {NoiseSchedule::Karras, NoiseSchedule::SgmUniform}) {
             const std::vector<float> sigmas = sd::buildSchedule(kind, ab, 5);
             std::vector<float>       x      = parityValues(8, 0);
             for (float& v : x) v *= sigmas[0];
-            json estimates = json::array(), after = json::array();
+            json estimates = json::array(), after = json::array(), noises = json::array();
             const json start = x;
             sd::SamplerState state;
             for (int step = 0; step < 5; ++step) {
                 const std::vector<float> denoised = parityValues(8, step + 1);
                 const auto               at       = static_cast<std::size_t>(step);
-                sd::samplerStep(sampler, x, denoised, sigmas[at], sigmas[at + 1], state, noNoise);
+                const std::vector<float> noise    = parityValues(8, step + 11);
+                std::size_t              drawn    = 0;
+                sd::samplerStep(sampler, x, denoised, sigmas[at], sigmas[at + 1], state,
+                                [&] { return noise[drawn++]; });
+                if (drawn > 0) noises.push_back(noise);
                 estimates.push_back(denoised);
                 after.push_back(x);
             }
             runs.push_back({{"sampler", sd::samplerId(sampler)}, {"schedule", sd::scheduleId(kind)},
-                            {"sigmas", sigmas}, {"x", start}, {"denoised", estimates}, {"after", after}});
+                            {"sigmas", sigmas}, {"x", start}, {"denoised", estimates}, {"noise", noises},
+                            {"after", after}});
         }
     return {{"about", "Fixed cases of the schedules and the samplers, written from the C++ by "
                       "`domain_tests models sampling --debug-write-parity`; never edited by hand."},

@@ -257,9 +257,9 @@ was still estimated is measured at the step it decides, on the engine's own code
    environment's Python, `--pins` with the two files of `scripts/`, `cuda` when the
    build uses the card). Real images of SD 1.5 and SDXL on the card from `generate`.
    What the engine does not make is refused by name before it is asked (a LoRA, an
-   Edit, a mask, an extension, hires, a ControlNet, regions, another sampler or
-   schedule, a prompt with weights (until step 4), the faces fixed or an image
-   sharpened).
+   Edit, a mask, an extension, hires, a ControlNet, regions, the faces fixed or an
+   image sharpened; until step 4, another sampler or schedule and a prompt with
+   weights).
    Settled by what was measured that day (the card was in use by other programs, so
    no time is kept as a figure):
    - cuDNN's autotune stays off: about 5% per step, against 4 s at each new size and
@@ -381,8 +381,17 @@ was still estimated is measured at the step it decides, on the engine's own code
    the port is not "to the last bit". Owed for a day the card is free: an image of
    each new pair on SD 1.5 and SDXL against the ONNX path's, SGM uniform on the
    Lightning model among them.
-   Left: Euler a and LCM, with their noise streams (and their cases in the parity
-   file); the parity checks on the card.
+   **Euler a and LCM, built on 2026-12-18**: the two steps ported, each given the
+   noise it adds. The app draws it: the noise file of an image holds the starting
+   noise, then one latent for each step but the last, from the one stream of the
+   seed in the order the ONNX loop draws them (`engine::noiseOf`,
+   `engine::noiseLatents`; `sampling.noise_blocks` on the engine's side, which
+   refuses a file of another size). SDXL at 1024 x 1024 and 30 steps: 8 MB in the
+   run's folder. The app refuses no sampler any more. The parity file has the two
+   samplers, with fixed noise in their cases. Every sampler and schedule of the app
+   is in the engine. Owed for a day the card is free: Euler a on SD 1.5 and LCM on
+   a model made for it, against the ONNX path's images.
+   Left: the parity checks on the card, which are all the "owed" lines above.
 5. **LoRAs** (several, each with its strength, fused; a change of strength unfuses
    from a kept copy or loads again, never fuses on top), **img2img**, **hires** (latent,
    pixel, upscaler), the **upscalers** (the Upscale action too), the **latent preview**.

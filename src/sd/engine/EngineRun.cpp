@@ -179,7 +179,7 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
         seeds.push_back(seed);
         outPaths.push_back(gallery::batchImagePath(request.outputPath, i + 1, images));
         const fs::path noise = folder.dir() / (std::to_string(i + 1) + ".noise");
-        writeNoise(noise, engine::noiseOf(seed, cfg.image_w, cfg.image_h));
+        writeNoise(noise, engine::noiseOf(seed, cfg.image_w, cfg.image_h, params.sampler, steps));
         job.images.push_back({seed, noise.string(), (folder.dir() / (std::to_string(i + 1) + ".rgb")).string()});
         Logger::info("Image " + std::to_string(i + 1) + "/" + std::to_string(images) + ": seed " + std::to_string(seed));
     }

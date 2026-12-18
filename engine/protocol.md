@@ -116,8 +116,8 @@ The job comes with everything decided; the engine reads no setting. It loads the
 job's model first, as `load` does.
 
 - `width`, `height`: of the image, in pixels, multiples of 8.
-- `sampler`, `schedule`: the app's ids. **Built so far: `dpmpp_2m` and `euler`, with
-  `karras`, `normal` and `sgm_uniform`.**
+- `sampler`, `schedule`: the app's ids. `dpmpp_2m`, `euler`, `euler_a`, `lcm`;
+  `karras`, `normal`, `sgm_uniform`.
   The noise levels and the sampler are the app's own, ported (`engine/sampling.py`).
 - `guidance`, `negative_guidance`: the two scales of the blend
   `negative x (1 - negative_guidance) + guidance x prompt`; equal, it is the usual
@@ -133,9 +133,12 @@ job's model first, as `load` does.
   another id. A weight multiplies the encoded token (both encoders' for SDXL), after
   the encoder and with nothing else corrected; the pooled text is not weighted.
 - `images`: one entry per image, made in order.
-  - `noise`: a file of the starting noise, drawn by the app: N(0,1), float32,
-    little-endian, 4 x height/8 x width/8 values, in that order (channel, row,
-    column). The engine draws no random number.
+  - `noise`: a file of the noise of the image, drawn by the app: N(0,1), float32,
+    little-endian. The starting noise first: 4 x height/8 x width/8 values, in
+    that order (channel, row, column). For a sampler that adds noise at each step
+    (`euler_a`, `lcm`), as many values again for each step but the last, in the
+    order of the steps: `steps` latents in all. A file of another size is refused.
+    The engine draws no random number.
   - `output`: where the engine writes the image: 8-bit RGB, row by row, height x
     width x 3 bytes, no header. Written under `<output>.tmp` and renamed: the file is
     whole or not there. The app makes the PNG and its record from it.

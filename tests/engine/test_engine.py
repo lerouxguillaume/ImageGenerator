@@ -66,8 +66,16 @@ def test_the_image_is_the_noises(engine, ids, toy_sd15, tmp_path):
     assert made(7, negative=[toy.chunk((9,))]) != first
     # Each sampler and each schedule is its own image.
     made_by = {(sampler, schedule): made(7, sampler=sampler, schedule=schedule)
-               for sampler in ("dpmpp_2m", "euler") for schedule in ("karras", "normal", "sgm_uniform")}
-    assert made_by[("dpmpp_2m", "karras")] == first and len(set(made_by.values())) == 6
+               for sampler in ("dpmpp_2m", "euler", "euler_a", "lcm")
+               for schedule in ("karras", "normal", "sgm_uniform")}
+    assert made_by[("dpmpp_2m", "karras")] == first and len(set(made_by.values())) == 12
+    # The noise a sampler adds at its steps is the app's too: the same gives
+    # the same image, another gives another, and DPM++ 2M reads none.
+    for sampler in ("euler_a", "lcm"):
+        assert made(7, sampler=sampler) == made_by[(sampler, "karras")]
+        assert made(7, sampler=sampler, step_seed=1) != made_by[(sampler, "karras")]
+    # One step is the last one: no noise is added, and none is sent.
+    assert made(7, sampler="lcm", steps=1) == made(7, sampler="lcm", steps=1, step_seed=1)
     # A weight on a word of the prompt, or of the negative, is another image.
     heavier = toy.chunk()
     heavier["weights"][1] = 1.3
@@ -119,8 +127,7 @@ def test_an_sdxl_job(engine, ids, toy_sdxl, toy_sd15, tmp_path):
 
 
 def test_what_is_not_built_is_refused_before_the_load(engine, ids, toy_sdxl, tmp_path):
-    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"sampler": "lcm"}, "lcm"),
-                          ({"schedule": "exponential"}, "exponential")):
+    for changes, part in (({"sampler": "ddim"}, "ddim"), ({"schedule": "exponential"}, "exponential")):
         answer = engine.request(toy.job(ids(), toy_sdxl, str(tmp_path), **changes))
         # No "loading_model": the model that is loaded is not the job's, and stays.
         assert harness.kinds(answer) == ["failed"]
@@ -165,6 +172,16 @@ def test_a_noise_file_of_another_size(engine, ids, toy_sd15, tmp_path):
     toy.write_noise(job["images"][0]["noise"], 128, 64, 1)
     failed = engine.request(job)[-1]
     assert failed["kind"] == "bad_input" and "512 values, not the 256" in failed["message"]
+    # A sampler that adds noise at its steps: the starting noise alone is not enough,
+    # and the file of such a run is too much for a sampler that adds none.
+    job = toy.job(ids(), toy_sd15, str(tmp_path), sampler="euler_a")
+    toy.write_noise(job["images"][0]["noise"], 64, 64, 1)
+    failed = engine.request(job)[-1]
+    assert failed["kind"] == "bad_input" and "256 values, not the 768" in failed["message"]
+    assert "the noise of 2 steps" in failed["message"]
+    job = toy.job(ids(), toy_sd15, str(tmp_path))
+    toy.write_noise(job["images"][0]["noise"], 64, 64, 1, blocks=3)
+    assert "768 values, not the 256" in engine.request(job)[-1]["message"]
     job = toy.job(ids(), toy_sd15, str(tmp_path))
     os.remove(job["images"][0]["noise"])
     assert engine.request(job)[-1]["kind"] == "bad_input"

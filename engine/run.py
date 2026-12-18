@@ -15,17 +15,21 @@ from .failures import BadInput, NonFinite
 from .model import Model
 
 
-def read_noise(path: str, width: int, height: int, device: torch.device) -> torch.Tensor:
-    """The starting noise the app drew: N(0,1), float32, little-endian,
-    4 x height/8 x width/8 values. The engine draws no random number."""
-    shape = (1, 4, height // 8, width // 8)
+def read_noise(path: str, width: int, height: int, blocks: int, device: torch.device) -> torch.Tensor:
+    """The noise the app drew: N(0,1), float32, little-endian, `blocks`
+    latents of 4 x height/8 x width/8 values (sampling.noise_blocks): the
+    starting noise, then what the sampler adds at each step. The engine draws
+    no random number."""
+    shape = (blocks, 4, height // 8, width // 8)
+    wanted = blocks * 4 * shape[2] * shape[3]
     try:
         values = np.fromfile(path, dtype="<f4")
     except OSError as e:
         raise BadInput(f"The noise file cannot be read: {path} ({e.strerror or e}).") from None
-    if values.size != 4 * shape[2] * shape[3]:
-        raise BadInput(f"The noise file holds {values.size} values, not the {4 * shape[2] * shape[3]} "
-                       f"of a {width} x {height} image.")
+    if values.size != wanted:
+        steps = "" if blocks == 1 else f" with the noise of {blocks - 1} steps"
+        raise BadInput(f"The noise file holds {values.size} values, not the {wanted} "
+                       f"of a {width} x {height} image{steps}.")
     return torch.from_numpy(values.astype(np.float32, copy=False)).reshape(shape).to(device)
 
 
@@ -69,7 +73,8 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
     for index, spec in enumerate(job.images, start=1):
         check_stop()
         print(f"--- Image {index}/{len(job.images)} (seed {spec.seed}) ---", flush=True)
-        noise = read_noise(spec.noise, job.width, job.height, model.device)
+        noise = read_noise(spec.noise, job.width, job.height, sampling.noise_blocks(job.sampler, job.steps),
+                           model.device)
         send(messages.stage(job.id, messages.STAGE_DENOISING))
         t0 = time.perf_counter()
         try:

@@ -129,17 +129,47 @@ def test_euler_against_its_formula():
     assert state.prev_denoised is None            # it keeps nothing between two steps
 
 
-def test_what_is_not_ported_yet_is_refused_by_name():
-    for sampler in ("euler_a", "lcm"):
-        with pytest.raises(BadInput, match=sampler):
-            sampling.check_names(sampler, "karras")
-        with pytest.raises(BadInput, match=sampler):
-            sampling.step(sampler, torch.zeros(1), torch.zeros(1), 2.0, 1.0, sampling.SamplerState())
+def test_euler_a_and_lcm_against_their_formulas():
+    torch.manual_seed(3)
+    clean, eps, noise = torch.randn(1, 4, 2, 2), torch.randn(1, 4, 2, 2), torch.randn(1, 4, 2, 2)
+    state = sampling.SamplerState()
+    up = math.sqrt(9.0 * (64.0 - 9.0) / 64.0)
+    down = math.sqrt(9.0 - up * up)
+    assert down < 3.0
+    # Euler a: down below the next level along the noise x holds, then the
+    # given noise brings the level back up to it.
+    x = sampling.step("euler_a", clean + 8.0 * eps, clean, 8.0, 3.0, state, noise)
+    assert torch.allclose(x, clean + down * eps + up * noise, atol=1e-5)
+    # The last step adds none and ends on the estimate; its noise is not read.
+    assert torch.allclose(sampling.step("euler_a", x, clean, 3.0, 0.0, state, None), clean, atol=1e-6)
+    # LCM: the estimate plus the noise at the next level, whatever x was.
+    assert torch.equal(sampling.step("lcm", x, clean, 8.0, 3.0, state, noise), clean + noise * 3.0)
+    assert torch.equal(sampling.step("lcm", x, clean, 3.0, 0.0, state, None), clean)
+    # A step that is not the last and was given none is a fault of the caller's.
+    for sampler in sampling.NOISY:
+        with pytest.raises(ValueError, match=sampler):
+            sampling.step(sampler, x, clean, 8.0, 3.0, state, None)
+    # The others do not read it.
+    for sampler in ("dpmpp_2m", "euler"):
+        assert torch.equal(sampling.step(sampler, x, clean, 8.0, 3.0, sampling.SamplerState(), noise),
+                           sampling.step(sampler, x, clean, 8.0, 3.0, sampling.SamplerState(), None))
+
+
+def test_how_much_noise_a_run_takes():
+    assert [sampling.noise_blocks(s, 20) for s in sampling.SAMPLERS] == [1, 1, 20, 20]
+    assert sampling.noise_blocks("lcm", 1) == 1 and sampling.noise_blocks("euler_a", 0) == 1
+
+
+def test_a_name_that_is_not_the_apps_is_refused():
+    with pytest.raises(BadInput, match="ddim"):
+        sampling.check_names("ddim", "karras")
+    with pytest.raises(BadInput, match="ddim"):
+        sampling.step("ddim", torch.zeros(1), torch.zeros(1), 2.0, 1.0, sampling.SamplerState())
     with pytest.raises(BadInput, match="exponential"):
         sampling.check_names("dpmpp_2m", "exponential")
     with pytest.raises(BadInput, match="exponential"):
         sampling.schedule("exponential", sampling.alphas_cumprod(), 4)
-    for sampler in ("dpmpp_2m", "euler"):
+    for sampler in ("dpmpp_2m", "euler", "euler_a", "lcm"):
         for kind in ("karras", "normal", "sgm_uniform"):
             sampling.check_names(sampler, kind)
 
@@ -182,7 +212,10 @@ def test_the_samplers_are_the_apps():
         assert close(sigmas, run["sigmas"])
         x = torch.tensor(run["x"], dtype=torch.float32)
         state = sampling.SamplerState()
+        # The noise of each step but the last, for the samplers that add some.
+        assert len(run["noise"]) == (len(run["after"]) - 1 if run["sampler"] in sampling.NOISY else 0)
         for index, (denoised, after) in enumerate(zip(run["denoised"], run["after"], strict=True)):
+            noise = torch.tensor(run["noise"][index], dtype=torch.float32) if index < len(run["noise"]) else None
             x = sampling.step(run["sampler"], x, torch.tensor(denoised, dtype=torch.float32),
-                              float(sigmas[index]), float(sigmas[index + 1]), state)
+                              float(sigmas[index]), float(sigmas[index + 1]), state, noise)
             assert close(x.numpy(), after), (run["sampler"], run["schedule"], index)

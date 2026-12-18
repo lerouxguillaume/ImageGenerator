@@ -34,7 +34,11 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
 // The noise an image of this seed starts from: N(0,1), 4 planes of
 // (height / 8) x (width / 8), in the order and with the values the ONNX path
 // draws for the same seed (sd::NoiseRng seeded with it, nothing drawn before).
-std::vector<float> noiseOf(std::int64_t seed, int width, int height);
+// Then, for a sampler that adds noise at each step (Euler a, LCM), what it
+// adds at each step but the last, from the same stream in the order of the
+// steps, as the ONNX loop draws it: noiseLatents() latents in all.
+std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps);
+int                noiseLatents(Sampler sampler, int steps);
 
 // How the app starts its engine: the environment's Python, the package from
 // the app's folder, the pins files of the app's scripts, and the card when

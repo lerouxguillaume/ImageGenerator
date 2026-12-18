@@ -5,10 +5,11 @@ what is left between the two is the math libraries' own rounding of pow, log,
 exp and sqrt (6 parts in ten million on a Karras level, measured). torch is
 used for the latents only.
 
-Ported so far: the three schedules, DPM++ 2M and Euler. Euler a and LCM, which
-draw noise at each step, come next (roadmap_engine.md, step 4). Both sides are
-held to one file of fixed cases, tests/engine/sampling_parity.json: this file
-by test_sampling.py, the C++ by the domain tests.
+Every schedule and sampler of the app is here. Euler a and LCM add noise at
+each step but the last: the app drew it and sends it with the starting noise
+(noise_blocks), the engine draws no random number. Both sides are held to one
+file of fixed cases, tests/engine/sampling_parity.json: this file by
+test_sampling.py, the C++ by the domain tests.
 """
 from __future__ import annotations
 
@@ -30,7 +31,9 @@ TRAIN_STEPS = 1000
 BETA_START = 0.00085
 BETA_END = 0.012
 
-SAMPLERS = ("dpmpp_2m", "euler")
+SAMPLERS = ("dpmpp_2m", "euler", "euler_a", "lcm")
+# Those that add noise at each step but the last.
+NOISY = ("euler_a", "lcm")
 SCHEDULES = ("karras", "normal", "sgm_uniform")
 
 
@@ -39,6 +42,13 @@ def check_names(sampler: str, schedule: str) -> None:
         raise BadInput(f"The sampler \"{sampler}\" is not built in the engine yet.")
     if schedule not in SCHEDULES:
         raise BadInput(f"The schedule \"{schedule}\" is not built in the engine yet.")
+
+
+def noise_blocks(sampler: str, steps: int) -> int:
+    """How many latents of noise a run of this sampler takes from the app: the
+    one it starts from, then one for each step but the last when the sampler
+    adds noise. The order the app's own loop draws them in, from one stream."""
+    return 1 + (max(steps, 1) - 1 if sampler in NOISY else 0)
 
 
 def alphas_cumprod(steps: int = TRAIN_STEPS, beta_start: float = BETA_START,
@@ -174,11 +184,44 @@ def euler_step(x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_next
     return x + (x - denoised) / float(sig) * float(dt)
 
 
+def euler_a_step(x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_next: float,
+                 noise: torch.Tensor | None) -> torch.Tensor:
+    """Euler a: the step goes down to a level below the next one, and noise
+    brings it back up to it: down^2 + up^2 = next^2. No noise on the last step."""
+    sig, nxt = f32(sigma), f32(sigma_next)
+    s2, n2 = sig * sig, nxt * nxt
+    up = min(nxt, np.sqrt(max(n2 * (s2 - n2) / s2, f32(0.0))))
+    down = np.sqrt(max(n2 - up * up, f32(0.0)))
+    moved = euler_step(x, denoised, sigma, float(down))
+    if nxt > 0.0:
+        moved = moved + _given(noise, "euler_a") * float(up)
+    return moved
+
+
+def lcm_step(denoised: torch.Tensor, sigma_next: float, noise: torch.Tensor | None) -> torch.Tensor:
+    """LCM: the clean estimate itself, with fresh noise up to the next level."""
+    nxt = f32(sigma_next)
+    if nxt > 0.0:
+        return denoised + _given(noise, "lcm") * float(nxt)
+    return denoised
+
+
+def _given(noise: torch.Tensor | None, sampler: str) -> torch.Tensor:
+    if noise is None:
+        raise ValueError(f"{sampler}: a step that is not the last was given no noise")
+    return noise
+
+
 def step(sampler: str, x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_next: float,
-         state: SamplerState) -> torch.Tensor:
-    """samplerStep()."""
+         state: SamplerState, noise: torch.Tensor | None = None) -> torch.Tensor:
+    """samplerStep(). `noise`: N(0,1) of x's shape, for the samplers that add
+    some (NOISY) on a step that is not the last; the others do not read it."""
     if sampler == "dpmpp_2m":
         return dpmpp_2m_step(x, denoised, sigma, sigma_next, state)
     if sampler == "euler":
         return euler_step(x, denoised, sigma, sigma_next)
+    if sampler == "euler_a":
+        return euler_a_step(x, denoised, sigma, sigma_next, noise)
+    if sampler == "lcm":
+        return lcm_step(denoised, sigma_next, noise)
     raise BadInput(f"The sampler \"{sampler}\" is not built in the engine yet.")

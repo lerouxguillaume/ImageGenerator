@@ -165,6 +165,12 @@ void testEngineRun(const Given& in) {
         CHECK(generate(pipeline, model, "a cat", own, in.tmp / "own.png").size() == cv::Size(512, 512));
         CHECK(generate(pipeline, engineModel(in.tmp / "xl", "sdxl"), "a cat", own, in.tmp / "xl.png").size()
               == cv::Size(1024, 1024));
+        // Every sampler is the engine's: one that adds noise at its steps is made too.
+        {
+            GenerationParams noisy = smallRun(5);
+            noisy.sampler = Sampler::EulerA;
+            CHECK(!generate(pipeline, model, "a cat", noisy, in.tmp / "euler_a.png").empty());
+        }
         // A weight on a word is the engine's to apply: the run is made.
         CHECK(!generate(pipeline, model, "a (cat:1.3)", smallRun(4), in.tmp / "weighted.png").empty());
         // One engine for all of it, and none of the run's temporary files left.
@@ -192,7 +198,6 @@ void testEngineRun(const Given& in) {
         { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
         { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
-        { GenerationParams p = smallRun(1); p.sampler = Sampler::EulerA; CHECK(refused(p, "Euler a")); }
         // A run on an image in memory (the faces fixed, an image sharpened).
         {
             GenerationParams p = smallRun(1);
