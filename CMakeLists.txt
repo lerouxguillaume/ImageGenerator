@@ -712,6 +712,13 @@ add_custom_command(TARGET image_generator POST_BUILD
     "${CMAKE_SOURCE_DIR}/scripts"
     "$<TARGET_FILE_DIR:image_generator>/scripts")
 
+# The engine (the Python package that makes the images, and converts a
+# checkpoint at import) beside the binary, which starts it from there
+add_custom_command(TARGET image_generator POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/engine"
+    "$<TARGET_FILE_DIR:image_generator>/engine")
+
 # Create the generated-images directory next to the binary and drop a placeholder
 # so the empty directory survives zip packaging (zip tools drop empty dirs).
 add_custom_command(TARGET image_generator POST_BUILD
@@ -908,5 +915,45 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         message(STATUS "import_script_tests: run with ${_import_test_python}")
     else()
         message(STATUS "import_script_tests: not registered (no Python with onnx; give -DIMPORT_TEST_PYTHON=)")
+    endif()
+
+    # The engine's own tests and checks (tests/engine with pytest on toy
+    # models, on the processor; ruff and pyright over engine/). They need the
+    # app's Python packages (torch, diffusers, transformers) and those of
+    # engine/requirements_dev.txt: the Python given with -DENGINE_TEST_PYTHON=,
+    # else the environment the app made next to this build, else the one next
+    # to the CUDA build. Each of the three is registered when that Python has
+    # what it needs, and the configure says which are not.
+    set(ENGINE_TEST_PYTHON "" CACHE FILEPATH "Python with the app's packages and engine/requirements_dev.txt")
+    set(_engine_python "")
+    foreach(_candidate "${ENGINE_TEST_PYTHON}" "${CMAKE_BINARY_DIR}/python_env/bin/python"
+                       "${CMAKE_SOURCE_DIR}/build-cuda/python_env/bin/python")
+        if(_candidate AND NOT _engine_python AND EXISTS "${_candidate}")
+            execute_process(COMMAND "${_candidate}" -c "import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in ('torch', 'diffusers', 'transformers')) else 1)"
+                            RESULT_VARIABLE _has_torch OUTPUT_QUIET ERROR_QUIET)
+            if(_has_torch EQUAL 0)
+                set(_engine_python "${_candidate}")
+            endif()
+        endif()
+    endforeach()
+    if(_engine_python)
+        foreach(_check IN ITEMS "tests|pytest|-m|pytest|tests/engine"
+                                "ruff|ruff|-m|ruff|check|--output-format|concise|engine|tests/engine"
+                                "pyright|pyright|-m|pyright|--pythonpath|${_engine_python}")
+            string(REPLACE "|" ";" _parts "${_check}")
+            list(POP_FRONT _parts _name _module)
+            execute_process(COMMAND "${_engine_python}" -c "import importlib.util as u, sys; sys.exit(0 if u.find_spec('${_module}') else 1)"
+                            RESULT_VARIABLE _has_module OUTPUT_QUIET ERROR_QUIET)
+            if(_has_module EQUAL 0)
+                add_test(NAME engine_${_name}
+                         COMMAND "${_engine_python}" ${_parts}
+                         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+                message(STATUS "engine_${_name}: run with ${_engine_python}")
+            else()
+                message(STATUS "engine_${_name}: not registered (${_engine_python} has no ${_module}; engine/requirements_dev.txt)")
+            endif()
+        endforeach()
+    else()
+        message(STATUS "engine_tests, engine_ruff, engine_pyright: not registered (no Python with torch and diffusers; give -DENGINE_TEST_PYTHON=)")
     endif()
 endif()

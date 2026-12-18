@@ -1,4 +1,4 @@
-"""The rules of scripts/convert_checkpoint.py that need no torch: the parts of
+"""The rules of engine/convert/checkpoint.py that need no torch: the parts of
 a family and their precision, model.json, what a saved part must hold, when a
 part's folder counts as done."""
 import json
@@ -7,8 +7,7 @@ import struct
 import tempfile
 import unittest
 
-import graphs  # noqa: F401  (puts scripts/ on the path)
-import convert_checkpoint as cc
+from engine.convert import checkpoint as cc
 
 
 def write_safetensors(path, tensors, metadata=None):

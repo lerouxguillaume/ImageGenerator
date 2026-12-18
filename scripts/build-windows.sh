@@ -300,8 +300,9 @@ for dll in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
     [ -f "$BUILD_DIR/$dll" ] && x86_64-w64-mingw32-strip --strip-debug "$BUILD_DIR/$dll"
 done
 
-echo "Syncing runtime scripts..."
+echo "Syncing runtime scripts and the engine..."
 cmake -E copy_directory "$(pwd)/scripts" "$BUILD_DIR/scripts"
+cmake -E copy_directory "$(pwd)/engine" "$BUILD_DIR/engine"
 
 ZIP_SUFFIX=""
 $USE_CUDA_BUILD  && ZIP_SUFFIX="${ZIP_SUFFIX}-cuda"

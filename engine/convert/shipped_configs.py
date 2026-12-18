@@ -1,5 +1,5 @@
 """
-The model descriptions shipped with the app (scripts/hf_configs/).
+The model descriptions shipped with the app (engine/convert/hf_configs/).
 
 A .safetensors checkpoint holds weights only. To rebuild the model, diffusers
 also needs its description (layer sizes, the scheduler's settings, the

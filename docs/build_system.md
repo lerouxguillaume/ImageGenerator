@@ -420,6 +420,24 @@ which one it took, or that the test is not registered. On the Linux dev box:
 cmake --preset cpu -DIMPORT_TEST_PYTHON=$HOME/sd_models/.import_venv/bin/python
 ```
 
+The engine (`engine/`, the Python program that makes the images) has three entries in
+`ctest`: `engine_tests` (pytest over `tests/engine/`: the rules that need no torch, and
+the engine run as a process on toy models the tests make, on the processor, about 20 s),
+`engine_ruff` and `engine_pyright` (`pyproject.toml`). They need the app's own Python
+packages, torch included, and the three of `engine/requirements_dev.txt`, which the app
+never installs. The configure takes the Python given with `-DENGINE_TEST_PYTHON=<python>`,
+else `python_env/bin/python` next to the build, else the one next to the CUDA build, and
+prints which entries it registered. On the Linux dev box the environment is the app's
+own, beside the CUDA build (5.8 GB; on Linux the plain install already brings the CUDA
+build of torch):
+
+```bash
+cd build-cuda && ./image_generator python-env light        # the app's setup
+cd .. && build-cuda/python_env/bin/python -m pip install \
+    -c scripts/constraints_import.txt -r engine/requirements_dev.txt
+build-cuda/python_env/bin/python -m pytest                  # the tests alone, from the repo's root
+```
+
 An export itself (the trace of a real checkpoint) is not covered by them: that is checked
 by importing a model and comparing its files, or with the golden harness.
 
@@ -452,10 +470,10 @@ keep a copy of a deployed exe for as long as its crash is being read.
 copy: read that list first. What is left out (the app's settings, the images, the
 imported models, the build's own files) is in the script and nowhere else: the list
 typed by hand on 2026-12-11 had `config.json` without its leading slash and dropped
-the 10 `config.json` of `scripts/hf_configs/`, which stopped QA pass 35. With `--go`
+the 10 `config.json` of `hf_configs/` (now `engine/convert/hf_configs/`), which stopped QA pass 35. With `--go`
 it refuses while the app runs on Windows, copies, puts `docs/feature_guide.md` there as
 `FEATURES.md`, and fails when the settings file changed, when the exe is not the one
-built or when `scripts/` on the share differs from the build's. It does not start the
+built or when `scripts/` or `engine/` on the share differs from the build's. It does not start the
 exe: `--version` on Windows is run after it. Nothing is removed from the share.
 
 The app folder is `shared_vm/image-generation` (a new install of 2026-12-18; the two
@@ -482,7 +500,7 @@ ONNX Runtime and OpenCV headers), so it is run alone, after a change of some siz
 `LINT_BUILD_DIR` picks another build folder's compile commands, `LINT_JOBS` the
 number of jobs.
 
-The Python of `scripts/` and `tests/scripts/` has its own profile, the repo-root
+The Python of `engine/`, `scripts/` and their tests has its own profile, the repo-root
 `ruff.toml` (rules for mistakes, not for style), run in a few seconds by
 `scripts/lint.sh --python`. ruff is not one of the import's packages: it is taken from
 `LINT_RUFF`, else the `PATH`, else `~/sd_models/.lint_venv/bin/ruff`. The scripts pass

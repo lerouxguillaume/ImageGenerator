@@ -1,0 +1,269 @@
+"""The engine as a process, on toy models: its start, a model loaded and
+released, jobs, a cancel, what it refuses, and its end."""
+import os
+import time
+
+import harness
+import pytest
+import toy
+
+from engine import PROTOCOL_VERSION
+
+
+def size(path: str) -> int:
+    return os.path.getsize(path)
+
+
+def pixels(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def test_ready_says_what_runs(engine):
+    ready = engine.ready
+    assert ready["protocol"] == PROTOCOL_VERSION
+    assert set(ready["versions"]) == {"python", "torch", "diffusers", "transformers", "safetensors"}
+    assert ready["device"]["kind"] == "cpu"
+    assert engine.stdout == []          # nothing is ever written among the messages' neighbours
+
+
+def test_a_model_is_loaded_once(engine, ids, toy_sd15):
+    first = engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})
+    assert harness.kinds(first) == ["stage", "done"] and first[0]["stage"] == "loading_model"
+    assert first[-1]["stopped"] is False
+    again = engine.request({"type": "load", "id": ids(), "model_dir": os.path.join(toy_sd15, ".")})
+    assert harness.kinds(again) == ["done"]
+
+
+def test_a_job_makes_its_image(engine, ids, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=96, steps=4)
+    answer = engine.request(job)
+    assert [m.get("stage") for m in answer if m["type"] == "stage"] == [
+        "encoding_text", "denoising", "decoding_image"]
+    assert [(m["image"], m["step"], m["steps"]) for m in answer if m["type"] == "step"] == [
+        (1, 1, 4), (1, 2, 4), (1, 3, 4), (1, 4, 4)]
+    image = next(m for m in answer if m["type"] == "image")
+    assert (image["image"], image["width"], image["height"]) == (1, 64, 96)
+    assert image["path"] == job["images"][0]["output"]
+    assert size(image["path"]) == 64 * 96 * 3
+    assert not os.path.exists(image["path"] + ".tmp")
+    assert answer[-1] == {"type": "done", "id": job["id"], "stopped": False, "images": 1, "skipped": 0}
+    assert all(m["id"] == job["id"] for m in answer)
+
+
+def test_the_image_is_the_noises(engine, ids, toy_sd15, tmp_path):
+    def made(seed: int, **changes) -> bytes:
+        job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(seed,), **changes)
+        assert engine.request(job)[-1]["images"] == 1
+        return pixels(job["images"][0]["output"])
+
+    first = made(7)
+    assert made(7) == first                       # the engine draws nothing itself
+    assert made(8) != first
+    assert made(7, guidance=3.0, negative_guidance=3.0) != first
+    assert made(7, cfg_rescale=0.7) != first
+    assert made(7, prompt=[toy.chunk((9, 10))]) != first
+    assert made(7, negative=[toy.chunk((9,))]) != first
+
+
+def test_guidance_one_does_not_run_the_negative_prompt(engine, ids, toy_sd15, tmp_path):
+    def made(negative) -> bytes:
+        job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(3,), guidance=1.0, negative_guidance=1.0,
+                      negative=[negative])
+        assert engine.request(job)[-1]["images"] == 1
+        return pixels(job["images"][0]["output"])
+
+    assert made(toy.chunk()) == made(toy.chunk((11, 12)))
+
+
+def test_several_images_and_chunks(engine, ids, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(1, 2, 3),
+                  prompt=[toy.chunk((5,)), toy.chunk((6,))], negative=[toy.chunk(), toy.chunk()])
+    answer = engine.request(job)
+    assert [m["image"] for m in answer if m["type"] == "image"] == [1, 2, 3]
+    assert answer[-1]["images"] == 3
+    made = [pixels(i["output"]) for i in job["images"]]
+    assert len(set(made)) == 3
+
+
+def test_an_sdxl_job(engine, ids, toy_sdxl, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", width=96, height=64)
+    answer = engine.request(job)
+    # Another model than the one loaded: it takes its place.
+    assert answer[0]["type"] == "stage" and answer[0]["stage"] == "loading_model"
+    assert answer[-1]["images"] == 1
+    first = pixels(job["images"][0]["output"])
+    assert len(first) == 96 * 64 * 3
+
+    # The crop is part of what SDXL is told, and the second encoder's ids of what it reads.
+    cropped = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", width=96, height=64, crop_top=8)
+    assert engine.request(cropped)[-1]["images"] == 1
+    assert pixels(cropped["images"][0]["output"]) != first
+
+    no_second = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", prompt=[toy.chunk((5, 6, 7))])
+    failed = engine.request(no_second)[-1]
+    assert failed["type"] == "failed" and failed["kind"] == "bad_input"
+    assert "second text encoder" in failed["message"]
+
+    back = engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})
+    assert harness.kinds(back) == ["stage", "done"]
+
+
+def test_what_is_not_built_is_refused_before_the_load(engine, ids, toy_sdxl, tmp_path):
+    weighted = toy.chunk((5,))
+    weighted["weights"][1] = 1.3
+    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"schedule": "normal"}, "normal"),
+                          ({"prompt": [weighted]}, "weights")):
+        answer = engine.request(toy.job(ids(), toy_sdxl, str(tmp_path), **changes))
+        # No "loading_model": the model that is loaded is not the job's, and stays.
+        assert harness.kinds(answer) == ["failed"]
+        assert answer[0]["kind"] == "bad_input" and part in answer[0]["message"]
+
+
+def test_a_request_that_cannot_be_read(engine, ids, toy_sd15, tmp_path):
+    id = ids()
+    unknown = engine.request(toy.job(id, toy_sd15, str(tmp_path), hires={"scale": 2}))
+    assert unknown == [{"type": "failed", "id": id, "kind": "bad_input",
+                        "message": "job: this engine does not know \"hires\""}]
+    not_json = engine.request("this is not JSON")
+    assert not_json[0]["id"] is None and not_json[0]["kind"] == "bad_input"
+    # And the engine goes on.
+    assert engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))[-1]["images"] == 1
+
+
+def test_a_model_that_cannot_be_loaded(engine, ids, toy_sd15, tmp_path):
+    missing = engine.request({"type": "load", "id": ids(), "model_dir": str(tmp_path / "none")})[-1]
+    assert missing["kind"] == "model_load" and "not found" in missing["message"]
+
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "model.json").write_text('{"type": "sd15"}', encoding="utf-8")
+    earlier = engine.request({"type": "load", "id": ids(), "model_dir": str(old)})[-1]
+    assert earlier["kind"] == "model_load" and "import its file again" in earlier["message"]
+    # Refused on what the folder says: the model that was loaded is kept.
+    assert harness.kinds(engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})) == ["done"]
+
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "model.json").write_text(
+        open(os.path.join(toy_sd15, "model.json"), encoding="utf-8").read(), encoding="utf-8")
+    no_parts = engine.request({"type": "load", "id": ids(), "model_dir": str(broken)})[-1]
+    assert no_parts["kind"] == "model_load" and "unet" in no_parts["message"]
+    # Its files failed once the loaded model had gone: nothing is loaded.
+    assert harness.kinds(engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})) == ["stage", "done"]
+
+
+def test_a_noise_file_of_another_size(engine, ids, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=64)
+    toy.write_noise(job["images"][0]["noise"], 128, 64, 1)
+    failed = engine.request(job)[-1]
+    assert failed["kind"] == "bad_input" and "512 values, not the 256" in failed["message"]
+    job = toy.job(ids(), toy_sd15, str(tmp_path))
+    os.remove(job["images"][0]["noise"])
+    assert engine.request(job)[-1]["kind"] == "bad_input"
+
+
+def test_a_token_outside_the_vocabulary(engine, ids, toy_sd15, tmp_path):
+    failed = engine.request(toy.job(ids(), toy_sd15, str(tmp_path), prompt=[toy.chunk((49000,))]))[-1]
+    assert failed["kind"] == "bad_input" and "vocabulary" in failed["message"]
+
+
+def test_a_cancel_stops_between_two_steps_and_the_beat_goes_on(engine, ids, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sd15, str(tmp_path), steps=1000, seeds=(1, 2))
+    engine.send(job)
+    seen = engine.until("step")
+    # A request in hand: a beat about every second, whatever the engine computes.
+    seen += engine.until("beat", timeout=10)
+    engine.send({"type": "cancel", "id": job["id"]})
+    started = time.monotonic()
+    seen += engine.until("done", timeout=20)
+    assert time.monotonic() - started < 10
+    assert seen[-1] == {"type": "done", "id": job["id"], "stopped": True}
+    assert not [m for m in seen if m["type"] == "image"]
+    assert not os.path.exists(job["images"][0]["output"])
+    # The model is still there for the next job.
+    after = engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))
+    assert "loading_model" not in [m.get("stage") for m in after] and after[-1]["images"] == 1
+
+
+def test_a_cancel_that_comes_before_its_job(engine, ids, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sd15, str(tmp_path), steps=1000)
+    engine.send({"type": "cancel", "id": job["id"]})
+    assert engine.request(job) == [{"type": "done", "id": job["id"], "stopped": True}]
+    # A cancel of a request that is over stops nothing after it.
+    engine.send({"type": "cancel", "id": job["id"]})
+    assert engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))[-1]["images"] == 1
+
+
+def test_an_image_that_is_not_numbers_is_skipped(engine, ids, toy_nan, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_nan, str(tmp_path), seeds=(1, 2))
+    answer = engine.request(job)
+    skipped = [m for m in answer if m["type"] == "skipped"]
+    assert [(m["image"], m["part"]) for m in skipped] == [(1, "unet"), (2, "unet")]
+    assert "step 1" in skipped[0]["message"]
+    assert answer[-1] == {"type": "done", "id": job["id"], "stopped": False, "images": 0, "skipped": 2}
+    assert not os.path.exists(job["images"][0]["output"])
+    assert engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))[-1]["images"] == 1
+
+
+def test_release_lets_the_model_go(engine, ids, toy_sd15, tmp_path):
+    released = engine.request({"type": "release", "id": ids()})
+    assert harness.kinds(released) == ["done"]
+    assert {"reserved_mb", "free_mb", "total_mb"} <= set(released[0])
+    after = engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))
+    assert after[0]["stage"] == "loading_model" and after[-1]["images"] == 1
+
+
+# ── Starts and ends: an engine of its own each ───────────────────────────────
+
+def test_the_engine_ends_when_its_input_closes_even_at_work(toy_sd15, tmp_path):
+    engine = harness.Engine()
+    assert engine.until(("ready", "fatal"), timeout=120)[-1]["type"] == "ready"
+    engine.send(toy.job(1, toy_sd15, str(tmp_path), steps=1000))
+    engine.until("step")
+    started = time.monotonic()
+    assert engine.close() == 0
+    assert time.monotonic() - started < 10
+    assert engine.next(timeout=5) is None
+
+
+def write_pins(path, **changes) -> str:
+    from engine import environment
+    versions = {p: environment.installed_version(p) for p in environment.PACKAGES} | changes
+    path.write_text("".join(f"{p}=={v}\n" for p, v in versions.items()), encoding="utf-8")
+    return str(path)
+
+
+def test_the_pinned_packages_start(tmp_path):
+    engine = harness.Engine("--pins", write_pins(tmp_path / "pins.txt"))
+    assert engine.until(("ready", "fatal"), timeout=120)[-1]["type"] == "ready"
+    assert engine.close() == 0
+
+
+def test_other_packages_than_the_pinned_ones_do_not_start(tmp_path):
+    engine = harness.Engine("--pins", write_pins(tmp_path / "pins.txt", diffusers="0.1.0"))
+    fatal = engine.until(("ready", "fatal"), timeout=120)[-1]
+    assert fatal["type"] == "fatal" and fatal["kind"] == "environment"
+    assert "diffusers is " in fatal["message"] and "not 0.1.0" in fatal["message"]
+    assert engine.next(timeout=20) is None
+    assert engine.process.wait(timeout=20) == 3
+
+
+def test_a_device_that_is_not_there():
+    engine = harness.Engine(device="quantum")
+    fatal = engine.until(("ready", "fatal"), timeout=120)[-1]
+    assert fatal["type"] == "fatal" and fatal["kind"] == "device"
+    assert engine.process.wait(timeout=20) == 4
+
+
+def test_no_channel_is_a_usage_error():
+    import subprocess
+    import sys
+    done = subprocess.run([sys.executable, "-m", "engine", "--device", "cpu"], cwd=harness.ROOT,
+                          capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+    assert done.returncode == 2 and done.stdout == b""
+    assert b"channel" in done.stderr
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__]))

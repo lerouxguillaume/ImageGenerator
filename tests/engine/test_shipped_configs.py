@@ -1,4 +1,4 @@
-"""The model descriptions shipped with the app (scripts/shipped_configs.py, scripts/hf_configs/)."""
+"""The model descriptions shipped with the app (engine/convert/shipped_configs.py, hf_configs/)."""
 import json
 import os
 import shutil
@@ -6,8 +6,7 @@ import struct
 import tempfile
 import unittest
 
-import graphs  # noqa: F401  (puts scripts/ on the path)
-import shipped_configs as sc
+from engine.convert import shipped_configs as sc
 
 # The repositories diffusers names for the checkpoints the app imports
 # (DIFFUSERS_DEFAULT_PIPELINE_PATHS: v1, xl_base, controlnet, controlnet_xl_large,

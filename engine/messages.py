@@ -1,0 +1,283 @@
+"""The messages of the protocol (protocol.md), as the engine reads and writes
+them. The one place of their names and fields on this side; the app's is
+src/engine. No torch here.
+
+A request is read strictly: a field that is missing, of another type, out of
+its range, or that this engine does not know is refused. A field the engine
+ignored would be a part of the image the user asked for and did not get.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from typing import Any
+
+from . import PROTOCOL_VERSION
+
+# ── What the app sends ────────────────────────────────────────────────────────
+
+CHUNK_LENGTH = 77            # tokens of a chunk, begin and end included
+MAX_CHUNKS = 16              # far above what the app cuts a prompt into (3)
+MAX_SIDE = 8192
+MAX_STEPS = 1000
+MAX_IMAGES = 1000
+
+# The stages of a request, in `stage` messages.
+STAGE_LOADING = "loading_model"
+STAGE_ENCODING_TEXT = "encoding_text"
+STAGE_DENOISING = "denoising"
+STAGE_DECODING = "decoding_image"
+
+
+class BadMessage(Exception):
+    """A line that is not a request. `id` is the request's when it could be read."""
+
+    def __init__(self, message: str, id: int | None = None):
+        super().__init__(message)
+        self.message = message
+        self.id = id
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """77 tokens of a prompt and the weight of each (protocol.md, "The prompt")."""
+    ids: tuple[int, ...]
+    weights: tuple[float, ...]
+    # The same chunk for SDXL's second encoder, whose padding is not the
+    # first one's. None for a model with one encoder.
+    ids_2: tuple[int, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ImageSpec:
+    seed: int      # for the log only: the noise is in the file
+    noise: str     # the starting noise, N(0,1): float32, 4 x height/8 x width/8
+    output: str    # where the image is written: 8-bit RGB, height x width x 3
+
+
+@dataclass(frozen=True)
+class Load:
+    id: int
+    model_dir: str
+
+
+@dataclass(frozen=True)
+class Release:
+    id: int
+
+
+@dataclass(frozen=True)
+class Cancel:
+    id: int        # the request to stop
+
+
+@dataclass(frozen=True)
+class Job:
+    id: int
+    model_dir: str
+    width: int
+    height: int
+    steps: int
+    sampler: str
+    schedule: str
+    guidance: float
+    negative_guidance: float
+    cfg_rescale: float
+    crop_top: int
+    crop_left: int
+    prompt: tuple[Chunk, ...]
+    negative: tuple[Chunk, ...]
+    images: tuple[ImageSpec, ...]
+
+
+Request = Load | Release | Cancel | Job
+
+
+class _Fields:
+    """The fields of one JSON object, each taken once and checked; done()
+    refuses what was not taken."""
+
+    def __init__(self, data: Any, what: str, id: int | None = None):
+        if not isinstance(data, dict):
+            raise BadMessage(f"{what}: not an object", id)
+        self._data = dict(data)
+        self.what = what
+        self.id = id
+
+    def _take(self, name: str) -> Any:
+        if name not in self._data:
+            raise BadMessage(f"{self.what}: no \"{name}\"", self.id)
+        return self._data.pop(name)
+
+    def _bad(self, name: str, why: str) -> BadMessage:
+        return BadMessage(f"{self.what}: \"{name}\" {why}", self.id)
+
+    def integer(self, name: str, low: int, high: int) -> int:
+        value = self._take(name)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise self._bad(name, "is not a whole number")
+        if not low <= value <= high:
+            raise self._bad(name, f"is {value}, outside {low} to {high}")
+        return value
+
+    def number(self, name: str, low: float, high: float) -> float:
+        value = self._take(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise self._bad(name, "is not a number")
+        if not math.isfinite(value) or not low <= value <= high:
+            raise self._bad(name, f"is {value}, outside {low} to {high}")
+        return float(value)
+
+    def text(self, name: str) -> str:
+        value = self._take(name)
+        if not isinstance(value, str) or not value:
+            raise self._bad(name, "is not a text")
+        return value
+
+    def items(self, name: str, low: int, high: int) -> list[Any]:
+        value = self._take(name)
+        if not isinstance(value, list):
+            raise self._bad(name, "is not a list")
+        if not low <= len(value) <= high:
+            raise self._bad(name, f"has {len(value)} items, outside {low} to {high}")
+        return value
+
+    def has(self, name: str) -> bool:
+        return name in self._data
+
+    def done(self) -> None:
+        if self._data:
+            names = ", ".join(sorted(self._data))
+            raise BadMessage(f"{self.what}: this engine does not know \"{names}\"", self.id)
+
+
+_MAX_ID = 2**53   # what a JSON number holds exactly
+
+
+def _chunks(fields: _Fields, name: str) -> tuple[Chunk, ...]:
+    chunks = []
+    for item in fields.items(name, 1, MAX_CHUNKS):
+        chunk = _Fields(item, f"a chunk of \"{name}\"", fields.id)
+        ids = chunk.items("ids", CHUNK_LENGTH, CHUNK_LENGTH)
+        weights = chunk.items("weights", CHUNK_LENGTH, CHUNK_LENGTH)
+        ids_2 = chunk.items("ids_2", CHUNK_LENGTH, CHUNK_LENGTH) if chunk.has("ids_2") else None
+        chunk.done()
+        if any(isinstance(i, bool) or not isinstance(i, int) or i < 0 for i in ids + (ids_2 or [])):
+            raise BadMessage(f"\"{name}\": a token id is not a whole number", fields.id)
+        if any(isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) for w in weights):
+            raise BadMessage(f"\"{name}\": a weight is not a number", fields.id)
+        chunks.append(Chunk(tuple(ids), tuple(float(w) for w in weights),
+                            None if ids_2 is None else tuple(ids_2)))
+    return tuple(chunks)
+
+
+def _job(fields: _Fields, id: int) -> Job:
+    model_dir = fields.text("model_dir")
+    width = fields.integer("width", 8, MAX_SIDE)
+    height = fields.integer("height", 8, MAX_SIDE)
+    if width % 8 or height % 8:
+        raise BadMessage(f"job: {width} x {height} is not a size in eighths", id)
+    steps = fields.integer("steps", 1, MAX_STEPS)
+    sampler = fields.text("sampler")
+    schedule = fields.text("schedule")
+    guidance = fields.number("guidance", -100.0, 100.0)
+    negative_guidance = fields.number("negative_guidance", -100.0, 100.0)
+    cfg_rescale = fields.number("cfg_rescale", 0.0, 1.0)
+    crop_top = fields.integer("crop_top", 0, MAX_SIDE)
+    crop_left = fields.integer("crop_left", 0, MAX_SIDE)
+    prompt = _chunks(fields, "prompt")
+    negative = _chunks(fields, "negative")
+    if len(prompt) != len(negative):
+        raise BadMessage("job: the two prompts do not have the same number of chunks", id)
+    images = []
+    for item in fields.items("images", 1, MAX_IMAGES):
+        image = _Fields(item, "an image of the job", id)
+        images.append(ImageSpec(seed=image.integer("seed", -(2**63), 2**63 - 1),
+                                noise=image.text("noise"), output=image.text("output")))
+        image.done()
+    fields.done()
+    return Job(id=id, model_dir=model_dir, width=width, height=height, steps=steps, sampler=sampler,
+               schedule=schedule, guidance=guidance, negative_guidance=negative_guidance,
+               cfg_rescale=cfg_rescale, crop_top=crop_top, crop_left=crop_left, prompt=prompt,
+               negative=negative, images=tuple(images))
+
+
+def parse_request(line: str) -> Request:
+    """One line of the app. BadMessage when it is not a request of this protocol."""
+    try:
+        data = json.loads(line)
+    except ValueError as e:
+        raise BadMessage(f"not JSON ({e})") from None
+    fields = _Fields(data, "request")
+    id = fields.integer("id", 0, _MAX_ID)
+    fields.id = id
+    kind = fields.text("type")
+    fields.what = kind
+    if kind == "job":
+        return _job(fields, id)
+    request: Request
+    if kind == "load":
+        request = Load(id, fields.text("model_dir"))
+    elif kind == "release":
+        request = Release(id)
+    elif kind == "cancel":
+        request = Cancel(id)
+    else:
+        raise BadMessage(f"this engine does not know the request \"{kind}\"", id)
+    fields.done()
+    return request
+
+
+# ── What the engine sends ─────────────────────────────────────────────────────
+
+Message = dict[str, Any]
+
+
+def ready(versions: dict[str, str], device: dict[str, Any]) -> Message:
+    return {"type": "ready", "protocol": PROTOCOL_VERSION, "versions": versions, "device": device}
+
+
+# Why an engine cannot start: its packages are not the pinned ones, the device
+# asked for is not there, anything else.
+FATAL_ENVIRONMENT = "environment"
+FATAL_DEVICE = "device"
+FATAL_INTERNAL = "internal"
+
+
+def fatal(kind: str, message: str) -> Message:
+    """Sent in place of `ready`; the engine then exits."""
+    return {"type": "fatal", "kind": kind, "message": message}
+
+
+def beat() -> Message:
+    return {"type": "beat"}
+
+
+def stage(id: int, name: str) -> Message:
+    return {"type": "stage", "id": id, "stage": name}
+
+
+def step(id: int, image: int, step: int, steps: int) -> Message:
+    return {"type": "step", "id": id, "image": image, "step": step, "steps": steps}
+
+
+def image(id: int, index: int, path: str, width: int, height: int) -> Message:
+    return {"type": "image", "id": id, "image": index, "path": path, "width": width, "height": height}
+
+
+def skipped(id: int, index: int, part: str, message: str) -> Message:
+    return {"type": "skipped", "id": id, "image": index, "part": part, "message": message}
+
+
+def done(id: int, *, stopped: bool = False, **result: Any) -> Message:
+    return {"type": "done", "id": id, "stopped": stopped, **result}
+
+
+def failed(id: int | None, kind: str, message: str) -> Message:
+    return {"type": "failed", "id": id, "kind": kind, "message": message}
+
+
+def encode(message: Message) -> str:
+    """One line, ASCII only: a path with an accent crosses any pipe."""
+    return json.dumps(message, ensure_ascii=True, separators=(",", ":"), allow_nan=False)

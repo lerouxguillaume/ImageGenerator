@@ -13,7 +13,7 @@
 # What is left out is listed here and nowhere else. Until 2026-12-12 the command
 # was typed by hand from a note; on 2026-12-11 its list had `config.json` without
 # the leading slash, rsync dropped every file of that name (the 10 of
-# scripts/hf_configs/), every import and training failed and QA pass 35 stopped
+# hf_configs/, now in engine/convert/), every import and training failed and QA pass 35 stopped
 # there. A pattern that starts with a slash names one path at the top of the
 # build folder; one without names that file or folder wherever it is.
 set -euo pipefail
@@ -33,7 +33,7 @@ done
 
 excludes=(
     # The user's own: the app's settings (this one file, not the config.json of
-    # scripts/hf_configs/), the images made, the models imported.
+    # engine/convert/hf_configs/), the images made, the models imported.
     --exclude=/config.json
     --exclude=/assets
     --exclude=/models/imported
@@ -122,26 +122,29 @@ fi
 cmp -s "$build/image_generator.exe" "$dest/image_generator.exe" \
     || { echo "FAILED: the exe on the share is not the one built." >&2; status=1; }
 
-# scripts/ compared file by file, without the exclude list above: this is the
-# check that would have caught the deploy of 2026-12-11. A file only on the
-# share is said and is no failure (nothing is removed there). Logs and golden
-# images are left out by the copy on purpose, so their absence is no difference.
-differences="$(diff -rq -x __pycache__ -x '*.log' "$build/scripts" "$dest/scripts" \
-    | grep -v -E '/scripts/golden/goldens/.*\.png|goldens/[^/]*: [^/]*\.png$' || true)"
-missing="$(printf '%s\n' "$differences" | grep -v -F "Only in $dest" | grep -v '^$' || true)"
-extra="$(printf '%s\n' "$differences" | grep -F "Only in $dest" || true)"
-if [ -n "$missing" ]; then
-    echo "FAILED: scripts/ on the share is not the build's:" >&2
-    printf '%s\n' "$missing" >&2
-    status=1
-fi
-if [ -n "$extra" ]; then
-    echo "On the share only (left there):"
-    printf '%s\n' "$extra"
-fi
+# scripts/ and engine/ compared file by file, without the exclude list above:
+# this is the check that would have caught the deploy of 2026-12-11. A file only
+# on the share is said and is no failure (nothing is removed there). Logs and
+# golden images are left out by the copy on purpose, so their absence is no
+# difference.
+for folder in scripts engine; do
+    differences="$(diff -rq -x __pycache__ -x '*.log' "$build/$folder" "$dest/$folder" \
+        | grep -v -E '/scripts/golden/goldens/.*\.png|goldens/[^/]*: [^/]*\.png$' || true)"
+    missing="$(printf '%s\n' "$differences" | grep -v -F "Only in $dest" | grep -v '^$' || true)"
+    extra="$(printf '%s\n' "$differences" | grep -F "Only in $dest" || true)"
+    if [ -n "$missing" ]; then
+        echo "FAILED: $folder/ on the share is not the build's:" >&2
+        printf '%s\n' "$missing" >&2
+        status=1
+    fi
+    if [ -n "$extra" ]; then
+        echo "On the share only (left there):"
+        printf '%s\n' "$extra"
+    fi
+done
 
 if [ "$status" -eq 0 ]; then
-    echo "Deployed: commit ${built:-unknown}; settings untouched, exe and scripts/ as built."
+    echo "Deployed: commit ${built:-unknown}; settings untouched, exe, scripts/ and engine/ as built."
     echo "Not checked here: that the exe starts (run its --version on Windows)."
 fi
 exit "$status"

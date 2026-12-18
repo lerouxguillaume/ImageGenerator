@@ -1,0 +1,97 @@
+"""Toy models of the engine's format: the parts and the files of a real
+model, a few hundred kB of seeded random weights. Their images mean nothing;
+what they prove is the path of a job through the real loader, text encoding,
+denoising loop and decode, on the processor, in seconds."""
+import json
+import os
+
+import numpy as np
+
+from engine.convert import checkpoint
+
+VOCABULARY = 1000
+BEGIN, END = VOCABULARY - 2, VOCABULARY - 1
+TEXT_DIM = 32
+
+
+def _text_config(projection: bool):
+    from transformers import CLIPTextConfig
+    return CLIPTextConfig(vocab_size=VOCABULARY, hidden_size=TEXT_DIM, intermediate_size=64,
+                          num_attention_heads=4, num_hidden_layers=3, max_position_embeddings=77,
+                          projection_dim=TEXT_DIM, bos_token_id=BEGIN, eos_token_id=END,
+                          pad_token_id=END if not projection else 0)
+
+
+def make(folder: str, family: str) -> str:
+    """Writes a toy model of `family` ("sd15" | "sdxl") into `folder`, as the
+    import's conversion leaves one, and returns the folder."""
+    import torch
+    from diffusers import AutoencoderKL, UNet2DConditionModel
+    from transformers import CLIPTextModel, CLIPTextModelWithProjection
+
+    torch.manual_seed(0)
+    xl = family == "sdxl"
+    unet = UNet2DConditionModel(
+        sample_size=8, in_channels=4, out_channels=4, layers_per_block=1, block_out_channels=(32, 64),
+        down_block_types=("DownBlock2D", "CrossAttnDownBlock2D"),
+        up_block_types=("CrossAttnUpBlock2D", "UpBlock2D"),
+        cross_attention_dim=2 * TEXT_DIM if xl else TEXT_DIM, attention_head_dim=8, norm_num_groups=8,
+        **({"addition_embed_type": "text_time", "addition_time_embed_dim": 8,
+            "projection_class_embeddings_input_dim": 6 * 8 + TEXT_DIM} if xl else {}))
+    vae = AutoencoderKL(in_channels=3, out_channels=3, down_block_types=("DownEncoderBlock2D",) * 4,
+                        up_block_types=("UpDecoderBlock2D",) * 4, block_out_channels=(8, 8, 16, 16),
+                        layers_per_block=1, latent_channels=4, norm_num_groups=4,
+                        scaling_factor=0.13025 if xl else 0.18215)
+    parts = {"unet": unet.half(), "vae": vae, "text_encoder": CLIPTextModel(_text_config(False))}
+    if xl:
+        parts["text_encoder_2"] = CLIPTextModelWithProjection(_text_config(True))
+    os.makedirs(folder, exist_ok=True)
+    for name, module in parts.items():
+        module.save_pretrained(os.path.join(folder, name))
+    checkpoint.write_model_json(folder, family)
+    return folder
+
+
+def poison_unet(folder: str) -> None:
+    """Makes the UNet of a toy model give values that are not numbers."""
+    from safetensors.torch import load_file, save_file
+    path = os.path.join(folder, "unet", "diffusion_pytorch_model.safetensors")
+    weights = load_file(path)
+    weights["conv_out.bias"] = weights["conv_out.bias"] * float("nan")
+    save_file(weights, path)
+
+
+def chunk(words=(), second: bool = False) -> dict:
+    """One chunk of a prompt as the app sends it: begin, the words' ids, end,
+    then the padding (end-of-text; 0 in the second encoder's ids)."""
+    ids = [BEGIN, *words, END]
+    out = {"ids": ids + [END] * (77 - len(ids)), "weights": [1.0] * 77}
+    if second:
+        out["ids_2"] = ids + [0] * (77 - len(ids))
+    return out
+
+
+def write_noise(path: str, width: int, height: int, seed: int) -> str:
+    values = np.random.default_rng(seed).standard_normal(4 * (height // 8) * (width // 8))
+    values.astype("<f4").tofile(path)
+    return path
+
+
+def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: int = 64, height: int = 64,
+        steps: int = 3, seeds=(1,), name: str = "out", **changes) -> dict:
+    """A txt2img job with its noise files written in `folder`."""
+    xl = family == "sdxl"
+    images = [{"seed": seed,
+               "noise": write_noise(os.path.join(folder, f"{name}_{id}_{seed}.noise"), width, height, seed),
+               "output": os.path.join(folder, f"{name}_{id}_{seed}.rgb")} for seed in seeds]
+    message = {"type": "job", "id": id, "model_dir": model_dir, "width": width, "height": height,
+               "steps": steps, "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7.0,
+               "negative_guidance": 7.0, "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0,
+               "prompt": [chunk((5, 6, 7), xl)], "negative": [chunk((), xl)], "images": images}
+    message.update(changes)
+    return message
+
+
+def read_json(path: str):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)

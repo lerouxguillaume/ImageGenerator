@@ -1,0 +1,28 @@
+# The Python of the app: the engine (engine/), which makes the images, with
+# the import's conversion in it. Not installed as a package: the app starts
+# `python -m engine` from the folder that holds it. This file is the settings
+# of its tests and of its type check; ruff's are in ruff.toml.
+[project]
+name = "image-generator-engine"
+version = "0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/engine"]
+addopts = "-q -p no:cacheprovider -p no:anyio"
+filterwarnings = [
+    # A toy CLIP has a small vocabulary on purpose.
+    "ignore::UserWarning:transformers",
+    # anyio's plugin, which comes with the app's packages, on a newer pytest.
+    "ignore::pytest.PytestRemovedIn10Warning",
+]
+
+[tool.pyright]
+include = ["engine"]
+exclude = ["engine/convert/hf_configs"]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+# torch, diffusers and transformers are only partly typed: what they return
+# is not something this check can speak about.
+reportMissingTypeStubs = false
+reportPrivateImportUsage = false

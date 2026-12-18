@@ -108,10 +108,10 @@ def load_pipeline(checkpoint: str):
     """
     import torch
     from diffusers import StableDiffusionXLPipeline
-    from export_env import (_patch_hf_hub_symlink_fallback, assert_no_meta_tensors,
-                            load_single_file_pipeline)
+    from export_env import (assert_no_meta_tensors, load_single_file_pipeline,
+                            patch_hf_hub_symlink_fallback)
 
-    _patch_hf_hub_symlink_fallback()
+    patch_hf_hub_symlink_fallback()
     # No bar while the parts load: its redraws land in the middle of the lines
     # the app shows, with block characters its font does not have.
     from diffusers.utils import logging as diffusers_logging

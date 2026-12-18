@@ -1,0 +1,198 @@
+# The protocol between the app and the engine
+
+Version **1** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+number). It changes with every change an older reader would misread; the app refuses
+an engine of another version.
+
+The message types are in one place on each side: `engine/messages.py` here, one header
+of `src/engine` in the app. This file is what both are written from.
+
+## The channel
+
+- The app starts the engine as `python -m engine`, from the folder that holds
+  `engine/`, with:
+  - `--device cuda|cpu`: what to compute on. The engine never chooses it.
+  - `--channel-fd N` (POSIX) or `--channel-handle H` (Windows): the write end of a
+    pipe the app made, inherited by the engine.
+  - `--pins FILE`, once per file: the pinned versions of the app's Python packages
+    (`requirements_import.txt` and its constraints file).
+- **The app to the engine**: the engine's stdin, one JSON object per line, UTF-8.
+- **The engine to the app**: the pipe given at the start, one JSON object per line,
+  ASCII only (every other character escaped), so a path with an accent crosses any
+  pipe on any system.
+- **The engine's stdout and stderr are both its log.** Before any import the engine
+  points its stdout at its stderr, at the level of the process: a `print`, a progress
+  bar or a library's warning can never land among the messages. The app writes those
+  lines into the run's log.
+- **The engine ends when its stdin closes**, whatever it is doing: the app is gone.
+  It also ends when the pipe of its messages is closed.
+
+## The start
+
+The engine checks its packages before it imports them: `torch`, `diffusers`,
+`transformers`, `safetensors`, `accelerate` and `numpy` must be at the versions the
+`--pins` files give (a build of the pinned version, "2.15.0+cu132", is that version).
+With no `--pins` nothing is checked: a start by hand; the app always gives them.
+
+Its first message is one of:
+
+```json
+{"type": "ready", "protocol": 1,
+ "versions": {"python": "3.12.3", "torch": "2.15.0+cu132", "diffusers": "0.43.0",
+              "transformers": "5.27.0", "safetensors": "0.8.0"},
+ "device": {"kind": "cuda", "name": "NVIDIA GeForce RTX 4070 SUPER", "memory_mb": 12282,
+            "runtime": "CUDA 13.2"}}
+```
+
+```json
+{"type": "fatal", "kind": "environment", "message": "The Python packages are not ..."}
+```
+
+After `fatal` the engine exits. Its kinds, and the exit code that goes with each:
+
+| kind | exit code | what happened |
+| --- | --- | --- |
+| `environment` | 3 | a package is not at its pinned version, or a pins file cannot be read |
+| `device` | 4 | the device asked for is not there |
+| `internal` | 5 | anything else; the traceback is in the log |
+
+Exit code 2 is a wrong command line (no message: there may be no channel). Requests
+sent before `ready` wait in line.
+
+## Requests
+
+Every request has a `type` and an `id`, a whole number the app counts up and never
+uses twice. The engine runs **one request at a time**, in the order they come; every
+message about a request carries its `id`, and each request is answered by exactly one
+`done` or `failed`.
+
+A request is read strictly: a field that is missing, of another type, out of its
+range, or that this engine does not know is answered by `failed` with the kind
+`bad_input`. A field the engine ignored would be a part of the image that was asked
+for and not given.
+
+### `load`
+
+```json
+{"type": "load", "id": 1, "model_dir": "/path/to/the/model"}
+```
+
+Loads the model of that folder (the format the import's conversion writes: `model.json`
+with `"format": 2`), unless it is the one already loaded. A model that was loaded goes
+first: there is never more than one on the card. Out: `stage` (`loading_model`) when a
+load is really made, then `done`.
+
+On a card each part runs at the precision its `model.json` names (`run`). On the
+processor every part runs in fp32.
+
+### `release`
+
+```json
+{"type": "release", "id": 2}
+```
+
+Drops the loaded model and gives the card's memory back. Answer: `done` with
+`reserved_mb` (what torch still holds), `free_mb` and `total_mb` (the card's, as the
+system counts them; all 0 on the processor). The engine's own context on the card is
+not in `reserved_mb`: only stopping the engine gives that back.
+
+### `job`
+
+```json
+{"type": "job", "id": 3, "model_dir": "/path/to/the/model",
+ "width": 512, "height": 768, "steps": 20,
+ "sampler": "dpmpp_2m", "schedule": "karras",
+ "guidance": 7.0, "negative_guidance": 7.0, "cfg_rescale": 0.0,
+ "crop_top": 0, "crop_left": 0,
+ "prompt":   [{"ids": [49406, 320, 1125, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
+ "negative": [{"ids": [49406, 49407, 49407, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
+ "images": [{"seed": 42, "noise": "/run/7/1.noise", "output": "/run/7/1.rgb"}]}
+```
+
+(The lists of a chunk are cut short here: each has 77 entries.)
+
+The job comes with everything decided; the engine reads no setting. It loads the
+job's model first, as `load` does.
+
+- `width`, `height`: of the image, in pixels, multiples of 8.
+- `sampler`, `schedule`: the app's ids. **Built so far: `dpmpp_2m` and `karras`.**
+  The noise levels and the sampler are the app's own, ported (`engine/sampling.py`).
+- `guidance`, `negative_guidance`: the two scales of the blend
+  `negative x (1 - negative_guidance) + guidance x prompt`; equal, it is the usual
+  guidance. Both 1: the negative prompt is not run.
+- `cfg_rescale`: 0 to 1, 0 is off.
+- `crop_top`, `crop_left`: what SDXL is told of the crop; not read for SD 1.5.
+- **The prompt**: `prompt` and `negative`, each a list of chunks, the same number in
+  both. A chunk is 77 token ids (begin, the text, end, padding) and the weight of
+  each token, as the app's compiler cut them. The engine has no tokenizer. Each chunk
+  goes through the text encoder on its own and the results are put end to end. No
+  padding mask is ever given to an encoder. For a model with two text encoders (SDXL)
+  a chunk also has `ids_2`, the same chunk for the second encoder, whose padding is
+  another id. **Weights other than 1 are refused for now.**
+- `images`: one entry per image, made in order.
+  - `noise`: a file of the starting noise, drawn by the app: N(0,1), float32,
+    little-endian, 4 x height/8 x width/8 values, in that order (channel, row,
+    column). The engine draws no random number.
+  - `output`: where the engine writes the image: 8-bit RGB, row by row, height x
+    width x 3 bytes, no header. Written under `<output>.tmp` and renamed: the file is
+    whole or not there. The app makes the PNG and its record from it.
+  - `seed`: for the engine's log only.
+
+A job is refused before its model is loaded when the refusal does not depend on the
+model (a sampler that is not built, weights).
+
+Out, in order: `stage` (`loading_model`, only if a load is made; `encoding_text`),
+then for each image `stage` (`denoising`), a `step` after each step, `stage`
+(`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
+written) and `skipped`.
+
+### `cancel`
+
+```json
+{"type": "cancel", "id": 3}
+```
+
+Asks the request of that `id` to stop. It is not answered itself: the request it names
+ends with `done` and `"stopped": true`. The engine looks between two steps, between
+two images and between two parts of a load. A cancel that comes during the decode of
+an image stops nothing of that image: it is written, and the stop takes effect before
+the next one. A cancel may come before its request is taken from the line; one for a
+request that is over is forgotten.
+
+What the engine does not promise is how soon: a long decode or a part being read from
+a slow disk cannot be interrupted. The app gives a cancel a time, then kills the
+engine and starts it again.
+
+## Messages out
+
+| type | fields | when |
+| --- | --- | --- |
+| `ready` | `protocol`, `versions`, `device` | once, first |
+| `fatal` | `kind`, `message` | in place of `ready`; the engine exits |
+| `beat` | | about every second while a request is in hand or in line |
+| `stage` | `id`, `stage` | the request enters a stage |
+| `step` | `id`, `image`, `step`, `steps` | a denoising step is done; `image` and `step` count from 1 |
+| `image` | `id`, `image`, `path`, `width`, `height` | an image is written |
+| `skipped` | `id`, `image`, `part`, `message` | an image could not be made (below); the job goes on |
+| `done` | `id`, `stopped`, and the request's own | the request is over |
+| `failed` | `id`, `kind`, `message` | the request is over, without what it asked |
+
+**The beat** is sent by a thread of its own, whatever the main thread is doing (a
+load, a decode). No beat for a time the app sets is a hang.
+
+**`skipped`**: a part gave values that are not numbers for this image (`part` is
+`unet` or `vae`). Nothing is written for it, and the next image is made: the loaded
+model keeps nothing of a run.
+
+**`failed`** with `"id": null` answers a line in which no id could be read.
+
+## Failures
+
+| kind | meaning | the model after it |
+| --- | --- | --- |
+| `out_of_memory` | the card is full | released: the next request loads it again on an empty card |
+| `model_load` | the folder is not a model the engine can load | the one loaded before is kept when the folder or its `model.json` is refused; none is loaded when a part's files failed |
+| `bad_input` | the request cannot be taken | untouched |
+| `internal` | anything else; the traceback is in the log, not in the message | untouched |
+
+`message` is a sentence the app can show.

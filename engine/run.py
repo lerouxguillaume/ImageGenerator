@@ -1,0 +1,91 @@
+"""A job from its message to its images: txt2img for now."""
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable
+
+import numpy as np
+import torch
+
+from . import messages, sampling, text, vae
+from .denoise import Guidance, denoise, sdxl_time_ids
+from .failures import BadInput, NonFinite
+from .model import Model
+
+
+def read_noise(path: str, width: int, height: int, device: torch.device) -> torch.Tensor:
+    """The starting noise the app drew: N(0,1), float32, little-endian,
+    4 x height/8 x width/8 values. The engine draws no random number."""
+    shape = (1, 4, height // 8, width // 8)
+    try:
+        values = np.fromfile(path, dtype="<f4")
+    except OSError as e:
+        raise BadInput(f"The noise file cannot be read: {path} ({e.strerror or e}).") from None
+    if values.size != 4 * shape[2] * shape[3]:
+        raise BadInput(f"The noise file holds {values.size} values, not the {4 * shape[2] * shape[3]} "
+                       f"of a {width} x {height} image.")
+    return torch.from_numpy(values.astype(np.float32, copy=False)).reshape(shape).to(device)
+
+
+def write_image(path: str, pixels: np.ndarray) -> None:
+    """8-bit RGB, row by row, no header: whole under its name or not there."""
+    temporary = path + ".tmp"
+    with open(temporary, "wb") as f:
+        f.write(pixels.tobytes())
+    os.replace(temporary, path)
+
+
+def check_job(job: messages.Job) -> None:
+    """What can be refused of a job before its model is loaded."""
+    sampling.check_names(job.sampler, job.schedule)
+    text.check_chunks(job.prompt)
+    text.check_chunks(job.negative)
+
+
+@torch.inference_mode()
+def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], None],
+            check_stop: Callable[[], None]) -> messages.Message:
+    """Runs the job on the loaded model and answers with its `done` message.
+    Stopped when `check_stop` raises: the images sent before it stay."""
+    check_job(job)
+    alphas = sampling.alphas_cumprod()
+    sigmas = sampling.schedule(job.schedule, alphas, job.steps)
+    guidance = Guidance(job.guidance, job.negative_guidance, job.cfg_rescale)
+
+    send(messages.stage(job.id, messages.STAGE_ENCODING_TEXT))
+    t0 = time.perf_counter()
+    prompt = text.encode(model, job.prompt)
+    negative = prompt if guidance.prompt_only else text.encode(model, job.negative)
+    print(f"Text encoded in {(time.perf_counter() - t0) * 1000:.0f} ms", flush=True)
+    time_ids = None
+    if model.family == "sdxl":
+        time_ids = torch.tensor([sdxl_time_ids(job.width, job.height, job.crop_top, job.crop_left)],
+                                dtype=model.unet.dtype, device=model.device)
+
+    made = skipped = 0
+    for index, spec in enumerate(job.images, start=1):
+        check_stop()
+        print(f"--- Image {index}/{len(job.images)} (seed {spec.seed}) ---", flush=True)
+        noise = read_noise(spec.noise, job.width, job.height, model.device)
+        send(messages.stage(job.id, messages.STAGE_DENOISING))
+        t0 = time.perf_counter()
+        try:
+            latent = denoise(model, noise, sigmas, alphas, job.sampler, prompt, negative, guidance, time_ids,
+                             check_stop, lambda step, image=index: send(messages.step(job.id, image, step, job.steps)))
+            t1 = time.perf_counter()
+            # From here the image is made: a stop asked during the decode
+            # comes too late to stop anything.
+            send(messages.stage(job.id, messages.STAGE_DECODING))
+            pixels = vae.decode(model, latent)
+        except NonFinite as e:
+            print(f"Image {index} skipped: {e.message}", flush=True)
+            send(messages.skipped(job.id, index, e.part, e.message))
+            skipped += 1
+            continue
+        write_image(spec.output, pixels)
+        print(f"Denoised in {t1 - t0:.2f}s ({(t1 - t0) * 1000 / job.steps:.0f} ms a step), "
+              f"decoded in {(time.perf_counter() - t1) * 1000:.0f} ms", flush=True)
+        send(messages.image(job.id, index, spec.output, job.width, job.height))
+        made += 1
+    return messages.done(job.id, images=made, skipped=skipped)

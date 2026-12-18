@@ -12,7 +12,8 @@ No tokenizer and no scheduler: the app's own are used. Nothing is run here:
 the conversion is checked for what it can get wrong by itself (a weight of the
 model the file does not hold, a value that does not fit the stored precision,
 a saved file that is not what was built). That the model makes an image is
-checked where it runs (roadmap_engine.md, step 2).
+seen where it runs: the engine refuses an output that is not a number, and
+names the part.
 
 Each part is read from the file by itself, cast as it is read, saved and let
 go: what is held at once is one part at its stored precision, whatever the
@@ -209,7 +210,10 @@ def _build(part: Part, tensors: dict, config: str, local_files_only: bool):
     dtype = torch.float16 if part.stored == "fp16" else torch.float32
     if part.name in ("unet", "vae"):
         cls = UNet2DConditionModel if part.name == "unet" else AutoencoderKL
-        return cls.from_single_file(tensors, config=config, subfolder=part.name, torch_dtype=dtype,
+        # The tensors themselves are taken in place of a path, as the
+        # parameter's name says and its annotation does not.
+        return cls.from_single_file(tensors, config=config,  # pyright: ignore[reportArgumentType]
+                                    subfolder=part.name, torch_dtype=dtype,
                                     low_cpu_mem_usage=True, local_files_only=local_files_only)
     # The text encoders are transformers' models, which have no loader for a
     # checkpoint of this layout: this is the function diffusers' own pipeline
@@ -222,7 +226,8 @@ def _build(part: Part, tensors: dict, config: str, local_files_only: bool):
 def _check_built(part: Part, model) -> None:
     """Every weight of the model came from the file, and none is NaN or infinite."""
     import torch
-    from export_env import assert_no_meta_tensors
+
+    from .loading import assert_no_meta_tensors
 
     assert_no_meta_tensors(model, part.title)
     for name, tensor in model.state_dict().items():
@@ -255,9 +260,9 @@ def convert_part(model_file: str, output_dir: str, part: Part, config: str,
 def _with_config(model_file: str, convert) -> None:
     """Runs `convert(config, local_files_only, again)` with the family's description:
     the copy shipped with the app, else the local cache, else fetched (as the
-    training's load does, export_env.load_single_file_pipeline)."""
-    import shipped_configs
-    from export_env import base_config_of
+    training's load does, load_single_file_pipeline in scripts/export_env.py)."""
+    from . import shipped_configs
+    from .loading import base_config_of
 
     source, shipped = base_config_of(model_file)
     if source is None:
@@ -286,7 +291,7 @@ def _with_config(model_file: str, convert) -> None:
 def convert_checkpoint(model_file: str, output_dir: str, arch: str, *, resume: bool = False) -> None:
     """Converts `model_file` into `output_dir`. `resume`: the parts the folder
     already holds are kept (an import of this same file that was stopped)."""
-    from export_env import _patch_hf_hub_symlink_fallback, check_dependencies, check_model_file
+    from .loading import check_dependencies, check_model_file, patch_hf_hub_symlink_fallback
 
     check_dependencies(required=["torch", "diffusers", "transformers", "safetensors", "accelerate"])
     check_model_file(model_file)
@@ -295,7 +300,7 @@ def convert_checkpoint(model_file: str, output_dir: str, arch: str, *, resume: b
         # window takes .safetensors only, and nothing else has been tried.
         raise RuntimeError("Only a .safetensors checkpoint is imported.")
     os.makedirs(output_dir, exist_ok=True)
-    _patch_hf_hub_symlink_fallback()
+    patch_hf_hub_symlink_fallback()
     parts = parts_of(arch)
     t_total = time.time()
 

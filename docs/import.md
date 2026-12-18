@@ -1,7 +1,7 @@
 # Model Import Pipeline
 
 Converts a `.safetensors` checkpoint into the folder the engine reads (one diffusers
-folder per part, `scripts/convert_checkpoint.py`), and a ControlNet into ONNX (until
+folder per part, `engine/convert/checkpoint.py`), and a ControlNet into ONNX (until
 the engine runs them too: `roadmap_engine.md`). Entry point: Menu → **Import Model** →
 `ImportModelModal`; the code is `src/import/` and `scripts/import_model.py`.
 
@@ -70,7 +70,7 @@ refused on every platform: newer dependency resolution can leave CLIP weights on
   tokenizer files) from the family's repository on huggingface.co, and a first import
   failed with no network or behind an antivirus that scans HTTPS (QA pass 14). The five
   repositories it names for those checkpoints are copied, without weights, in
-  `scripts/hf_configs/` (`shipped_configs.py`); the family is diffusers' own answer,
+  `engine/convert/hf_configs/` (`shipped_configs.py` beside it); the family is diffusers' own answer,
   asked with the file's header. A checkpoint of another repository still goes through
   the local cache, then the network. The copies were taken with diffusers 0.43.0: at an
   upgrade of diffusers, load a checkpoint of each family with `HF_HUB_OFFLINE=1` and an
@@ -145,7 +145,7 @@ state.
 # An import (`ModelImporter`)
 
 One background thread: inspect the file, plan (below), set the environment up, run
-`scripts/import_model.py`, which converts a checkpoint (`convert_checkpoint.py`) or
+`scripts/import_model.py`, which converts a checkpoint (`engine/convert/checkpoint.py`) or
 exports a ControlNet and validates its files.
 The import registers the model itself, on its own thread, as its last step:
 `Done` means "in the model list", whoever started the import, and nothing the dialog
@@ -302,7 +302,7 @@ Same thread and script protocol, with these differences:
 
 # `model.json`: what the import writes last
 
-Written by `convert_checkpoint.model_json()`, once every part is saved:
+Written by `model_json()` of `engine/convert/checkpoint.py`, once every part is saved:
 
 - `format`: 2, the engine's (`src/family/ModelFormat.hpp`). No such key, or 1: an ONNX
   export of before, which the app does not list.

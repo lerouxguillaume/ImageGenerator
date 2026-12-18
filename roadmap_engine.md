@@ -1,7 +1,7 @@
 # Roadmap: generation in PyTorch (the engine)
 
 The plan for moving the generation from ONNX Runtime in C++ to PyTorch in a Python
-process of its own, the engine. Nothing of it is built. It follows the rules of
+process of its own, the engine. It follows the rules of
 `roadmap.md` (only what is not built; a step that is built is cut to what is left in the
 same commit, and the decisions that hold go beside the code or in `docs/`). Unlike
 its sections, the steps have an order: each needs the ones before it.
@@ -12,7 +12,7 @@ the Qt window was merged there: the window is built, and the engine comes under 
 **The branch between two steps** (Guillaume, 2026-12-18: the import switches to the
 engine's format at once, not both formats until the ONNX path goes). Since step 1 the
 app imports and lists models of the engine's format only, and nothing runs them until
-step 2: Generate on one ends with "This model cannot be run yet". A feature is back
+step 2's point C: Generate on one ends with "This model cannot be run yet". A feature is back
 when its step is built. The ONNX path is still whole behind `--model-dir` (the
 commands, the golden harness, the runtime tests), with the ONNX imports of
 `~/sd_models/`: the side-by-side checks run the old path that way.
@@ -132,7 +132,9 @@ app's own health, checked at each start of the engine (see "The environment").
 ## The protocol
 
 Written down in one place (`engine/protocol.md` beside the code, and the message
-types in one Python module and one C++ header), tested from both sides.
+types in one Python module and one C++ header), tested from both sides. That file is
+the reference for what is built (the messages, their fields, the failures); what
+follows is the plan it was written from, and what is still to come.
 
 - **The channel**: JSON lines, the app to the engine on its stdin, the engine to the
   app on a pipe of its own (a descriptor given at start), not its stdout. Its stdout
@@ -158,13 +160,13 @@ types in one Python module and one C++ header), tested from both sides.
   A cancel that is not answered within a time set at step 2 (the VAE decode of a
   large image, a load stuck in a read) ends in the engine being killed and started
   again; the run says it was stopped.
-- **The lifecycle**: states starting, ready, busy, stopped, told to the app and shown
-  by the window. The engine exits when its stdin closes, so a crash of the app leaves
+- **The lifecycle**: states starting, ready, busy, stopped, which the client works out
+  from the messages and the window shows. The engine exits when its stdin closes, so a crash of the app leaves
   no engine behind (the Job Object on Windows, the process group on Linux, as
   `Subprocess` does now). A crash of the engine is seen, logged, said to the user, and
   the engine is started again; after three crashes in a row it is not, and the window
-  says so. While busy the engine sends a beat about every second from the thread
-  that reads the cancels, whatever the GPU is doing (a long decode, a load, an upscale
+  says so. While busy the engine sends a beat about every second from a thread
+  of its own, whatever the GPU is doing (a long decode, a load, an upscale
   send nothing else for a minute): no beat for a set time is a hang, treated as a
   crash.
 - `Subprocess` (`src/platform`) reads a child's output only: it gets a writable stdin
@@ -238,30 +240,46 @@ was still estimated is measured at the step it decides, on the engine's own code
    later steps name. The ControlNet import is still the ONNX export (step 6), so the
    export scripts and the ONNX packages stay until step 8; a pickle (`.ckpt`) is not
    read (the window takes `.safetensors` only).
-2. **The engine's skeleton**: the `engine/` package, the protocol and its versions,
-   the environment check, the channel (`Subprocess` with stdin and the extra pipe),
-   start, ready, load and release a model, txt2img on SD 1.5 and SDXL with DPM++ 2M,
-   cancel, a crash seen and the engine started again; the client behind
-   `sd::Pipeline`; `generate` runs through it. The tests of the toy model, the client
-   against the fake engine, and the Python checks in `ctest` come with it.
-   Measured: torch's import in a fresh process, the engine's RAM at rest, the first
-   image with cuDNN's autotune on and off (which sets it); the load of an SDXL model
-   from its folder (51 s + 9 s from the single file); SD 1.5's text encoder in fp16
-   against fp32 on the same image (fp32 was needed on the ONNX route), and the VAE in
-   fp16 on each model at hand: `model.json` says fp32 for the text encoders and fp16
-   for the VAE, both stored in fp32 so that the answer needs no new import.
-   `scripts/convert_checkpoint.py` and its tests (`tests/scripts/test_convert_checkpoint.py`)
-   move into the package, with what they take from `scripts/export_env.py` and
-   `shipped_configs.py`: step 1 left them in `scripts/` because the package is made here
-   (Guillaume, 2026-12-18).
-   Decided here too, left open by step 1:
-   - the check of an import by a run. The conversion runs nothing; the importer keeps
-     its `Verifying` state and its checks (`ModelImporter::VerifyCheck`, the dormant
-     fifth step of `import_view`), which no script feeds. Either the import asks the
-     engine for one image's worth of each part, or they are removed.
-   - the Python packages. The engine needs the CUDA build of torch for every image,
-     so "light" and "CUDA" are no longer a choice of the user's (`PythonEnvPlan`, the
-     row of Settings, which says for now that CUDA is what a training runs on).
+2. **The engine's skeleton**, in four points (Guillaume, 2026-12-18).
+   **A, built on 2026-12-18**: the `engine/` package (`python -m engine`), its protocol
+   (`engine/protocol.md`, version 1), the check of the packages against the pins, load
+   and release, txt2img on both families with DPM++ 2M Karras, cancel, the beat; the
+   conversion moved into it (`engine/convert/`); pytest on toy models, ruff and pyright
+   in `ctest`. Run on the processor on toy models only: no real model, no card yet.
+   Left:
+   - **B, the channel and the client (C++)**: `Subprocess` with a writable stdin and the
+     extra pipe; the client (the handshake and a refused version, a job, a cancel, a
+     cancel not answered within its time: the engine killed and started again, a crash
+     seen, a hang, three crashes in a row); the message types in one header of
+     `src/engine`; its tests against a fake engine.
+   - **C, `generate` through the engine**: `sd::Pipeline` keeps its face and routes by
+     the model's format (the engine's folders to the client, an ONNX folder given with
+     `--model-dir` to the old path until step 8). C++ draws the starting noise and
+     sends it as a file; the engine sends the pixels back and C++ writes the PNG and
+     its record. What the engine does not do yet is refused by name before it is
+     asked, never ignored (a LoRA, an Edit, hires, ControlNet, regions, another
+     sampler, a prompt with weights). The chunks of an SDXL prompt carry the second
+     encoder's ids (`ids_2`). Real images of both families on the card, side by side
+     with the ONNX path.
+     Measured there: torch's import in a fresh process, the engine's RAM at rest, the
+     first image with cuDNN's autotune on and off (which sets it); the load of an SDXL
+     model from its folder (51 s + 9 s from the single file); SD 1.5's text encoder in
+     fp16 against fp32 on the same image (fp32 was needed on the ONNX route), and the
+     VAE in fp16 on each model at hand: `model.json` says fp32 for the text encoders
+     and fp16 for the VAE, both stored in fp32 so that the answer needs no new import.
+     The two UNet runs of a guided step are one call of two latents in the engine (one
+     after the other in C++): its memory at a large size is read there too.
+   - **D, the window and what step 1 left open**: the engine started with the window,
+     its state in the frame, what the first start says when there is no environment.
+     Decided (Guillaume, 2026-12-18): the check of an import by a run is not made, and
+     the importer's `Verifying` state and its checks are removed (the conversion checks
+     every weight; the engine refuses an output that is not a number at each run and
+     names the part); the Python packages have one state, the CUDA build wherever an
+     NVIDIA card is, and the light state and its switch in Settings go, the row
+     becoming a status line.
+   Later than this step: `scripts/train_lora.py` moves into the package at step 7; the
+   ONNX export scripts stay in `scripts/` until they go at step 8. Until then they take
+   what they share with the conversion from `engine/convert/loading.py`.
 3. **Windows, a first run**: the cross-build, the engine started from the app on the
    box, one image of SD 1.5 and SDXL, a cancel, a crash: process, pipes, paths with
    accents, the antivirus, the start time on Windows and step 2's figures there,

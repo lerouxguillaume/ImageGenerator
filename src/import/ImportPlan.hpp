@@ -318,7 +318,7 @@ constexpr ScriptStep scriptStepOf(std::string_view what) {
 
 // ── The export scripts' step lines ───────────────────────────────────────────
 // A step of the conversion or of an export as its script announces it:
-// "[2/4  UNet]" (convert_checkpoint() in scripts/convert_checkpoint.py,
+// "[2/4  UNet]" (convert_checkpoint() in engine/convert/checkpoint.py,
 // export_step() in scripts/export_common.py). None for any other line: the numbers must lead
 // the line, after the bracket, so that a ratio elsewhere is not a step, and a
 // total over 12 is not one.

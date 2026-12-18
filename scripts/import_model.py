@@ -5,7 +5,7 @@ Usage:
     python import_model.py --input MODEL_FILE --output OUTPUT_DIR [--arch auto|sd15|sdxl]
     python import_model.py --input CONTROLNET_FILE --output OUTPUT_DIR --kind controlnet
 
-A checkpoint is converted to the folder the engine reads (convert_checkpoint.py);
+A checkpoint is converted to the folder the engine reads (engine/convert/checkpoint.py);
 a ControlNet is still exported to ONNX (export_controlnet.py) until the engine
 runs them.
 
@@ -114,13 +114,14 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
     os.makedirs(output_dir, exist_ok=True)
     write_source_record(model_file, output_dir)
 
-    # The checkpoint becomes the folder the engine reads (convert_checkpoint.py):
+    # The checkpoint becomes the folder the engine reads (engine/convert/checkpoint.py):
     # each part checked as it is saved, model.json written last. Nothing is run
     # here, so there is no "verifying" step: that the model makes an image is
     # checked where it runs.
     t0 = time.time()
     print("PROGRESS:converting", flush=True)
-    from convert_checkpoint import convert_checkpoint
+    import app_root  # noqa: F401  (the engine package on the path)
+    from engine.convert.checkpoint import convert_checkpoint
     convert_checkpoint(model_file, output_dir, arch, resume=resume)
 
     print(f"Import complete in {time.time() - t0:.0f}s", flush=True)

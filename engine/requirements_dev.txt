@@ -1,0 +1,9 @@
+# What the engine's tests and checks need beside the app's own packages
+# (scripts/requirements_import.txt): installed by hand into the environment
+# ctest runs them with (docs/build_system.md), never by the app.
+#
+#   python -m pip install -c scripts/constraints_import.txt -r engine/requirements_dev.txt
+pytest==9.2.0
+ruff==0.17.8
+# With its own Node: the check then needs no network and no system Node.
+pyright[nodejs]==1.1.414
