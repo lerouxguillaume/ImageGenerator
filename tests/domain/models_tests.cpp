@@ -183,8 +183,10 @@ void testModelSelection(const fs::path& tmp) {
     // From the registry file: newest first, the missing models named.
     {
         const fs::path dir = tmp / "model_selection";
-        fs::create_directories(dir / "old");
-        fs::create_directories(dir / "new");
+        for (const char* id : {"old", "new"}) {
+            fs::create_directories(dir / id);
+            std::ofstream(dir / id / "model.json") << R"({"format":2,"capabilities":{}})";
+        }
         nlohmann::json j;
         j["models"] = nlohmann::json::array({
             {{"id", "old"}, {"name", "Old one"}, {"arch", "sd15"}, {"onnxPath", (dir / "old").string()},
@@ -213,6 +215,7 @@ void testModelsPage(const fs::path& tmp) {
         const fs::path regPath = tmp / "registry.json";
         const fs::path here    = tmp / "here";
         fs::create_directories(here);
+        { std::ofstream(here / "model.json") << R"({"format":2,"capabilities":{}})"; }
         nlohmann::json j;
         j["models"] = nlohmann::json::array({
             {{"id", "here"}, {"name", "Here"}, {"arch", "sd15"}, {"onnxPath", here.string()}},
@@ -254,6 +257,19 @@ void testModelsPage(const fs::path& tmp) {
             CHECK(cards[2].about.find((tmp / "c").string()) != std::string::npos);
         }
         CHECK(models_page::checkpoints({a}, {}, "")[0].inUse == false);
+
+        // One of before the engine: after the models, before the missing;
+        // faint, with what to do, and no Forget (its folder is there).
+        const std::vector<MissingModel> outdated{{"d", "Delta", tmp / "d"}};
+        const std::vector<Card> withOld = models_page::checkpoints({a}, missing, "a", outdated);
+        CHECK(withOld.size() == 3);
+        if (withOld.size() == 3) {
+            CHECK(withOld[1].id == "d" && withOld[1].name == "Delta" && withOld[1].faint && !withOld[1].forget);
+            CHECK(withOld[1].kind == "Imported by an earlier version" && !withOld[1].inUse);
+            CHECK(withOld[1].about.find("Import its file again") != std::string::npos);
+            CHECK(withOld[1].whyNot == "Import its file again first.");
+            CHECK(withOld[2].id == "c" && withOld[2].forget);
+        }
     }
 
     // The day of an import.

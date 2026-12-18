@@ -126,7 +126,7 @@ SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::strin
 
     if (upToDate(files)) {
         if (files.wanted == State::Cuda) {
-            row.text    = "CUDA (imports are checked on the card)";
+            row.text    = "CUDA (a LoRA can be trained)";
             row.primary = "Back to light";
             row.primaryAction = RowAction::AskLight;
         } else {

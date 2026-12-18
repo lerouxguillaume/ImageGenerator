@@ -1,5 +1,6 @@
 #include "ImportPlan.hpp"
 #include "../family/ModelFamily.hpp"
+#include "../family/ModelFormat.hpp"
 #include "../platform/AtomicFile.hpp"
 
 #include <algorithm>
@@ -61,9 +62,25 @@ static nlohmann::json readModelJson(const fs::path& modelDir) {
     return nlohmann::json::parse(f, nullptr, false);
 }
 
+static int formatOf(const nlohmann::json& j) {
+    const auto format = j.is_object() ? j.find("format") : j.end();
+    return format != j.end() && format->is_number_integer() ? format->get<int>() : model_format::kOnnx;
+}
+
+int modelFormat(const fs::path& modelDir) { return formatOf(readModelJson(modelDir)); }
+
 bool exportFinished(const fs::path& modelDir) {
     const nlohmann::json j = readModelJson(modelDir);
-    return j.is_object() && j.contains("capabilities") && j["capabilities"].is_object();
+    return formatOf(j) == model_format::kEngine && j.contains("capabilities") && j["capabilities"].is_object();
+}
+
+// An ONNX graph directly in the folder: what an export of before the engine
+// wrote there, one file per part.
+static bool holdsOnnxGraphs(const fs::path& dir) {
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().extension() == ".onnx") return true;
+    return false;
 }
 
 // A folder that can be a model: not what an import leaves beside one
@@ -169,7 +186,11 @@ Plan planImport(const fs::path& managedDir,
         const bool complete   = fs::exists(plan.outDir / "model.json", ec);
         const bool registered = std::find(registeredIds.begin(), registeredIds.end(), plan.id)
                                 != registeredIds.end();
-        plan.mode = !complete                                     ? Mode::Resume
+        // Not complete, with graphs of before the engine: none of it is a part
+        // the conversion can keep.
+        const bool ofBefore = !complete && holdsOnnxGraphs(plan.outDir);
+        plan.mode = ofBefore                                      ? (registered ? Mode::Reimport : Mode::WipeAndFresh)
+                  : !complete                                     ? Mode::Resume
                   : !registered && exportFinished(plan.outDir)    ? Mode::AlreadyExported
                   :                                                 Mode::Reimport;
         return finish(plan);

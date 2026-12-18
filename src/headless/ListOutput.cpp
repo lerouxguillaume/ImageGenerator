@@ -47,7 +47,8 @@ std::string listNames() {
     return out;
 }
 
-Json models(const std::vector<ImportedModel>& registered, const std::vector<MissingModel>& missing) {
+Json models(const std::vector<ImportedModel>& registered, const std::vector<MissingModel>& missing,
+            const std::vector<MissingModel>& outdated) {
     Json items = Json::array();
     for (const ImportedModel& m : registered) {
         Json item;
@@ -69,6 +70,9 @@ Json models(const std::vector<ImportedModel>& registered, const std::vector<Miss
     for (const MissingModel& m : missing)
         left.push_back(Json{{"name", m.name.empty() ? m.id : m.name},
                             {"reason", "its folder is missing: " + m.path.string()}});
+    for (const MissingModel& m : outdated)
+        left.push_back(Json{{"name", m.name.empty() ? m.id : m.name},
+                            {"reason", "imported by an earlier version of the app: import its file again"}});
     if (!left.empty()) document["notListed"] = std::move(left);
     return document;
 }

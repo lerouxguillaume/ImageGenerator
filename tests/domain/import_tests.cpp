@@ -30,6 +30,13 @@
 #include <sys/types.h>
 #endif
 
+// A folder the registry lists: a model of the engine's format (a bare folder,
+// or one of an ONNX export, is "outdated" and left out).
+static void engineFolder(const fs::path& dir, const std::string& type = "sd15") {
+    fs::create_directories(dir);
+    std::ofstream(dir / "model.json") << R"({"format":2,"type":")" + type + R"(","capabilities":{}})";
+}
+
 // ── Imported-model registry: display order ────────────────────────────────────
 void testRegistryOrder(const fs::path& tmp) {
     const fs::path dir = tmp / "order";
@@ -39,7 +46,7 @@ void testRegistryOrder(const fs::path& tmp) {
         {"old", "2026-07-07T12:10:12Z"}, {"undatedA", ""}, {"new", "2026-12-01T19:05:12Z"},
         {"mid", "2026-12-01T14:25:46Z"}, {"undatedB", ""}};
     for (const auto& [id, at] : entries) {
-        fs::create_directories(dir / id);
+        engineFolder(dir / id);
         nlohmann::json e = {{"id", id}, {"name", id}, {"arch", "sd15"}, {"onnxPath", (dir / id).string()}};
         if (*at) e["importedAt"] = at;
         j["models"].push_back(e);
@@ -174,7 +181,7 @@ void testSourceHash(const fs::path& tmp) {
         return planImport(managed, src, fp, reg);
     };
     const auto finished = [&](const fs::path& dir) {
-        writeFile(dir / "model.json", R"({"type": "sd15", "capabilities": {}})");
+        writeFile(dir / "model.json", R"({"format": 2, "type": "sd15", "capabilities": {}})");
     };
 
     // The same file with another date: the same model, no `_2` (on Windows the
@@ -378,7 +385,7 @@ void testImportPlan(const fs::path& tmp) {
     const fs::path dirA = managed / "my_model";
     fs::create_directories(dirA);
     writeFingerprint(dirA, fa).orThrow();
-    writeFile(dirA / "text_encoder.onnx", "x");
+    writeFile(dirA / "export.log", "x");
     {
         const auto back = readFingerprint(dirA);
         CHECK(back && back->sameSource(fa) && back->path == a.string());
@@ -528,11 +535,11 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(removeStagingDirs(managed / "no_such_dir").empty());
     }
 
-    // An export that ran to its end (the capabilities block is written last) and
-    // is not in the registry: registered as it is, nothing exported again.
-    // Registered, it is a re-import like any other. A model.json without the
-    // block (written before the validation and the inference check) is not
-    // "finished": that stays a re-import.
+    // An import that ran to its end (model.json of the engine's format, with
+    // its capabilities block) and is not in the registry: registered as it is,
+    // nothing converted again. Registered, it is a re-import like any other. A
+    // model.json without the block, or of the format of before (an ONNX export,
+    // whatever it holds), is not "finished": that stays a re-import.
     {
         const fs::path done = srcDir / "done.safetensors";
         writeFile(done, "DDDDD");
@@ -542,32 +549,56 @@ void testImportPlan(const fs::path& tmp) {
         writeFile(doneDir / "model.json", R"({"type":"sdxl"})");
         CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
         writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{"verified":true}})");
+        CHECK(modelFormat(doneDir) == 1 && !exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        writeFile(doneDir / "model.json", R"({"format":1,"type":"sdxl","capabilities":{}})");
+        CHECK(modelFormat(doneDir) == 1 && !exportFinished(doneDir));
+        writeFile(doneDir / "model.json", R"({"format":"2","type":"sdxl","capabilities":{}})");   // not a number
+        CHECK(modelFormat(doneDir) == 1 && !exportFinished(doneDir));
+        writeFile(doneDir / "model.json", R"({"format":2,"type":"sdxl"})");
+        CHECK(modelFormat(doneDir) == 2 && !exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        writeFile(doneDir / "model.json", R"({"format":2,"type":"sdxl","capabilities":{}})");
         CHECK(exportFinished(doneDir));
         Plan p = plan(done);
         CHECK(p.id == "done" && p.mode == Mode::AlreadyExported);
         CHECK(p.outDir == doneDir && !p.staged() && !p.resume && !p.wipeExportDir);
         p = plan(done, {"done"});
         CHECK(p.mode == Mode::Reimport && p.staged());
-        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities": )");   // cut
+        writeFile(doneDir / "model.json", R"({"format":2,"type":"sdxl","capabilities": )");   // cut
         CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
-        CHECK(!exportFinished(managed / "no_such_model"));
+        CHECK(!exportFinished(managed / "no_such_model") && modelFormat(managed / "no_such_model") == 1);
+
+        // This same file, an ONNX export of before that did not end (graphs,
+        // no model.json): nothing of it is kept. Emptied; replaced whole when
+        // the model is in the list.
+        fs::remove(doneDir / "model.json");
+        CHECK(plan(done).mode == Mode::Resume);
+        writeFile(doneDir / "unet.onnx", "OLD");
+        {
+            Plan old = plan(done);
+            CHECK(old.mode == Mode::WipeAndFresh && old.wipeExportDir && !old.resume && !old.staged());
+            old = plan(done, {"done"});
+            CHECK(old.mode == Mode::Reimport && old.staged() && !old.resume);
+        }
+        fs::remove(doneDir / "unet.onnx");
 
         // What a lost registry is rebuilt from: finished exports an import made.
-        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        writeFile(doneDir / "model.json", R"({"format":2,"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "done.old");                       // never a model
         writeFingerprint(managed / "done.old", fingerprintOf(done)).orThrow();
-        writeFile(managed / "done.old" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        writeFile(managed / "done.old" / "model.json", R"({"format":2,"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "done.staging");                   // never a model
-        writeFile(managed / "done.staging" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        writeFile(managed / "done.staging" / "model.json", R"({"format":2,"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "nofp");                           // no fingerprint: a
-        writeFile(managed / "nofp" / "model.json", R"({"type":"sd15","capabilities":{}})");   // command-line import
+        writeFile(managed / "nofp" / "model.json", R"({"format":2,"type":"sd15","capabilities":{}})");   // command-line import
         fs::create_directories(managed / "Model-v1.1");                     // a '.' of its own
-        writeFile(managed / "Model-v1.1" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        writeFile(managed / "Model-v1.1" / "model.json", R"({"format":2,"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "half-2.0");                       // did not end
-        writeFile(managed / "half-2.0" / "model.json", R"({"type":"sdxl"})");
+        writeFile(managed / "half-2.0" / "model.json", R"({"format":2,"type":"sdxl"})");
+        fs::create_directories(managed / "onnx_one");                       // an export of before the engine
+        writeFile(managed / "onnx_one" / "model.json", R"({"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "odd");                            // unknown type
         writeFingerprint(managed / "odd", fingerprintOf(done)).orThrow();
-        writeFile(managed / "odd" / "model.json", R"({"type":"base","capabilities":{}})");
+        writeFile(managed / "odd" / "model.json", R"({"format":2,"type":"base","capabilities":{}})");
         const std::vector<FinishedExport> found = finishedExports(managed);
         CHECK(found.size() == 3);
         if (found.size() == 3) {
@@ -584,12 +615,12 @@ void testImportPlan(const fs::path& tmp) {
         {
             const std::vector<std::string> left = foldersLeftOut(managed);
             const auto has = [&](const char* id) { return std::find(left.begin(), left.end(), id) != left.end(); };
-            CHECK(has("half-2.0") && has("odd"));
+            CHECK(has("half-2.0") && has("odd") && has("onnx_one"));
             CHECK(!has("done") && !has("nofp") && !has("Model-v1.1") && !has("done.old") && !has("done.staging"));
             CHECK(std::is_sorted(left.begin(), left.end()));
         }
         CHECK(foldersLeftOut(managed / "no_such_dir").empty());
-        for (const char* d : {"done", "done.old", "done.staging", "nofp", "Model-v1.1", "half-2.0", "odd"})
+        for (const char* d : {"done", "done.old", "done.staging", "nofp", "Model-v1.1", "half-2.0", "onnx_one", "odd"})
             fs::remove_all(managed / d);
     }
 
@@ -1575,7 +1606,7 @@ void testImporterEndState(const fs::path& tmp) {
         const fs::path out = dir / "models" / "kept_model";
         fs::create_directories(out);
         import_plan::writeFingerprint(out, import_plan::fingerprintOf(ckpt)).orThrow();
-        { std::ofstream(out / "model.json") << R"({"type":"sd15","capabilities":{}})"; }
+        { std::ofstream(out / "model.json") << R"({"format":2,"type":"sd15","capabilities":{}})"; }
 
         // (The registered case is a re-import, which starts the Python setup:
         // covered by the plan's own test, not run here.)
@@ -1584,7 +1615,7 @@ void testImporterEndState(const fs::path& tmp) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         CHECK(importer.getState() == State::Done);
         CHECK(importer.getModelId() == "kept_model" && importer.getOutputDir() == out);
-        CHECK(importer.getStatusMsg().find("already exported") != std::string::npos);
+        CHECK(importer.getStatusMsg().find("already converted") != std::string::npos);
         CHECK(std::string(importer.getInspectionResult().archArg()) == "sd15");
         CHECK(!fs::exists(dir / "venv"));                 // no Python environment was touched
         // Done means in the model list: the import added it, with the export's
@@ -1607,7 +1638,7 @@ void testImporterEndState(const fs::path& tmp) {
         const fs::path out2 = dir / "models" / "second";
         fs::create_directories(out2);
         import_plan::writeFingerprint(out2, import_plan::fingerprintOf(ckpt2)).orThrow();
-        { std::ofstream(out2 / "model.json") << R"({"type":"sdxl","capabilities":{}})"; }
+        { std::ofstream(out2 / "model.json") << R"({"format":2,"type":"sdxl","capabilities":{}})"; }
         const auto writable = fs::status(dir / "models").permissions();
         fs::permissions(dir / "models", fs::perms::owner_read | fs::perms::owner_exec);
         importer.start(ckpt2, "auto");
@@ -1639,11 +1670,19 @@ void testRegistry(const fs::path& tmp) {
     const fs::path regPath = tmp / "registry.json";
     const fs::path good    = tmp / "good_model";
     fs::create_directories(good);
-    { std::ofstream(good / "model.json") << R"({"capabilities":{"lora_compatible":false,"hires_capable":true}})"; }
+    { std::ofstream(good / "model.json")
+          << R"({"format":2,"capabilities":{"lora_compatible":false,"hires_capable":true}})"; }
+    // Two of before the engine: an ONNX export, and a folder with no model.json.
+    const fs::path onnxModel = tmp / "onnx_model";
+    fs::create_directories(onnxModel);
+    { std::ofstream(onnxModel / "model.json") << R"({"type":"sdxl","capabilities":{"hires_capable":true}})"; }
+    fs::create_directories(tmp / "bare_model");
 
     nlohmann::json j;
     j["models"] = nlohmann::json::array({
         {{"id", 5}, {"name", nullptr}},                                              // malformed
+        {{"id", "onnx"}, {"name", "Onnx one"}, {"arch", "sdxl"}, {"onnxPath", onnxModel.string()}},
+        {{"id", "bare"}, {"arch", "sd15"}, {"onnxPath", (tmp / "bare_model").string()}},
         {{"id", "gone"}, {"name", "Gone"}, {"arch", "sdxl"}, {"onnxPath", (tmp / "gone").string()}},
         {{"id", "good"}, {"name", "Good"}, {"arch", "sd15"}, {"onnxPath", good.string()}},
         {{"id", "good"}, {"name", "Dup"},  {"arch", "sd15"}, {"onnxPath", good.string()}},
@@ -1665,27 +1704,52 @@ void testRegistry(const fs::path& tmp) {
         if (!reg.list().empty()) {
             const auto& c = reg.list()[0].capabilities;
             CHECK(!c.loraCompatible && c.hiresCapable && !c.pixelHiresCapable);
-            CHECK(!c.vaeEncoderAvailable);   // no vae_encoder.onnx on disk
+            CHECK(c.vaeEncoderAvailable);    // as model.json says (absent: true); no file is looked for
         }
+        // The models of before the engine: not listed, not missing, said apart,
+        // never forgotten (their folders are there).
+        CHECK(!reg.exists("onnx") && !reg.exists("bare") && reg.outdated().size() == 2);
+        if (reg.outdated().size() == 2) {
+            CHECK(reg.outdated()[0].id == "onnx" && reg.outdated()[0].name == "Onnx one"
+                  && reg.outdated()[0].path == onnxModel);
+            CHECK(reg.outdated()[1].id == "bare" && reg.outdated()[1].name == "bare");
+        }
+        CHECK(!reg.forget("onnx"));
 
         // Adding a model must not erase the entry whose directory is merely missing.
         const fs::path second = tmp / "second_model";
-        fs::create_directories(second);
+        engineFolder(second, "sdxl");
         ImportedModel m;
         m.id = "second"; m.name = "Second"; m.arch = "sdxl"; m.onnxPath = second;
         reg.add(m);
     }
     {
         const auto saved = nlohmann::json::parse(std::ifstream(regPath));
-        bool hasGone = false;
-        for (const auto& e : saved["models"])
+        bool hasGone = false, hasOnnx = false;
+        for (const auto& e : saved["models"]) {
             if (e.contains("id") && e["id"].is_string() && e["id"] == "gone") hasGone = true;
-        CHECK(hasGone);
+            if (e.contains("id") && e["id"].is_string() && e["id"] == "onnx") hasOnnx = true;
+        }
+        CHECK(hasGone && hasOnnx);   // an add() keeps both in the file
 
-        fs::create_directories(tmp / "gone");          // the share comes back
+        engineFolder(tmp / "gone", "sdxl");            // the share comes back
         ImportedModelRegistry reg(regPath);
         CHECK(reg.exists("gone") && reg.exists("good") && reg.exists("second"));
-        CHECK(reg.missing().empty());
+        CHECK(reg.missing().empty() && reg.outdated().size() == 2);
+        // Its file imported again: the folder is the engine's, the entry
+        // written over, and it is a model of the list under the same id.
+        { std::ofstream(onnxModel / "model.json") << R"({"format":2,"type":"sdxl","capabilities":{}})"; }
+        ImportedModel again;
+        again.id = "onnx"; again.name = "onnx"; again.arch = "sdxl"; again.onnxPath = onnxModel;
+        reg.add(again);
+        CHECK(reg.exists("onnx") && reg.outdated().size() == 1 && reg.outdated()[0].id == "bare");
+        const ImportedModelRegistry reread(regPath);
+        CHECK(reread.exists("onnx") && reread.outdated().size() == 1);
+        int onnxEntries = 0;
+        const auto savedAgain = nlohmann::json::parse(std::ifstream(regPath));
+        for (const auto& e : savedAgain["models"])
+            if (e.contains("id") && e["id"].is_string() && e["id"] == "onnx") ++onnxEntries;
+        CHECK(onnxEntries == 1);
     }
 
     // Paths under the registry directory are stored relative to it, so the
@@ -1721,7 +1785,7 @@ void testRegistry(const fs::path& tmp) {
 
         // A model outside the registry directory keeps its absolute path.
         const fs::path outside = tmp / "outside_model";
-        fs::create_directories(outside);
+        engineFolder(outside);
         ImportedModel m;
         m.id = "outside"; m.name = "Outside"; m.arch = "sd15"; m.onnxPath = outside;
         reg.add(m);
@@ -1773,9 +1837,9 @@ void testRegistry(const fs::path& tmp) {
     // registered by one is still there after the other registers one.
     {
         const fs::path shared = tmp / "shared_registry";
-        fs::create_directories(shared / "one");
-        fs::create_directories(shared / "two");
-        fs::create_directories(shared / "three");
+        engineFolder(shared / "one");
+        engineFolder(shared / "two");
+        engineFolder(shared / "three");
         const auto model = [&](const std::string& id) {
             ImportedModel m;
             m.id = id; m.name = id; m.arch = "sd15"; m.onnxPath = shared / id;
@@ -1804,18 +1868,20 @@ void testRegistry(const fs::path& tmp) {
             import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors", {}}).orThrow();
             std::ofstream(lost / id / "model.json") << modelJson;
         };
-        exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");
-        exported("sd_two",   R"({"type":"sd15","capabilities":{}})");
-        exported("halfway",  R"({"type":"sd15"})");                 // the export did not end
+        exported("xl_one",   R"({"format":2,"type":"sdxl","capabilities":{"lora_compatible":false}})");
+        exported("sd_two",   R"({"format":2,"type":"sd15","capabilities":{}})");
+        exported("halfway",  R"({"format":2,"type":"sd15"})");      // the import did not end
+        exported("of_before", R"({"type":"sd15","capabilities":{}})");   // an ONNX export: not listed again
         // Imported from the command line: no fingerprint, a '.' in its name.
         fs::create_directories(lost / "cli-v1.1");
-        std::ofstream(lost / "cli-v1.1" / "model.json") << R"({"type":"sdxl","capabilities":{}})";
+        std::ofstream(lost / "cli-v1.1" / "model.json") << R"({"format":2,"type":"sdxl","capabilities":{}})";
         { std::ofstream(lost / "registry.json") << "{ cut"; }
 
         ImportedModelRegistry reg(lost / "registry.json");
         CHECK(reg.unreadable() && reg.list().empty());
         CHECK(reg.rebuildFromFolders() == std::vector<std::string>({"cli-v1.1", "sd_two", "xl_one"}));
         CHECK(reg.exists("xl_one") && reg.exists("sd_two") && reg.exists("cli-v1.1") && !reg.exists("halfway"));
+        CHECK(!reg.exists("of_before") && reg.outdated().empty());
         for (const auto& m : reg.list()) {
             CHECK(m.arch == (m.id == "sd_two" ? "sd15" : "sdxl") && m.name == m.id);
             CHECK(!m.importedAt.empty() && m.capabilities.loraCompatible == (m.id != "xl_one"));
@@ -1840,7 +1906,7 @@ void testModelStoreRepair(const fs::path& tmp) {
     fs::create_directories(cnets);
     const auto finished = [](const fs::path& dir, const char* type) {
         fs::create_directories(dir);
-        std::ofstream(dir / "model.json") << R"({"type":")" << type << R"(","capabilities":{}})";
+        std::ofstream(dir / "model.json") << R"({"format":2,"type":")" << type << R"(","capabilities":{}})";
     };
     finished(managed / "alpha", "sd15");
     // A replacement that died between its two renames: the model is only in
@@ -1954,24 +2020,30 @@ void testImportView() {
         return out;
     };
 
-    // Before a run: five steps waiting; four for a ControlNet (no check of the model).
+    // Before a run: three steps waiting (a model is converted, each part
+    // checked as it is saved); four for a ControlNet (exported, then validated).
     Facts idle;
-    CHECK(marks(idle) == std::vector<Mark>(5, Mark::Waiting));
+    CHECK(marks(idle) == std::vector<Mark>(3, Mark::Waiting));
+    CHECK(import_view::steps(idle).back().name == "Convert");
     Facts net;
     net.controlNet = true;
     CHECK(import_view::steps(net).size() == 4 && import_view::steps(net).back().name == "Validate the files");
+    CHECK(import_view::steps(net)[2].name == "Export");
 
     // Running: those before done, the one it is in lit, the export's step said.
     Facts exporting;
     exporting.state       = State::Exporting;
     exporting.exportStep  = 3;
-    exporting.exportTotal = 5;
+    exporting.exportTotal = 4;
     exporting.exportName  = "UNet";
-    CHECK((marks(exporting) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Now, Mark::Waiting, Mark::Waiting}));
-    CHECK(import_view::steps(exporting)[2].detail == "UNet 3 of 5");
-    CHECK(import_view::runningLine(exporting) == "Export, UNet 3 of 5");
+    CHECK((marks(exporting) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Now}));
+    CHECK(import_view::steps(exporting)[2].detail == "UNet 3 of 4");
+    CHECK(import_view::runningLine(exporting) == "Convert, UNet 3 of 4");
     exporting.exportTotal = 0;
-    CHECK(import_view::steps(exporting)[2].detail.empty() && import_view::runningLine(exporting) == "Export");
+    CHECK(import_view::steps(exporting)[2].detail.empty() && import_view::runningLine(exporting) == "Convert");
+    exporting.controlNet = true;
+    CHECK(import_view::runningLine(exporting) == "Export");
+    CHECK((marks(exporting) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Now, Mark::Waiting}));
     Facts python;
     python.state = State::SettingUpPython;
     CHECK(import_view::runningLine(python) == "Set up Python" && import_view::endTitle(python).empty());
@@ -1979,7 +2051,7 @@ void testImportView() {
     // Done: all done; the end says where it is.
     Facts done;
     done.state = State::Done;
-    CHECK(marks(done) == std::vector<Mark>(5, Mark::Done));
+    CHECK(marks(done) == std::vector<Mark>(3, Mark::Done));
     CHECK(import_view::endTitle(done) == "Imported: it is in the model list" && import_view::runningLine(done).empty());
     done.controlNet = true;
     CHECK(marks(done) == std::vector<Mark>(4, Mark::Done) && import_view::endTitle(done) == "Imported: it is in the guides");
@@ -1987,13 +2059,16 @@ void testImportView() {
     // Failed or cancelled: the step it stopped in is marked, not guessed.
     Facts failed;
     failed.state   = State::Failed;
-    failed.stopped = State::Validating;
-    CHECK((marks(failed) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Done, Mark::Failed, Mark::Waiting}));
+    failed.stopped = State::Exporting;
+    CHECK((marks(failed) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Failed}));
+    failed.controlNet = true;
+    failed.stopped    = State::Validating;
+    CHECK((marks(failed) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Done, Mark::Failed}));
     CHECK(import_view::endTitle(failed) == "The import failed");
     Facts cancelled;
     cancelled.state   = State::Cancelled;
     cancelled.stopped = State::SettingUpPython;
-    CHECK((marks(cancelled) == std::vector<Mark>{Mark::Done, Mark::Cancelled, Mark::Waiting, Mark::Waiting, Mark::Waiting}));
+    CHECK((marks(cancelled) == std::vector<Mark>{Mark::Done, Mark::Cancelled, Mark::Waiting}));
     CHECK(import_view::endTitle(cancelled) == "Stopped.");   // before the export: nothing to resume
     // During the export: what the next import of the file does (QA pass 44).
     cancelled.stopped = State::Exporting;
@@ -2009,21 +2084,12 @@ void testImportView() {
     refused.state = State::Failed;
     CHECK(marks(refused)[0] == Mark::Failed);
 
-    // The checks of the model, under the last step, a warning or a failure marked.
-    Facts verifying;
-    verifying.state  = State::Verifying;
-    verifying.checks = {{"unet", ModelImporter::VerifyCheck::Status::Ok, "fine"},
-                        {"vae_decoder", ModelImporter::VerifyCheck::Status::Warn, "slow"},
-                        {"text_encoder", ModelImporter::VerifyCheck::Status::Fail, "NaN"},
-                        {"vae_encoder", ModelImporter::VerifyCheck::Status::Skip, ""}};
-    const std::vector<import_view::Check> checks = import_view::steps(verifying)[4].checks;
-    CHECK(checks.size() == 4);
-    if (checks.size() == 4) {
-        CHECK(checks[0].status == "OK" && !checks[0].bad && checks[0].detail == "fine");
-        CHECK(checks[1].status == "Warning" && checks[1].bad);
-        CHECK(checks[2].status == "Failed" && checks[2].bad);
-        CHECK(checks[3].status == "Skipped" && !checks[3].bad);
-    }
+    // Stopped in a phase the list does not show (a model has no "Validate the
+    // files"): marked on its last step, never shown as all done.
+    Facts late;
+    late.state   = State::Failed;
+    late.stopped = State::Validating;
+    CHECK((marks(late) == std::vector<Mark>{Mark::Done, Mark::Done, Mark::Failed}));
 
     // What a file is, and why it is not imported here.
     SafetensorsInfo xl;

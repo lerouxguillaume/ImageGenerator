@@ -85,8 +85,8 @@ void repairAtStart(const std::filesystem::path& managedDir, const std::filesyste
         for (const std::string& id : import_plan::foldersLeftOut(managedDir))
             if (!registry.exists(id))
                 Logger::warn("Import: the folder " + id + " is not registered again (its model.json "
-                             "is not whole: the export did not end, or the type is not SD 1.5 / SDXL); "
-                             "import its file again to list it");
+                             "is not whole: the import did not end, it was made by an earlier version of "
+                             "the app, or the type is not SD 1.5 / SDXL); import its file again to list it");
     } catch (const std::exception& ex) {
         Logger::error(std::string("Import: the model list could not be rebuilt: ") + ex.what());
     }

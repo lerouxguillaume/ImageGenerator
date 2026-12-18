@@ -28,7 +28,7 @@ const char* phaseOf(State s) {
     switch (s) {
         case State::Analyzing:       return "Analyze";
         case State::SettingUpPython: return "Python environment";
-        case State::Exporting:       return "Export ONNX";
+        case State::Exporting:       return "Convert";   // a ControlNet: its export to ONNX
         case State::Validating:      return "Validate";
         case State::Verifying:       return "Verify";
         default:                     return "";

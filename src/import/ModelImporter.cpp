@@ -34,12 +34,15 @@ static std::string localDateTime() {
 
 // ── Constructor / destructor ──────────────────────────────────────────────────
 
-// The ids of the registry: a directory of one of them is never wiped, whatever
-// state it is in (import_plan::planImport). Read at each import, on its thread.
+// The ids of the registry, those of the models of before the engine included
+// (their folders are there): a directory of one of them is never wiped,
+// whatever state it is in (import_plan::planImport). Read at each import, on
+// its thread.
 std::vector<std::string> ModelImporter::registeredIds() const {
     const ImportedModelRegistry registry(managedModelsDir_ / "registry.json");
     std::vector<std::string> ids;
     for (const ImportedModel& m : registry.list()) ids.push_back(m.id);
+    for (const MissingModel& m : registry.outdated()) ids.push_back(m.id);
     return ids;
 }
 
@@ -276,8 +279,8 @@ bool ModelImporter::registerModel(const std::string& id, const std::filesystem::
         return true;
     } catch (const std::exception& e) {
         Logger::error("Failed to register imported model '" + id + "': " + e.what());
-        setStatus("The model is exported but could not be added to the model list: " + std::string(e.what())
-                  + ". Import the same file again to add it (nothing is exported again).");
+        setStatus("The model is converted but could not be added to the model list: " + std::string(e.what())
+                  + ". Import the same file again to add it (nothing is converted again).");
         appendLog("Not added to the model list: " + std::string(e.what()));
         endRun(State::Failed);
         return false;
@@ -397,15 +400,15 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     // list (the app closed before it was registered, or the registry was lost):
     // there is nothing to export: it is added to the list.
     if (plan.mode == import_plan::Mode::AlreadyExported) {
-        appendLog("This file is already exported in " + outDir.string()
-                  + " and was not in the model list: adding it, nothing is exported again.");
+        appendLog("This file is already converted in " + outDir.string()
+                  + " and was not in the model list: adding it, nothing is converted again.");
         {
             std::lock_guard lk(dataMutex_);
             exportLogPath_ = outDir / "export.log";
         }
         if (!registerModel(id, outDir)) return;
         state_ = State::Done;
-        setStatus("Import complete: " + id + " (already exported, added to the model list)");
+        setStatus("Import complete: " + id + " (already converted, added to the model list)");
         return;
     }
 
@@ -449,7 +452,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
 
     // 4. Run export script ────────────────────────────────────────────────────
     state_ = State::Exporting;
-    setStatus("Exporting…");
+    setStatus(isControlNet ? "Exporting…" : "Converting…");
 
     const std::filesystem::path pythonPath = pyEnv.pythonPath();
     const std::filesystem::path scriptPath = scriptsDir_ / "import_model.py";
@@ -557,7 +560,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
                 setStatus("Analyzing…");
                 break;
             case import_plan::ScriptStep::Exporting:
-                setStatus("Exporting…");
+                setStatus(isControlNet ? "Exporting…" : "Converting…");
                 break;
             case import_plan::ScriptStep::Validating:
                 state_ = State::Validating;
@@ -602,11 +605,11 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
 
     if (task_.cancelRequested()) { endRun(State::Cancelled); return; }
     if (exitCode != 0) {
-        // The reason, not only the exit code: "Export failed (exit 1)" alone
+        // The reason, not only the exit code: "Import failed (exit 1)" alone
         // sent the user to export.log for every failure, and it used to replace
         // the script's own ERROR: message.
         const std::string& reason = !scriptError.empty() ? scriptError : lastOutputLine;
-        std::string msg = "Export failed (exit " + std::to_string(exitCode) + ")";
+        std::string msg = "Import failed (exit " + std::to_string(exitCode) + ")";
         msg += reason.empty() ? "." : ": " + reason;
         setStatus(msg);
         appendLog("Full log: " + exportLogPath.string());

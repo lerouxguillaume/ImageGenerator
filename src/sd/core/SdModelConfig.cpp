@@ -43,6 +43,10 @@ static failure::Result<ModelConfig> configOf(const std::string& modelDir, bool s
         const auto known = modelfamily::fromId(type);
         if (!known) throw std::runtime_error("unsupported model type \"" + type + "\"");
         const ModelFamily& family = modelfamily::of(*known);
+        if (const auto format = j.find("format"); format != j.end()) {
+            if (!format->is_number_integer()) throw std::runtime_error("\"format\" is not a number");
+            cfg.format = format->get<int>();
+        }
         cfg.type    = family.type;
         cfg.image_w = family.nativeSide;
         cfg.image_h = family.nativeSide;

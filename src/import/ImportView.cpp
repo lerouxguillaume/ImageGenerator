@@ -6,8 +6,16 @@ namespace {
 
 using State = ModelImporter::State;
 
+// A model is converted and each part checked as it is saved: three steps. A
+// ControlNet is still exported to ONNX, and its files validated after: four.
+// "Check the model" is the place of a check by a run, which no import makes
+// since the conversion (the engine's, roadmap_engine.md step 2): the importer
+// keeps its state and its checks for it, and no list shows it.
 constexpr const char* kNames[] = {"Analyze the file", "Set up Python", "Export", "Validate the files",
                                   "Check the model"};
+constexpr int kConvertAt = 2;
+
+const char* nameOf(int i, bool controlNet) { return i == kConvertAt && !controlNet ? "Convert" : kNames[i]; }
 
 // The place of a phase in the list; -1 for a state that is not one.
 int indexOf(State s) {
@@ -42,7 +50,7 @@ std::string exportDetail(const Facts& f) {
 }  // namespace
 
 std::vector<Step> steps(const Facts& f) {
-    const int count = f.controlNet ? 4 : 5;
+    const int count = f.controlNet ? 4 : 3;
     int       at    = -1;
     Mark      there = Mark::Now;
     if (f.state == State::Done) at = count;
@@ -52,14 +60,16 @@ std::vector<Step> steps(const Facts& f) {
     // Failed before any phase (another import holds the lock): the first is
     // where it stopped.
     if (at < 0 && (f.state == State::Failed || f.state == State::Cancelled)) at = 0;
+    // Stopped in a phase this list does not show: its last step.
+    if (at >= count && f.state != State::Done) at = count - 1;
 
     std::vector<Step> out;
     for (int i = 0; i < count; ++i) {
         Step step;
-        step.name = kNames[i];
+        step.name = nameOf(i, f.controlNet);
         step.mark = at < 0 ? Mark::Waiting : i < at ? Mark::Done : i == at ? there : Mark::Waiting;
-        if (i == 2 && step.mark != Mark::Waiting && step.mark != Mark::Done) step.detail = exportDetail(f);
-        if (i == 4)
+        if (i == kConvertAt && step.mark != Mark::Waiting && step.mark != Mark::Done) step.detail = exportDetail(f);
+        if (i == 4)   // not reached while no list has that step
             for (const ModelImporter::VerifyCheck& c : f.checks) step.checks.push_back(checkOf(c));
         out.push_back(std::move(step));
     }
@@ -93,8 +103,8 @@ std::string whyNotFile(bool chosen, const SafetensorsInfo& info) {
 std::string runningLine(const Facts& f) {
     const int at = indexOf(f.state);
     if (at < 0) return {};
-    const std::string detail = at == 2 ? exportDetail(f) : std::string();
-    return std::string(kNames[at]) + (detail.empty() ? "" : ", " + detail);
+    const std::string detail = at == kConvertAt ? exportDetail(f) : std::string();
+    return std::string(nameOf(at, f.controlNet)) + (detail.empty() ? "" : ", " + detail);
 }
 
 std::string endTitle(const Facts& f) {

@@ -657,6 +657,12 @@ void testListOutput() {
                       "pixelHires: no\n");
         CHECK(listing::lines(doc).find("folder: models/imported/anything_v5") != std::string::npos);
         CHECK(listing::models({}).at("items").empty() && listing::lines(listing::models({})).empty());
+        // Not listed, each with why: a folder that is gone, a model of before the engine.
+        const Json left = listing::models({a}, {{"g", "Gone", "models/imported/g"}}, {{"o", "Old one", "models/imported/o"}});
+        CHECK(left.at("items").size() == 1 && left.at("notListed").size() == 2);
+        CHECK(left.at("notListed")[0].at("name") == "Gone");
+        CHECK(left.at("notListed")[1].at("name") == "Old one"
+              && left.at("notListed")[1].at("reason") == "imported by an earlier version of the app: import its file again");
     }
 
     // LoRAs: the name --lora takes, the words, the files left out.

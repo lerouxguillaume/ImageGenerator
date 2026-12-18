@@ -1,5 +1,6 @@
 #include "ImportedModelRegistry.hpp"
 #include "ImportPlan.hpp"
+#include "../family/ModelFormat.hpp"
 #include "../platform/JsonFileIO.hpp"
 #include "../managers/Logger.hpp"
 
@@ -47,6 +48,7 @@ void ImportedModelRegistry::refreshFromDisk() {
     models_     = std::move(onDisk.models_);
     unresolved_ = std::move(onDisk.unresolved_);
     missing_    = std::move(onDisk.missing_);
+    outdated_   = std::move(onDisk.outdated_);
     unreadable_ = false;
 }
 
@@ -63,6 +65,7 @@ void ImportedModelRegistry::add(const ImportedModel& model) {
                && j["id"].get<std::string>() == model.id;
     });
     std::erase_if(missing_, [&](const MissingModel& m) { return m.id == model.id; });
+    std::erase_if(outdated_, [&](const MissingModel& m) { return m.id == model.id; });
     // Stamp the import date here, in memory: save() only fills a missing date in
     // the file, so an entry left undated in this long-lived object was given a
     // new "now" by every later save (two models imported in one session ended
@@ -149,6 +152,8 @@ std::string ImportedModelRegistry::storedPath(const std::filesystem::path& p) co
 
 // ── Persistence ───────────────────────────────────────────────────────────────
 
+// The engine's format has no file per capability: its model.json says all
+// (the VAE's folder holds the encoder with the decoder).
 static ModelCapabilities loadCapabilities(const std::filesystem::path& onnxPath) {
     ModelCapabilities caps;
     std::ifstream f(onnxPath / "model.json");
@@ -169,8 +174,6 @@ static ModelCapabilities loadCapabilities(const std::filesystem::path& onnxPath)
             }
         } catch (...) {}   // NOLINT(bugprone-empty-catch): a model.json that cannot be read leaves the defaults
     }
-    caps.vaeEncoderAvailable =
-        caps.vaeEncoderAvailable && std::filesystem::exists(onnxPath / "vae_encoder.onnx");
     return caps;
 }
 
@@ -233,6 +236,16 @@ void ImportedModelRegistry::load() {
                 unresolved_.push_back(entry.dump());
                 continue;
             }
+            // A model of before the engine: not one this app runs. Kept in the
+            // file like a missing one, and said (the Models page, `list`).
+            if (import_plan::modelFormat(m.onnxPath) != model_format::kEngine) {
+                Logger::warn("ImportedModelRegistry: model '" + (m.name.empty() ? m.id : m.name)
+                             + "' was imported by an earlier version of the app (ONNX): import its file again. "
+                             + m.onnxPath.string());
+                outdated_.push_back({m.id, m.name.empty() ? m.id : m.name, m.onnxPath});
+                unresolved_.push_back(entry.dump());
+                continue;
+            }
             m.capabilities = loadCapabilities(m.onnxPath);
             models_.push_back(std::move(m));
         } catch (const std::exception& ex) {
@@ -245,9 +258,10 @@ void ImportedModelRegistry::load() {
 std::vector<std::string> ImportedModelRegistry::rebuildFromFolders() {
     std::vector<std::string> added;
     for (const import_plan::FinishedExport& found : import_plan::finishedExports(registryDir())) {
+        const auto sameId = [&](const MissingModel& m) { return m.id == found.id; };
         const bool known = exists(found.id)
-            || std::any_of(missing_.begin(), missing_.end(),
-                           [&](const MissingModel& m) { return m.id == found.id; });
+            || std::any_of(missing_.begin(), missing_.end(), sameId)
+            || std::any_of(outdated_.begin(), outdated_.end(), sameId);
         if (known) continue;
         ImportedModel m;
         m.id           = found.id;

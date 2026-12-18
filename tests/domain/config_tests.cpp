@@ -847,6 +847,12 @@ void testModelConfig(const fs::path& tmp) {
         CHECK(!c.unetChecked);   // no verification block: not known to work
     }
 
+    // The format: an ONNX export names none; the conversion's says 2 (the
+    // pipeline refuses it until the engine runs); not a number is refused.
+    CHECK(load().format == 1);
+    write(R"({"format": 2, "type": "sdxl", "capabilities": {}})");
+    CHECK(load().format == 2 && load().type == ModelType::SDXL);
+
     // The UNet counts as checked only when the import recorded a passed forward
     // pass. The old unconditional "verified": true proves nothing, and a malformed
     // block reads as "not checked" instead of making the model unloadable.
@@ -867,7 +873,8 @@ void testModelConfig(const fs::path& tmp) {
     // Present but unusable: an error naming the file, never a silent SD 1.5 guess.
     for (const char* bad : {R"({"type": "sdxl", )", "", "[]", R"({"type": 5})",
                             R"({"type": "flux"})", R"({"type": "sdxl", "vae_scaling_factor": "x"})",
-                            R"({"type": "sdxl", "capabilities": {"hires_capable": "yes"}})"}) {
+                            R"({"type": "sdxl", "capabilities": {"hires_capable": "yes"}})",
+                            R"({"type": "sdxl", "format": "2"})"}) {
         write(bad);
         std::string msg;
         try { load(); } catch (const std::exception& e) { msg = e.what(); }

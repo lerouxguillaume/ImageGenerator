@@ -30,7 +30,8 @@ std::string listNames();   // "models, loras, ..."
 
 // A model of a family this version does not run is listed with "runs": false;
 // one whose folder is missing (deleted, a share not mounted) is not listed.
-Json models(const std::vector<ImportedModel>& registered, const std::vector<MissingModel>& missing = {});
+Json models(const std::vector<ImportedModel>& registered, const std::vector<MissingModel>& missing = {},
+            const std::vector<MissingModel>& outdated = {});
 Json loras(const lora_catalog::Catalog& catalog);
 Json controlNets(const std::vector<controlnet::Entry>& entries);
 // `chosenId`: the upscaler of the settings; the one a run takes is "inUse".

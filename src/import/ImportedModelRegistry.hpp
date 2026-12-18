@@ -19,7 +19,9 @@ struct ImportedModel {
     ModelCapabilities     capabilities; // populated from model.json at load time
 };
 
-// A registered model that list() leaves out because its directory is not there.
+// A registered model that list() leaves out: its directory is not there
+// (missing()), or it holds a model of the format of before the engine
+// (outdated()).
 struct MissingModel {
     std::string           id;
     std::string           name;   // display name (the id when the entry has none)
@@ -51,6 +53,12 @@ public:
     // not mounted). They stay in registry.json; the UI says they are unavailable
     // rather than letting them vanish from the list.
     const std::vector<MissingModel>& missing() const { return missing_; }
+    // Registered models whose folder is there and is not of the format this
+    // app runs (import_plan::modelFormat: an ONNX export of before the
+    // engine). Left out of list(), kept in registry.json; importing the file
+    // again replaces the folder and lists the model under the same id. Never
+    // forgotten by forget(): the folder is there.
+    const std::vector<MissingModel>& outdated() const { return outdated_; }
     // The file was there and could not be read (not JSON, no "models" list). The
     // list is then empty and the file was copied to `registry.json.corrupt`
     // before anything can write over it.
@@ -83,5 +91,6 @@ private:
     // never silently erases the rest of the user's registry.
     std::vector<std::string>   unresolved_;
     std::vector<MissingModel>  missing_;
+    std::vector<MissingModel>  outdated_;
     bool                       unreadable_ = false;
 };

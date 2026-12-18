@@ -58,8 +58,8 @@ ModelsPage::ModelsPage(Session& session, DiskWatch& disk, ModelChoice& model, Lo
     connect(&disk_, &DiskWatch::detectorsChanged, this, &ModelsPage::stale);
     connect(&disk_, &DiskWatch::upscalersChanged, this, &ModelsPage::stale);
     // The model list's file: read again here too, for the dates, what the
-    // models allow and those whose folder is missing, which the selection
-    // does not keep.
+    // models allow, those whose folder is missing and those of before the
+    // engine, which the selection does not keep.
     connect(&disk_, &DiskWatch::modelsChanged, this, [this] {
         readModels();
         stale();
@@ -78,6 +78,7 @@ void ModelsPage::readModels() {
     const ImportedModelRegistry registry(model_store::registryPath());
     newestFirst_ = registry.listNewestFirst();
     missing_     = registry.missing();
+    outdated_    = registry.outdated();
 }
 
 void ModelsPage::stale() {
@@ -91,7 +92,7 @@ void ModelsPage::make() {
     const models::Entry* current = session_.models.current();
     std::vector<std::string> used;
     for (int row = 0; row < static_cast<int>(loras_.used().size()); ++row) used.push_back(loras_.usedFile(row).toStdString());
-    checkpoints_ = models_page::checkpoints(newestFirst_, missing_, current ? current->id : std::string());
+    checkpoints_ = models_page::checkpoints(newestFirst_, missing_, current ? current->id : std::string(), outdated_);
     loraCards_   = models_page::loras(disk_.loras(), current, used);
     skipped_     = models_page::skippedLoras(disk_.loras());
     guides_      = models_page::guides(disk_.controlNets());

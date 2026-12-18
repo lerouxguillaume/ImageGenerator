@@ -98,6 +98,7 @@ private:
     bool             stale_ = true;
     std::vector<ImportedModel> newestFirst_;
     std::vector<MissingModel>  missing_;
+    std::vector<MissingModel>  outdated_;
     std::vector<models_page::Card> checkpoints_, loraCards_, skipped_, guides_, detectors_, upscalers_;
 };
 

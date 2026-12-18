@@ -9,6 +9,14 @@ its sections, the steps have an order: each needs the ones before it.
 Branch `engine`, made from `qt` on 2026-12-14 and put on `main` on 2026-12-18, once
 the Qt window was merged there: the window is built, and the engine comes under it.
 
+**The branch between two steps** (Guillaume, 2026-12-18: the import switches to the
+engine's format at once, not both formats until the ONNX path goes). Since step 1 the
+app imports and lists models of the engine's format only, and nothing runs them until
+step 2: Generate on one ends with "This model cannot be run yet". A feature is back
+when its step is built. The ONNX path is still whole behind `--model-dir` (the
+commands, the golden harness, the runtime tests), with the ONNX imports of
+`~/sd_models/`: the side-by-side checks run the old path that way.
+
 The engine is not a script: it is a second program of the app, which every image goes
 through. It is built to the same standard as the C++ side: a package of its own, a
 written protocol, tests on every step, lint and type checks in `ctest`.
@@ -225,14 +233,11 @@ the images, under the guard on the Linux box. There is no step of measures befor
 work (removed on 2026-12-18, Guillaume: no figure could reverse the decision): what
 was still estimated is measured at the step it decides, on the engine's own code.
 
-1. **Import**: the checkpoint becomes a diffusers fp16 folder (`save_pretrained`, from
-   safetensors, or from a pickle read with `weights_only=True`) under
-   `models/imported/<id>/`; the precision of each part (text encoders, UNet, VAE) is a
-   rule of the import, written in `model.json` (the VAE's from `force_upcast` and an
-   fp16-fix VAE; the text encoders' fp32 unless SD 1.5's in fp16 gives the same
-   image, compared here: fp32 was needed on the ONNX route); `model.json` gets a format version; the
-   registry refuses an ONNX model. Measured: the load of an SDXL model from its folder
-   (51 s + 9 s from the single file).
+1. **Import**: built on 2026-12-18 (`scripts/convert_checkpoint.py`; what it checks
+   and the layout of `model.json` are in `docs/import.md`). Left: nothing but what the
+   later steps name. The ControlNet import is still the ONNX export (step 6), so the
+   export scripts and the ONNX packages stay until step 8; a pickle (`.ckpt`) is not
+   read (the window takes `.safetensors` only).
 2. **The engine's skeleton**: the `engine/` package, the protocol and its versions,
    the environment check, the channel (`Subprocess` with stdin and the extra pipe),
    start, ready, load and release a model, txt2img on SD 1.5 and SDXL with DPM++ 2M,
@@ -240,7 +245,23 @@ was still estimated is measured at the step it decides, on the engine's own code
    `sd::Pipeline`; `generate` runs through it. The tests of the toy model, the client
    against the fake engine, and the Python checks in `ctest` come with it.
    Measured: torch's import in a fresh process, the engine's RAM at rest, the first
-   image with cuDNN's autotune on and off (which sets it).
+   image with cuDNN's autotune on and off (which sets it); the load of an SDXL model
+   from its folder (51 s + 9 s from the single file); SD 1.5's text encoder in fp16
+   against fp32 on the same image (fp32 was needed on the ONNX route), and the VAE in
+   fp16 on each model at hand: `model.json` says fp32 for the text encoders and fp16
+   for the VAE, both stored in fp32 so that the answer needs no new import.
+   `scripts/convert_checkpoint.py` and its tests (`tests/scripts/test_convert_checkpoint.py`)
+   move into the package, with what they take from `scripts/export_env.py` and
+   `shipped_configs.py`: step 1 left them in `scripts/` because the package is made here
+   (Guillaume, 2026-12-18).
+   Decided here too, left open by step 1:
+   - the check of an import by a run. The conversion runs nothing; the importer keeps
+     its `Verifying` state and its checks (`ModelImporter::VerifyCheck`, the dormant
+     fifth step of `import_view`), which no script feeds. Either the import asks the
+     engine for one image's worth of each part, or they are removed.
+   - the Python packages. The engine needs the CUDA build of torch for every image,
+     so "light" and "CUDA" are no longer a choice of the user's (`PythonEnvPlan`, the
+     row of Settings, which says for now that CUDA is what a training runs on).
 3. **Windows, a first run**: the cross-build, the engine started from the app on the
    box, one image of SD 1.5 and SDXL, a cancel, a crash: process, pipes, paths with
    accents, the antivirus, the start time on Windows and step 2's figures there,

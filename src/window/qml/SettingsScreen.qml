@@ -114,7 +114,7 @@ Item {
             SettingRow {
                 visible: page.settings.pythonShown
                 label: "Python packages"
-                note: "What an import checks a model with"
+                note: "What a training runs on"
                 Item {
                     width: parent.width
                     height: Math.max(state.height, buttons.height)

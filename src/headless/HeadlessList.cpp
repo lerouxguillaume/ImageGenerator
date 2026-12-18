@@ -37,7 +37,7 @@ int runList(int argc, char** argv) {
             const ImportedModelRegistry registry(from);
             if (registry.unreadable())
                 throw BadCommandLine("the model list cannot be read: " + from.string());
-            document = listing::models(registry.list(), registry.missing());
+            document = listing::models(registry.list(), registry.missing(), registry.outdated());
         } else {
             document = listing::models({});
         }

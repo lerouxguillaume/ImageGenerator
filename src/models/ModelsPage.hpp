@@ -39,10 +39,11 @@ struct Card {
 };
 
 // The checkpoints of the list, newest first (ImportedModelRegistry::
-// listNewestFirst()), then those whose folder is missing. `currentId`: the
-// model of Create.
+// listNewestFirst()), then those of before the engine (`outdated`: imported
+// again from their file, never forgotten), then those whose folder is
+// missing. `currentId`: the model of Create.
 std::vector<Card> checkpoints(const std::vector<ImportedModel>& newestFirst, const std::vector<MissingModel>& missing,
-                              const std::string& currentId);
+                              const std::string& currentId, const std::vector<MissingModel>& outdated = {});
 
 // The LoRAs of the folder; `current`: the model of Create, null without one;
 // `usedFiles`: the file names ticked there.

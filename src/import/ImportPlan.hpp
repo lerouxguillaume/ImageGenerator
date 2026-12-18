@@ -74,10 +74,17 @@ enum class Mode {
                     // registered as it is
 };
 
-// True when the export in `modelDir` ran to its end: `model.json` holds the
-// `capabilities` block, which the script writes last, after the validation and
-// the inference check (`model.json` itself is written before them, so its
-// presence alone does not say that). Never throws.
+// The format `model.json` of a folder says (model_format, src/family/
+// ModelFormat.hpp): kOnnx when it names none, when it cannot be read and when
+// there is no such file, as the exports of before the engine had none. Never
+// throws.
+int modelFormat(const std::filesystem::path& modelDir);
+
+// True when the import in `modelDir` ran to its end, in the format this app
+// runs: `model.json` says the engine's format and holds the `capabilities`
+// block. The conversion writes the file last and whole; an ONNX export of
+// before wrote it early and the block last, and is not "finished" here
+// whatever it holds: it is imported again. Never throws.
 bool exportFinished(const std::filesystem::path& modelDir);
 
 // The family `model.json` of an export says ("sd15" | "sdxl"); "" when it
@@ -143,7 +150,13 @@ struct Plan {
 // Otherwise, by the name the file gives:
 //
 //   <id>/ absent                         → Fresh
-//   fingerprint matches, no model.json   → Resume
+//   fingerprint matches, no model.json   → Resume; but when the folder holds
+//                                          ONNX graphs (an export of before the
+//                                          engine that did not end), nothing of
+//                                          it is of use: WipeAndFresh, and
+//                                          Reimport when the id is in
+//                                          `registeredIds` (replaced whole,
+//                                          never deleted first)
 //   fingerprint matches, model.json      → Reimport; but AlreadyExported when
 //                                          the export is finished
 //                                          (exportFinished()) and the id is not
@@ -289,21 +302,24 @@ ArchRow archRow(const SafetensorsInfo& info);
 
 // ── The import script's PROGRESS: lines ──────────────────────────────────────
 // Where scripts/import_model.py says it is (the <what> of a PROGRESS: line,
-// read by script_protocol::parse). "exporting_sd15", "exporting_sdxl" and
-// "exporting_controlnet" are one step. Other: "done", and a step of a newer
-// script, which moves nothing.
+// read by script_protocol::parse). "converting" (a model) and
+// "exporting_controlnet" are one step. "verifying" is said by no script since
+// the import converts (the check by a run comes back with the engine,
+// roadmap_engine.md step 2). Other: "done", and a step of a newer script, which
+// moves nothing.
 enum class ScriptStep { Analyzing, Exporting, Validating, Verifying, Other };
 constexpr ScriptStep scriptStepOf(std::string_view what) {
     if (what == "analyzing") return ScriptStep::Analyzing;
-    if (what.starts_with("exporting")) return ScriptStep::Exporting;
+    if (what == "converting" || what.starts_with("exporting")) return ScriptStep::Exporting;
     if (what == "validating") return ScriptStep::Validating;
     if (what == "verifying") return ScriptStep::Verifying;
     return ScriptStep::Other;
 }
 
 // ── The export scripts' step lines ───────────────────────────────────────────
-// A step of the export as its script announces it: "[2/4  UNet]" (export_step()
-// in scripts/export_common.py). None for any other line: the numbers must lead
+// A step of the conversion or of an export as its script announces it:
+// "[2/4  UNet]" (convert_checkpoint() in scripts/convert_checkpoint.py,
+// export_step() in scripts/export_common.py). None for any other line: the numbers must lead
 // the line, after the bracket, so that a ratio elsewhere is not a step, and a
 // total over 12 is not one.
 struct ExportStep {

@@ -58,7 +58,7 @@ std::string dayOf(const std::string& iso) {
 }
 
 std::vector<Card> checkpoints(const std::vector<ImportedModel>& newestFirst, const std::vector<MissingModel>& missing,
-                              const std::string& currentId) {
+                              const std::string& currentId, const std::vector<MissingModel>& outdated) {
     std::vector<Card> cards;
     for (const ImportedModel& model : newestFirst) {
         Card card;
@@ -77,6 +77,17 @@ std::vector<Card> checkpoints(const std::vector<ImportedModel>& newestFirst, con
             card.inUse = model.id == currentId;
             if (card.inUse) card.whyNot = "In use in Create.";
         }
+        cards.push_back(std::move(card));
+    }
+    for (const MissingModel& old : outdated) {
+        Card card;
+        card.id     = old.id;
+        card.name   = old.name.empty() ? old.id : old.name;
+        card.kind   = "Imported by an earlier version";
+        card.about  = "This version of the app reads models in another form. Import its file again "
+                      "(Import a model\xe2\x80\xa6): it keeps its name and replaces this one.";
+        card.whyNot = "Import its file again first.";
+        card.faint  = true;
         cards.push_back(std::move(card));
     }
     for (const MissingModel& gone : missing) {

@@ -5,6 +5,7 @@
 #include <string>
 #include "../../enum/enums.hpp"
 #include "../../family/ModelFamily.hpp"
+#include "../../family/ModelFormat.hpp"
 
 namespace sd {
 
@@ -13,6 +14,9 @@ namespace sd {
 // The family's own figures come from its ModelFamily.
 
 struct ModelConfig {
+    // What the folder holds (model_format): ONNX graphs when model.json names
+    // no format. The ONNX pipeline refuses another (SdPipeline, the load).
+    int       format     = model_format::kOnnx;
     ModelType type       = ModelType::SD15;
     int       image_w    = modelfamily::kSd15.nativeSide;
     int       image_h    = modelfamily::kSd15.nativeSide;

@@ -277,6 +277,13 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     }
 
     cfg = loadModelConfig(modelDir).orThrow();
+    // A model the import of this version made: the engine's files, which
+    // nothing runs until the engine is built (roadmap_engine.md, step 2). Said
+    // here: the loader would fail on a text_encoder.onnx that is not there.
+    if (cfg.format != model_format::kOnnx)
+        throw failure::Error(failure::input(
+            "This model cannot be run yet: this build imports models for the new engine, "
+            "which is not built. Nothing is wrong with the model."));
     // An edit on a model that cannot encode an image: said before the load,
     // which can take a minute (the same test as the loader's).
     if (!sources.init.empty()

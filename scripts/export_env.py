@@ -121,6 +121,23 @@ def shipped_config_of(model_file: str) -> str | None:
     return shipped_configs.folder_for(repo_id)
 
 
+def base_config_of(model_file: str) -> tuple[str | None, bool]:
+    """Where the description of a checkpoint's family is taken from: the
+    shipped folder (and True), else the id of the Hugging Face repository
+    diffusers names for it (and False: the local cache, or the network).
+    (None, False) for a file diffusers cannot name from its header."""
+    try:
+        from diffusers.loaders.single_file_utils import fetch_diffusers_config
+        checkpoint = shipped_configs.header_checkpoint(model_file)
+        repo_id = fetch_diffusers_config(checkpoint)["pretrained_model_name_or_path"]
+    except Exception as e:
+        print(f"  Checkpoint family not read from its header ({type(e).__name__}: {e})",
+              flush=True)
+        return None, False
+    shipped = shipped_configs.folder_for(repo_id)
+    return (shipped, True) if shipped is not None else (repo_id, False)
+
+
 def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
                               low_cpu_mem_usage: bool = False):
     """Load a diffusers single-file checkpoint without meta tensor placeholders.

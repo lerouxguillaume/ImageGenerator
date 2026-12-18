@@ -1,7 +1,8 @@
 # Model Import Pipeline
 
-Converts a `.safetensors` checkpoint (or a ControlNet) into the app's ONNX format. The
-app never uses `.safetensors` at runtime. Entry point: Menu → **Import Model** →
+Converts a `.safetensors` checkpoint into the folder the engine reads (one diffusers
+folder per part, `scripts/convert_checkpoint.py`), and a ControlNet into ONNX (until
+the engine runs them too: `roadmap_engine.md`). Entry point: Menu → **Import Model** →
 `ImportModelModal`; the code is `src/import/` and `scripts/import_model.py`.
 
 This file holds the rules that were decided, their reasons and the traps. The states,
@@ -86,9 +87,9 @@ write no pip command anywhere else.
 - **light** (the default): the pins file as pip installs it. 1.1 GB.
 - **cuda**: the same versions with the CUDA build of torch (index `cu132`,
   `pyenv::kTorchCudaIndex`, to change with the torch pin) and `onnxruntime-gpu` in place
-  of `onnxruntime`. 2.1 GB to download, 3.7 GB on disk. In this state `verify_model.py`
-  runs its fp16 UNet and VAE checks on the card, so an import is checked in full, and a
-  LoRA can be trained. Offered on Windows with an NVIDIA card only
+  of `onnxruntime`. 2.1 GB to download, 3.7 GB on disk. In this state a LoRA can be
+  trained. (It was also what let an import check a model on the card; no import runs a
+  model since the conversion.) Offered on Windows with an NVIDIA card only
   (`pyenv::cudaStateOffered`); nothing else was tried.
 
 `.state` in the venv folder is the state **wanted**; the second line of the sentinel is
@@ -144,13 +145,12 @@ state.
 # An import (`ModelImporter`)
 
 One background thread: inspect the file, plan (below), set the environment up, run
-`scripts/import_model.py`, which exports, validates and then runs
-`scripts/verify_model.py`, a real inference check.
+`scripts/import_model.py`, which converts a checkpoint (`convert_checkpoint.py`) or
+exports a ControlNet and validates its files.
 The import registers the model itself, on its own thread, as its last step:
 `Done` means "in the model list", whoever started the import, and nothing the dialog
 does after can drop it. A registry that cannot be written ends the run as `Failed`, the
-export kept (the same file imported again adds it without Python); a hard
-verification failure is `Failed` and nothing is registered. The entry's family is the
+conversion kept (the same file imported again adds it without Python). The entry's family is the
 export's own (`import_plan::exportedArch()`, from `model.json`), not the detection's,
 which is "auto" when the arch was chosen by hand.
 A failed export's status carries the script's `ERROR:` line or its last line;
@@ -193,16 +193,22 @@ has the folder's name as its id), and the id written in the new image is the las
 of the folder's path. An import that named a folder otherwise, or a folder renamed by
 hand with the registry kept, would write a wrong id in images with no error.
 
-`--resume` skips a component only when `<component>.onnx.complete` exists, written as
-the last step of that component: non-empty files also describe a component killed
-halfway.
+`--resume` keeps a part of a model only when its folder is there under its own name
+(`unet/`, `vae/`...): a part is saved as `<part>.tmp` and renamed once it is whole and
+checked, so a part killed halfway is never under that name. For a ControlNet it skips
+a component only when `<component>.onnx.complete` exists.
+
+A folder with ONNX graphs and no `model.json` (an export of before the engine that did
+not end) holds nothing a conversion can keep: it is emptied first, or, when the model
+is in the list, replaced whole through `<id>.staging`.
 
 ## A finished export that is not registered
 
 Registration is a step of its own, so an export can be whole on disk and out of the
-registry. "Finished" is `import_plan::exportFinished()`: `model.json` holds the
-`capabilities` block, written last, after the checks; `model.json` alone is written
-before them.
+registry. "Finished" is `import_plan::exportFinished()`: `model.json` says the engine's
+format (`"format": 2`) and holds the `capabilities` block. The conversion writes the
+file last, whole. An ONNX export of before is never "finished", whatever its
+`model.json` holds.
 
 - Importing the same file again registers it without any Python.
 - A registry that is absent or cannot be read: `model_store::repairAtStart()` (at the
@@ -254,8 +260,7 @@ Same thread and script protocol, with these differences:
   same name **replaces** the ControlNet; there is no `_2`.
 - Always through `<id>.staging`, moved in when complete: `controlnet::scan()` lists
   every folder with a usable `controlnet.json`, so a half-made one must never be there.
-- No Verify step (`verify_model.py` knows only full models): the first run in the app
-  is the test.
+- No check by a run: the first run in the app is the test.
 - Replacing one that exists goes through the replace guard: it may be loaded with the
   model in use.
 - SD 1.5 and SDXL; another family is refused by the export script. A full-size SDXL
@@ -283,6 +288,11 @@ Same thread and script protocol, with these differences:
   that no longer exists falls back on the folder of the same name beside the registry.
 - An entry whose folder is missing is left out of `list()`, kept in the file and
   returned by `missing()`; the Generate screen names it.
+- An entry whose folder is there and is not of the engine's format
+  (`import_plan::modelFormat()`: an ONNX export, or no `model.json`) is left out of
+  `list()` too, kept in the file and returned by `outdated()`. The Models page and
+  `list` say it. Its file imported again is a re-import under the same id: the folder
+  is replaced only once the new one is whole. `forget()` never takes it out.
 - A file that cannot be read gives an empty list and is first copied to
   `registry.json.corrupt` (`.corrupt.2` and so on), like `config.json`.
 - `add()` reads the file again before it saves, so a model registered by a second
@@ -292,25 +302,30 @@ Same thread and script protocol, with these differences:
 
 # `model.json`: what the import writes last
 
-The `capabilities` block (its presence is what "finished" means):
+Written by `convert_checkpoint.model_json()`, once every part is saved:
 
-- `vae_encoder_available`, `lora_compatible`: an absent key reads **true**.
-- `hires_capable` (the UNet and the VAE decoder have dynamic height and width),
-  `pixel_hires_capable` (the VAE encoder too: Pixel hires re-encodes): an absent key
-  reads **false**. A request for Pixel on a static encoder is an error with its cause,
-  never a silent fallback to Latent.
-- `lora_compatible` is measured: at least half of the UNet's base weights are stored as
-  named external initializers with a matching entry in `unet_weights.safetensors`. A
-  file that cannot be inspected leaves it true (fail open: a wrong "not compatible"
-  hides a feature the user cannot turn back on).
-- `verified` is true only when every component's check is `ok`. In the light state the
-  fp16 UNet check is skipped, so false means "not fully checked", not "broken". The app
-  never reads it.
+- `format`: 2, the engine's (`src/family/ModelFormat.hpp`). No such key, or 1: an ONNX
+  export of before, which the app does not list.
+- `type`, `vae_scaling_factor` (read from the saved VAE's config).
+- `parts`: for each part its folder, the precision its file holds (`stored`) and the
+  one the engine runs it at (`run`). The UNet is stored in fp16, as it runs. The VAE
+  and the text encoders are stored in fp32, which loses nothing: what they run at can
+  change without a new import. Their `run` values (VAE fp16, text encoders fp32) wait
+  for the engine's first images to be confirmed (`roadmap_engine.md`, step 2).
+- `capabilities`: the four keys the app read for an ONNX export
+  (`vae_encoder_available`, `lora_compatible`, `hires_capable`, `pixel_hires_capable`),
+  all true: nothing of a size or of a LoRA's names is fixed in these files. An absent
+  key still reads true for the first two and false for the last two.
 
-The `verification` block says what was checked per component (`ok`, `warn`, `skipped`,
-`not_run`). The app reads only `verification.unet` (`sd::ModelConfig::unetChecked`):
-when every image of a run is NaN and the UNet was not checked, the error says the
-export itself may be broken.
+**What the conversion checks, and what it does not.** Each part: every weight of the
+model was in the file (none left unfilled), none is NaN or infinite, a value too large
+for fp16 is refused with its name, and the saved file holds the tensors that were
+built, with their shapes. Nothing is run: a model that converts and makes a wrong
+image is not caught here. That check belongs to the engine.
+
+**Memory.** Each part is read from the file by itself and cast as it is read, so what
+is held is one part at its stored precision (an SDXL UNet: about 5 GB), whatever the
+checkpoint's own precision.
 
 ---
 
@@ -328,10 +343,9 @@ export itself may be broken.
 
 # Invariants
 
-- Never register a model that failed verification; only the importer adds an import to
-  the registry, as its last step before `State::Done`
-- Never treat file / shape validation as proof a model works: `verify_model.py` runs a
-  real forward pass for that
+- Only the importer adds an import to the registry, as its last step before
+  `State::Done`
+- Never treat the conversion's checks as proof a model works: only a run is
 - Never read `getOutputDir()` / `getModelId()` before `State::Done`
 - Never place the venv on a network or shared drive: use `localDataDir()`
 - Never add a ControlNet to the registry, and never export one straight into

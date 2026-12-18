@@ -195,9 +195,9 @@ Nothing here removes or renames a model.
   chosen with **Choose…**, and **Open** shows it in the file manager. A folder that is
   not there is refused with its reason and the one in use stays (Escape puts it back in
   the field). A change is made at once, there is no Save, and the lists are read again.
-- **Python packages** (Windows with an NVIDIA card): what an import checks a model
-  with. **Install CUDA packages** (2.1 GB to download) makes every import check the
-  model on the card, **Back to light** removes them again; each asks first (**Confirm
+- **Python packages** (Windows with an NVIDIA card): what a training runs on.
+  **Install CUDA packages** (2.1 GB to download) lets a LoRA be trained, **Back to
+  light** removes them again; each asks first (**Confirm
   install** / **Confirm, back to light**, or **Not now**). The same as the `python-env`
   command. The change shows in Activity, with Cancel. Neither is offered while an
   import or a training runs.
@@ -295,8 +295,8 @@ Such a command line is refused with a message that says so. What changed with th
 | `canny` | makes the edge image of a photo |
 | `window` | opens the window, as the program without a command does. For testing, `--debug-crash-after MS` crashes it on purpose that long after its first frame, to see what a crash leaves |
 | `gpu-info` | prints what the app reads of the graphics card's memory |
-| `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
-| `import FILE` | imports a checkpoint (SD 1.5, SDXL) or a ControlNet as **Import a model…** of the Models screen does: the Python environment set up when needed, the export, the checks, and the model added to Create's list of models (an open window shows it by itself). It prints each phase, the status line and the export's steps, the checks of the model, then `import OK: <id> in <folder>` or `import FAILED: <why>`. `--controlnets-dir DIR` is where a ControlNet goes (the folder of the settings without it). Ctrl+C cancels it; the same file imported again resumes a first import, and starts a re-import over. A LoRA is refused, as in the window. One import at a time for an app folder: while another Image Generator (a window or a command) imports, it ends at once with `import FAILED: Another import is running in another Image Generator (a window or a command): wait for it to end.`; and no process started meanwhile removes what that import has written (its `.staging` folder) |
+| `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets a LoRA be trained, `light` goes back |
+| `import FILE` | imports a checkpoint (SD 1.5, SDXL) or a ControlNet as **Import a model…** of the Models screen does: the Python environment set up when needed, the conversion, and the model added to Create's list of models (an open window shows it by itself). It prints each phase, the status line and the conversion's steps, then `import OK: <id> in <folder>` or `import FAILED: <why>`. `--controlnets-dir DIR` is where a ControlNet goes (the folder of the settings without it). Ctrl+C cancels it; the same file imported again resumes a first import, and starts a re-import over. A LoRA is refused, as in the window. One import at a time for an app folder: while another Image Generator (a window or a command) imports, it ends at once with `import FAILED: Another import is running in another Image Generator (a window or a command): wait for it to end.`; and no process started meanwhile removes what that import has written (its `.staging` folder) |
 | `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--loras-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START` and a line that says what `--replace` would take (`The name "..." is taken: --replace replaces the LoRA and removes the files of its training.`); with `--replace` the earlier training's files go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--loras-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not, except a card that other programs use, which needs `--allow-busy-card`), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
 | `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--loras-dir` and `--config` as for `train start` |
 | `train delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--loras-dir` and `--config` as for `train start` |
@@ -812,10 +812,12 @@ same. As soon as the file is chosen the page says what it is; a LoRA is not impo
 cannot be read as a model is refused with why. The first import sets up a Python
 environment by itself, which takes a while and needs the network. After that an import
 of an SD 1.5 or SDXL model or of a ControlNet needs no network: what it needs to know
-about the family comes with the app. An SD 1.5 model takes about a minute and a half,
-an SDXL model about four. The page shows the five steps (Analyze the file, Set up
-Python, Export, Validate the files, Check the model; four for a ControlNet), the one it
-is in, and the importer's last line. The import goes on while another screen is shown:
+about the family comes with the app. The page shows the three steps of a model
+(Analyze the file, Set up Python, Convert) or the four of a ControlNet (Export in place
+of Convert, then Validate the files), the one it is in, and the importer's last line.
+A model is converted part by part (the UNet, the VAE, the text encoders), each checked
+as it is saved: every weight is the file's, none is damaged. No image is made during an
+import. The import goes on while another screen is shown:
 Activity has it, with **Cancel**, and a notice tells its end. At the end the page has
 **Use in Create** for a model. Importing the same file again resumes a first import
 that was stopped; a re-import of a model that is there (and a ControlNet) starts over,
@@ -825,7 +827,7 @@ at a time, and not during a training or a change of the Python packages.
 An import starts by reading the whole file (`Reading the model file… n %`): the file
 is known by its content, so the same file under another name, in another folder or
 with another date is the same model, imported again under the same id, and a file of
-the same name with other content is another model (`<id>_2`). A model exported with
+the same name with other content is another model (`<id>_2`). A model imported with
 `scripts/import_model.py` is recognised the same way when its file is chosen on the
 page. A model imported before 2026-12-08 is known by its size and date until it is
 imported again.
@@ -835,12 +837,22 @@ ControlNet in `controlnets/<id>/`. When an import fails, the reason is on the pa
 **Open the log's folder** shows where the whole output is: `python_env_setup.log` of the
 app's local data folder (`%LOCALAPPDATA%\ImageGenerator\` on Windows).
 "Import complete" means the model is in the list. If the list cannot be written, the
-import fails with "the model is exported but could not be added to the model list";
-importing the same file again adds it without exporting it again.
+import fails with "the model is converted but could not be added to the model list";
+importing the same file again adds it without converting it again.
 
 If the model list (`models/imported/registry.json`) is lost or damaged, the models
 whose import ended are listed again at the next start of the app, or of a command that
 reads the list (`generate`, `detail`, `sequence`, `train start`); the log names each.
+
+A model imported by a version of the app of before this one (its folder holds ONNX
+files) is not in Create's list: the Models screen shows it, faint, as "Imported by an
+earlier version". Importing its `.safetensors` file again replaces it under the same
+name; until then nothing of it is removed. `list` names it under `notListed`.
+
+**For now a model cannot be run**: this version imports models for the new engine,
+which is being built, and Generate (and every tool that redraws) on such a model ends
+with "This model cannot be run yet". The command line still runs an ONNX model of an
+earlier import given with `--model-dir`.
 
 A model of the list whose family is not SD 1.5 or SDXL (a list written by a newer
 version of the app, or by hand) is not in Create's list: the Models screen shows it,

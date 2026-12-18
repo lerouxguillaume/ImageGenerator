@@ -57,6 +57,7 @@ void testScriptProtocol() {
     CHECK(scriptStepOf("analyzing") == ScriptStep::Analyzing);
     CHECK(scriptStepOf("exporting_sd15") == ScriptStep::Exporting && scriptStepOf("exporting_sdxl") == ScriptStep::Exporting
           && scriptStepOf("exporting_controlnet") == ScriptStep::Exporting);
+    CHECK(scriptStepOf("converting") == ScriptStep::Exporting);
     CHECK(scriptStepOf("validating") == ScriptStep::Validating && scriptStepOf("verifying") == ScriptStep::Verifying);
     CHECK(scriptStepOf("done") == ScriptStep::Other && scriptStepOf("") == ScriptStep::Other
           && scriptStepOf("sampling") == ScriptStep::Other);

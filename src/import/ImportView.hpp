@@ -36,15 +36,16 @@ struct Check {
 };
 
 struct Step {
-    std::string        name;     // "Export"
+    std::string        name;     // "Convert"
     Mark               mark = Mark::Waiting;
-    std::string        detail;   // the export's "UNet, 3 of 5"; "" for none
-    std::vector<Check> checks;   // under "Check the model" only
+    std::string        detail;   // the conversion's "UNet 3 of 4"; "" for none
+    std::vector<Check> checks;   // under "Check the model" only, which no list has for now
     bool operator==(const Step&) const = default;
 };
 
-// The steps of a run, in their order: five for a model, four for a ControlNet
-// (no check of the model). Before a run, all waiting; Done, all done; Failed
+// The steps of a run, in their order: three for a model (Analyze the file,
+// Set up Python, Convert), four for a ControlNet (Export in place of Convert,
+// then Validate the files). Before a run, all waiting; Done, all done; Failed
 // or Cancelled, those before the step it stopped in done, that one marked.
 std::vector<Step> steps(const Facts& facts);
 
@@ -57,7 +58,7 @@ std::string whyNotFile(bool chosen, const SafetensorsInfo& info);
 // A LoRA: the view offers to open the LoRA folder.
 bool isLora(const SafetensorsInfo& info);
 
-// The line of Activity while a run goes on: "Export, UNet 3 of 5".
+// The line of Activity while a run goes on: "Convert, UNet 1 of 4".
 std::string runningLine(const Facts& facts);
 // The end of a run, as the view and the notice say it; "" before the end.
 std::string endTitle(const Facts& facts);
