@@ -70,6 +70,21 @@ Windows. "Windows" means it has to be seen there.
    - Train: a dataset with more trainings than fit: the rows scroll. An earlier
      training whose LoRA is in the list: `Remove its files` asks in place, removes on
      the second click (notice, the list).
+2. The image engine, seen on Windows from the command line only (`b636ca6`; two
+   models are imported there, `hassakuSD15_v13` and `dreamshaperXL_lightningDPMSDE`).
+   The app makes an image from a prompt only; a LoRA, an edit, a guide, hires and
+   the rest are refused by name until they are built.
+   - The window opened: Activity shows `Image engine`, `Starting`, for a few
+     seconds, then nothing; no notice.
+   - `Generate` with each model: the image. `Generate` again with the same prompt:
+     no wait before the steps on the SDXL model (the log: `Text ready in 0 ms`).
+   - `Cancel` during the steps: stopped at once, and the next `Generate` makes its
+     image without the engine starting again.
+   - `python.exe` ended from the task manager during a run: a notice says the
+     engine stopped, and the next `Generate` starts it again.
+   - The window closed, during a run and with none: no `python.exe` left, the
+     card's memory given back. The same with the app ended from the task manager
+     while no run is on (on Linux this left the engine with its model on the card).
 
 ## To report if ever seen
 

@@ -357,6 +357,24 @@ was still estimated is measured at the step it decides, on the engine's own code
    box, one image of SD 1.5 and SDXL, a cancel, a crash: process, pipes, paths with
    accents, the antivirus, the start time on Windows and step 2's figures there,
    before more is built on them.
+   **Run on 2026-12-18 from the command line** (`b636ca6` deployed to
+   `image-generation`, the commands started through WMI; no code changed for it).
+   The Python packages were already the app's (`python-env`: nothing to install);
+   the two imports made their folders (SD 1.5 in 31 s, SDXL in 55 s). Through the
+   engine: an SD 1.5 image (ready in 6 s, the model loaded in 2.5 s, 12 s in all) and
+   an SDXL one (the model in 7.7 s, the text in 1.8 s, 17 s in all), the Linux
+   engine's images to the eye (mean 0.3 and 0.6 of 255, not the same bytes); a cancel
+   during the steps answered in 53 ms and the next image by the same engine, the
+   same bytes as the first; an image written to `sortie été\image é.png`; the engine
+   killed during a run said by the app ("The image engine stopped unexpectedly. It
+   is started again at the next run.", exit 1) with nothing left on the card; the
+   app killed during a run: the engine gone within 2 s. The engine is two
+   `python.exe` there, the environment's launcher and the interpreter, and the
+   second goes with the first. A step took 69 to 93 ms on SD 1.5 and 321 ms on SDXL,
+   the card 16 to 27% busy with other programs: indicative, as the engine's start
+   (4 to 6 s against 2.5 s on Linux). Nothing was refused by the antivirus.
+   Left: the window on Windows (`qa.md`); a real install or update of the packages
+   there; the app killed while its engine is idle (`backlog.md`).
 4. **The prompt and the samplers**: the C++ compiler's chunks and weights applied to
    the embeddings; SDXL's two text encoders and the pooled text; the CLIP padding
    rules of `CLAUDE.md` kept; every sampler and schedule, with the noise streams; the

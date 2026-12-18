@@ -25,7 +25,10 @@ Nothing open (QA pass 19 closed the last two).
   the engine's input: the engine ends").
   Not known: why the app's death did not close the engine's input (an end of it
   kept open by the engine itself, given with the other descriptors, is not ruled
-  out); whether a normal close of the window leaves one; what Windows does.
+  out); whether a normal close of the window leaves one. On Windows (2026-12-18,
+  `b636ca6`) the `generate` command killed during an SDXL run left no engine: gone
+  within 2 s, the card given back; an idle engine under the window was not tried
+  there.
   To do: read what ends the engine (`engine::Client`, `Subprocess::startTalking`,
   the engine's reading loop), then a normal close and a kill of the window, the
   engine idle and during a run; which descriptors the engine is started with.
