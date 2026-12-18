@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **The window is Qt** (Qt 6.12, Qt Quick: `src/window`, the `window` library). Qt stays in `src/window`: no other target has its include paths, `main.cpp` includes no Qt header, and a command makes no Qt object. How its code is built (a page decides layout only, every action a command, one small object per concern) is `docs/ui.md`, "Patterns". The window of before was SFML (`src/ui`, `src/views`, `src/controllers`, `src/app.*`) and left with the merge of the `qt` branch; to read how it did something: `git show b024ba0:src/controllers/ImageGeneratorController.cpp`.
 
-**The `engine` branch** (from `qt` at `00a0740`, 2026-12-14) moves the generation from ONNX Runtime in C++ to PyTorch in a Python process of its own, the engine, behind `sd::Pipeline`'s interface (`roadmap_engine.md`: why, the shape, the steps). The window goes on in parallel on `qt`. Until the engine replaces it, the runtime described below is the one that runs.
+**The `engine` branch** (on `main` since 2026-12-18) moves the generation from ONNX Runtime in C++ to PyTorch in a Python process of its own, the engine, behind `sd::Pipeline`'s interface (`roadmap_engine.md`: why, the shape, the steps). Until the engine replaces it, the runtime described below is the one that runs.
 
 This file holds the working rules, the build commands and the invariants.
 

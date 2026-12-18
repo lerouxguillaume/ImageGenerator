@@ -3,12 +3,11 @@
 The plan for moving the generation from ONNX Runtime in C++ to PyTorch in a Python
 process of its own, the engine. Nothing of it is built. It follows the rules of
 `roadmap.md` (only what is not built; a step that is built is cut to what is left in the
-same commit, and the decisions that hold go beside the code or in `docs/`). As in
-`roadmap_ui.md`, the steps have an order: each needs the ones before it.
+same commit, and the decisions that hold go beside the code or in `docs/`). Unlike
+its sections, the steps have an order: each needs the ones before it.
 
-Branch `engine`, made from `qt` at `00a0740` on 2026-12-14. The window goes on in
-parallel on `qt`; whether Create (`roadmap_ui.md` step 4) waits for the engine is
-decided when that step starts.
+Branch `engine`, made from `qt` on 2026-12-14 and put on `main` on 2026-12-18, once
+the Qt window was merged there: the window is built, and the engine comes under it.
 
 The engine is not a script: it is a second program of the app, which every image goes
 through. It is built to the same standard as the C++ side: a package of its own, a
@@ -174,7 +173,7 @@ types in one Python module and one C++ header), tested from both sides.
 - The engine's code is a package of the repo, `engine/`, not a file of `scripts/`;
   it is deployed with the app and started as `python -m engine`.
 - What the user sees when there is no environment yet (the first start): decided at
-  step 3 with `roadmap_ui.md`, the window's shell showing the engine's state.
+  step 3, the window's frame showing the engine's state.
 
 ## Where the code goes
 
@@ -266,12 +265,13 @@ the images, under the guard on the Linux box.
    GPU-error exit; the ONNX Runtime invariants of `CLAUDE.md` written again for the
    engine.
 10. **The goldens captured again**, and the rounding of `latentToImage` settled then
-    (`roadmap_ui.md`, open decisions); the golden harness on the engine; the runtime
+    (`roadmap.md`, "The window: what is left", open decisions); the golden harness on the engine; the runtime
     tests of `tests/runtime/` moved to the toy torch model.
-11. **Windows, the release**: build, deploy to the `qt` folder, a QA pass (speed, and
+11. **Windows, the release**: build, deploy to the app folder (`image-generation`), a QA pass (speed, and
     every feature of `docs/feature_guide.md`); `docs/import.md`,
-    `docs/build_system.md`, `docs/feature_guide.md`; `roadmap_ui.md` (the engine's state
-    in the shell, step 7's import simpler, the latent hires limit gone); `backlog.md`.
+    `docs/build_system.md`, `docs/feature_guide.md`, `docs/ui.md` (the engine's state
+    in the frame, the import simpler, the latent hires limit gone); `roadmap.md`;
+    `backlog.md`.
 
 ## Left as it is
 
