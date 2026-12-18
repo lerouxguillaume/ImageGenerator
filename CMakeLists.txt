@@ -118,6 +118,8 @@ set(DOMAIN_SOURCES
     src/import/PythonEnvPlan.cpp
     src/import/PythonEnvSwitch.cpp
     src/platform/Subprocess.cpp
+    src/engine/EngineMessages.cpp
+    src/engine/EngineClient.cpp
     src/platform/ExecutablePath.cpp
     src/import/ModelImporter.cpp
     src/import/SafetensorsInspector.cpp
@@ -773,16 +775,25 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     # side (ctest -j). A new area: its name here and its file.
     set(DOMAIN_TEST_AREAS
         prompt sampling inpaint region headless job lora gallery platform import
-        models text_llm config controlnet detect onnx train)
+        models text_llm config controlnet detect onnx train engine)
     set(_domain_test_sources tests/domain/main.cpp)
     foreach(_area ${DOMAIN_TEST_AREAS})
         list(APPEND _domain_test_sources tests/domain/${_area}_tests.cpp)
     endforeach()
     add_executable(domain_tests ${_domain_test_sources})
     target_include_directories(domain_tests PRIVATE src)
+    # The engine area starts a fake engine (tests/engine/fake_engine.py), which
+    # any python3 runs. Without one those tests say so and check nothing.
+    find_program(ENGINE_FAKE_PYTHON NAMES python3 python)
+    if(NOT ENGINE_FAKE_PYTHON)
+        set(ENGINE_FAKE_PYTHON "")
+        message(STATUS "domain.engine: no python3 found; its tests with a process will not run")
+    endif()
     target_compile_definitions(domain_tests PRIVATE
         UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers"
-        DETECTORS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/detectors")
+        DETECTORS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/detectors"
+        ENGINE_TEST_PYTHON="${ENGINE_FAKE_PYTHON}"
+        ENGINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(domain_tests domain nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wold-style-cast -Wnon-virtual-dtor)

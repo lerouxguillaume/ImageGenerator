@@ -186,6 +186,10 @@ const std::vector<Test>& tests() {
         {"job", "testImageStrip", [](const Given& in) { (void)in; testImageStrip(); }},
         {"job", "testWaitingLine", [](const Given& in) { (void)in; testWaitingLine(); }},
         {"job", "testVaryRequest", [](const Given& in) { (void)in; testVaryRequest(); }},
+        // engine_tests.cpp
+        {"engine", "testEngineMessages", [](const Given& in) { testEngineMessages(in.tmp); }},
+        {"engine", "testSubprocessTalking", [](const Given&) { testSubprocessTalking(); }},
+        {"engine", "testEngineClient", [](const Given& in) { testEngineClient(in.tmp); }},
     };
     return all;
 }

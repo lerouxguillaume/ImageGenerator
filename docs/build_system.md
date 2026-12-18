@@ -420,7 +420,12 @@ which one it took, or that the test is not registered. On the Linux dev box:
 cmake --preset cpu -DIMPORT_TEST_PYTHON=$HOME/sd_models/.import_venv/bin/python
 ```
 
-The engine (`engine/`, the Python program that makes the images) has three entries in
+The app's end of the engine (`src/engine`, and `Subprocess::startTalking`) is the
+`engine` area of `domain_tests`: it starts a fake engine, `tests/engine/fake_engine.py`,
+which any `python3` runs (the configure looks for one; without it those tests say so
+and check nothing). About 3 s.
+
+The engine itself (`engine/`, the Python program that makes the images) has three entries in
 `ctest`: `engine_tests` (pytest over `tests/engine/`: the rules that need no torch, and
 the engine run as a process on toy models the tests make, on the processor, about 20 s),
 `engine_ruff` and `engine_pyright` (`pyproject.toml`). They need the app's own Python

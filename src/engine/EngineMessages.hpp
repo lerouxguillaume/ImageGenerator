@@ -1,0 +1,159 @@
+#pragma once
+// The messages between the app and the engine (engine/protocol.md), as the app
+// writes and reads them. The one place of their names and fields on this side;
+// the engine's is engine/messages.py. No process and no thread here:
+// domain_tests covers it.
+#include "../failure/Failure.hpp"
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace engine {
+
+// The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
+// engine/__init__.py is the same number). An engine of another one is refused.
+inline constexpr int kProtocolVersion = 1;
+
+// ── What the app sends ───────────────────────────────────────────────────────
+
+// 77 tokens of a prompt and the weight of each, as prompt_chunks cut them.
+struct Chunk {
+    std::vector<std::int64_t> ids;
+    std::vector<float>        weights;
+    // The same chunk for a second text encoder (SDXL), whose padding is
+    // another id. Empty for a model with one encoder: the field is not sent.
+    std::vector<std::int64_t> ids2;
+};
+
+struct JobImage {
+    std::int64_t seed = 0;     // for the engine's log only: the noise is in the file
+    std::string  noise;        // N(0,1), float32, 4 x height/8 x width/8 values
+    std::string  output;       // where the engine writes 8-bit RGB, height x width x 3
+};
+
+// A job with everything decided. The paths are UTF-8.
+struct Job {
+    std::string modelDir;
+    int         width  = 0;
+    int         height = 0;
+    int         steps  = 0;
+    std::string sampler;       // the app's ids (sd::samplerId, sd::scheduleId)
+    std::string schedule;
+    float       guidance         = 0.0f;
+    float       negativeGuidance = 0.0f;   // resolved: never the "0 = the same" of GenerationParams
+    float       cfgRescale       = 0.0f;
+    int         cropTop  = 0;
+    int         cropLeft = 0;
+    std::vector<Chunk>    prompt;
+    std::vector<Chunk>    negative;
+    std::vector<JobImage> images;
+};
+
+// One line each, without its end of line. ASCII only. They throw
+// failure::Error when a text is not UTF-8 (a path the app read wrongly): no
+// line is then sent.
+std::string loadLine(std::int64_t id, const std::string& modelDir);
+std::string releaseLine(std::int64_t id);
+std::string cancelLine(std::int64_t id);
+std::string jobLine(std::int64_t id, const Job& job);
+
+// ── What the engine sends ────────────────────────────────────────────────────
+
+struct Ready {
+    int                                protocol = 0;
+    std::map<std::string, std::string> versions;     // python, torch, diffusers, ...
+    std::string                        deviceKind;   // "cuda" | "cpu"
+    std::string                        deviceName;
+    std::string                        deviceRuntime;   // "CUDA 13.2"; may be empty
+    int                                deviceMemoryMb = 0;
+};
+
+// In place of Ready; the engine then exits.
+struct Fatal {
+    std::string kind;       // kFatal...
+    std::string message;
+};
+inline constexpr std::string_view kFatalEnvironment = "environment";
+inline constexpr std::string_view kFatalDevice      = "device";
+inline constexpr std::string_view kFatalInternal    = "internal";
+
+struct Beat {};
+
+struct Stage {
+    std::int64_t id = 0;
+    std::string  stage;     // kStage...
+};
+inline constexpr std::string_view kStageLoading      = "loading_model";
+inline constexpr std::string_view kStageEncodingText = "encoding_text";
+inline constexpr std::string_view kStageDenoising    = "denoising";
+inline constexpr std::string_view kStageDecoding     = "decoding_image";
+
+struct Step {
+    std::int64_t id    = 0;
+    int          image = 0;   // from 1
+    int          step  = 0;   // from 1
+    int          steps = 0;
+};
+
+struct ImageWritten {
+    std::int64_t id    = 0;
+    int          image = 0;
+    std::string  path;
+    int          width  = 0;
+    int          height = 0;
+};
+
+// An image that could not be made: a part gave values that are not numbers.
+struct Skipped {
+    std::int64_t id    = 0;
+    int          image = 0;
+    std::string  part;      // "unet" | "vae"
+    std::string  message;
+};
+
+struct Done {
+    std::int64_t id      = 0;
+    bool         stopped = false;
+    // A job's: how many images were written, how many skipped.
+    int images  = 0;
+    int skipped = 0;
+    // A release's: what the engine still holds of the card and what the card
+    // has, in MiB.
+    int reservedMb = 0;
+    int freeMb     = 0;
+    int totalMb    = 0;
+};
+
+struct Failed {
+    std::optional<std::int64_t> id;   // none: a line in which no id could be read
+    std::string                 kind; // kFailure...
+    std::string                 message;
+};
+inline constexpr std::string_view kFailureOutOfMemory = "out_of_memory";
+inline constexpr std::string_view kFailureModelLoad   = "model_load";
+inline constexpr std::string_view kFailureBadInput    = "bad_input";
+inline constexpr std::string_view kFailureInternal    = "internal";
+
+using Message = std::variant<Ready, Fatal, Beat, Stage, Step, ImageWritten, Skipped, Done, Failed>;
+
+// One line of the engine. A failure for a line that is not a message of this
+// protocol (not JSON, a type this app does not know, a field missing or of
+// another type): its text is for the log. A field this app does not know is
+// passed over: the version number is what says an engine cannot be read.
+failure::Result<Message> parse(std::string_view line);
+
+// The request a message is about; none for Ready, Fatal, Beat and a Failed
+// without an id.
+std::optional<std::int64_t> idOf(const Message& message);
+
+// A `failed` in the app's own terms: the card full, something of the user's
+// (a model that cannot be loaded, a request refused), or the rest. The
+// engine's sentence is the user's text.
+failure::Failure failureOf(const Failed& failed);
+
+} // namespace engine

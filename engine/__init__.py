@@ -9,6 +9,6 @@ engine loads; it is run by scripts/import_model.py, not by the engine.
 """
 
 # The version of protocol.md. The app refuses an engine of another one
-# (src/engine has the same number): changed with every change of a message
+# (kProtocolVersion in src/engine/EngineMessages.hpp is the same number): changed with every change of a message
 # that an older reader would misread.
 PROTOCOL_VERSION = 1

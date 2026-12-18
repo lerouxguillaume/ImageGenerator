@@ -4,8 +4,9 @@ Version **1** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has th
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
-The message types are in one place on each side: `engine/messages.py` here, one header
-of `src/engine` in the app. This file is what both are written from.
+The message types are in one place on each side: `engine/messages.py` here,
+`src/engine/EngineMessages.hpp` in the app. This file is what both are written from,
+and a test gives every line the app writes to the engine's reader (`domain.engine`).
 
 ## The channel
 

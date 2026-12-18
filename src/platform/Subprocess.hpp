@@ -1,10 +1,13 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifdef _WIN32
@@ -45,6 +48,47 @@ public:
     // Returns false on EOF or read error (process finished).
     bool readLine(std::string& line);
 
+    // ── A child the app talks with (the engine) ──────────────────────────────
+    // Launched like start(), with two more pipes:
+    //  - its stdin is an input the app writes lines to (writeLine) and closes
+    //    (closeInput), which is how such a child is told to end;
+    //  - a pipe of its own for what it says to the app (readMessageLine),
+    //    apart from its output, which stays what readLine() gives: a line a
+    //    library prints can then never be taken for a message.
+    // The child is told which pipe is its own on its command line: every
+    // argument equal to kChannelArg is replaced by the pipe's number, a
+    // descriptor (POSIX) or a handle (Windows, kChannelIsHandle).
+    // Of this process's descriptors and handles the child inherits these three
+    // pipes' ends and nothing else that this class opened: another child
+    // started meanwhile does not keep the input open after closeInput().
+    // (Windows: nothing else at all. POSIX: what the rest of the app left
+    // without close-on-exec, as for start().)
+    static constexpr std::string_view kChannelArg = "{channel}";
+#ifdef _WIN32
+    static constexpr bool kChannelIsHandle = true;
+#else
+    static constexpr bool kChannelIsHandle = false;
+#endif
+    bool startTalking(const std::vector<std::string>& args,
+                      const std::filesystem::path& workDir = {});
+
+    // One line to the child's input (the end of line is added). False when it
+    // cannot be written: the child is gone, or was not started by
+    // startTalking(). Never a signal: a child that died is an answer, not the
+    // end of the app. writeLine() and closeInput() are for one thread at a
+    // time between them; the caller holds a lock if it has several.
+    bool writeLine(std::string_view line);
+    // The child reads the end of its input. Safe to call again.
+    void closeInput();
+    // readLine() for the child's own pipe. May be called from another thread
+    // than the one that calls readLine().
+    bool readMessageLine(std::string& line);
+
+    // wait() that gives up: the exit code if the process ends within `time`,
+    // nothing otherwise (it is then still to be waited for, or ended). Same
+    // thread as wait().
+    std::optional<int> waitFor(std::chrono::milliseconds time);
+
     // Terminate the process and every process it started (SIGTERM to the group /
     // TerminateJobObject). Safe to call if not running, and from another thread.
     void kill();
@@ -69,19 +113,33 @@ private:
     // Atomic: kill() reads them from another thread while start() / wait() run.
     std::atomic<HANDLE> hProcess_{INVALID_HANDLE_VALUE};
     std::atomic<HANDLE> hJob_{nullptr};   // null: no job (fallback = single process)
-    HANDLE hStdoutRead_ = INVALID_HANDLE_VALUE;
+    HANDLE hStdoutRead_  = INVALID_HANDLE_VALUE;
+    HANDLE hMessageRead_ = INVALID_HANDLE_VALUE;   // startTalking(): the child's own pipe
+    HANDLE hInputWrite_  = INVALID_HANDLE_VALUE;   // and its stdin
 #else
     std::atomic<int> pid_{-1};            // also the process-group id
-    int stdoutFd_ = -1;
+    int stdoutFd_  = -1;
+    int messageFd_ = -1;                  // startTalking(): the child's own pipe
+    int inputFd_   = -1;                  // and its stdin (a socket: see writeLine)
 #endif
-    // Up to `size` bytes of the output, as soon as some are there. 0 or less:
-    // the end of the output, or a read error.
-    long readSome(char* buffer, std::size_t size);
+    // The two things read from the child, each with what was read of it and
+    // not yet given as a line.
+    struct Stream {
+        bool        messages = false;    // the child's own pipe, not its output
+        std::string held;                // read, not yet given as a line
+        std::size_t scanned = 0;         // the part of `held` known to hold no newline
+    };
+    Stream output_{.messages = false, .held = {}, .scanned = 0};
+    Stream messages_{.messages = true, .held = {}, .scanned = 0};
+
+    bool launch(const std::vector<std::string>& args, const std::filesystem::path& workDir, bool talking);
+    // Up to `size` bytes of a stream, as soon as some are there. 0 or less:
+    // its end, or a read error.
+    long readSome(const Stream& from, char* buffer, std::size_t size);
+    bool readLineOf(Stream& from, std::string& line);
 
     bool started_   = false;
     int  lastError_ = 0;
-    std::string lineBuf_;        // read, not yet given as a line
-    std::size_t scanned_ = 0;    // the part of lineBuf_ known to hold no newline
 };
 
 // ── Windows command line ──────────────────────────────────────────────────────

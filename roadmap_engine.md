@@ -169,8 +169,6 @@ follows is the plan it was written from, and what is still to come.
   of its own, whatever the GPU is doing (a long decode, a load, an upscale
   send nothing else for a minute): no beat for a set time is a hang, treated as a
   crash.
-- `Subprocess` (`src/platform`) reads a child's output only: it gets a writable stdin
-  and the extra pipe, on Linux and Windows.
 
 ## The environment
 
@@ -220,9 +218,9 @@ From step 2 on, not at the end:
   differently); the noise streams read back
   equal to `NoiseRng`'s; the prompt's weights applied the same way; the inpaint blend
   and the regions' mix on fixed latents.
-- **The client**: the C++ client against a fake engine (a small Python script that
-  answers as told): the handshake and a refused version, a job, a cancel, a cancel not
-  answered, a crash, a hang, three crashes in a row.
+- **The client**: the C++ client against a fake engine (`tests/engine/fake_engine.py`,
+  a small Python script that answers as told): built, the `engine` area of
+  `domain_tests`. It also gives every line the app writes to the engine's own reader.
 - **Side by side**: for each feature of steps 3 to 6, the old path and the engine on
   the same model, seed and job, the mean difference under a figure set at step 2
   (today's export change measured 0.08 to 2.6/255); the ONNX path is deleted only once
@@ -246,12 +244,14 @@ was still estimated is measured at the step it decides, on the engine's own code
    and release, txt2img on both families with DPM++ 2M Karras, cancel, the beat; the
    conversion moved into it (`engine/convert/`); pytest on toy models, ruff and pyright
    in `ctest`. Run on the processor on toy models only: no real model, no card yet.
+   **B, built on 2026-12-18**: `Subprocess::startTalking` (a writable input, a pipe of
+   the child's own for its messages, on Linux and Windows), the message types of the
+   app's side (`src/engine/EngineMessages`), the client (`src/engine/EngineClient`: the
+   handshake, one request at a time, a cancel through the run's stop token, and what
+   follows a crash, a hang, a cancel not answered, three crashes in a row), tested
+   against a fake engine (`domain.engine`). Its Windows half is compiled and has never
+   run: step 3. Nothing in the app starts the engine yet.
    Left:
-   - **B, the channel and the client (C++)**: `Subprocess` with a writable stdin and the
-     extra pipe; the client (the handshake and a refused version, a job, a cancel, a
-     cancel not answered within its time: the engine killed and started again, a crash
-     seen, a hang, three crashes in a row); the message types in one header of
-     `src/engine`; its tests against a fake engine.
    - **C, `generate` through the engine**: `sd::Pipeline` keeps its face and routes by
      the model's format (the engine's folders to the client, an ONNX folder given with
      `--model-dir` to the old path until step 8). C++ draws the starting noise and
@@ -260,7 +260,11 @@ was still estimated is measured at the step it decides, on the engine's own code
      asked, never ignored (a LoRA, an Edit, hires, ControlNet, regions, another
      sampler, a prompt with weights). The chunks of an SDXL prompt carry the second
      encoder's ids (`ids_2`). Real images of both families on the card, side by side
-     with the ONNX path.
+     with the ONNX path. Which Python and which device the engine is started with
+     is decided here (`PythonEnvManager`, the pins files given with `--pins`): the
+     client is handed its command line. The client's three times (120 s to `ready`,
+     10 s of silence for a hang, 20 s for a cancel: `engine::Times`) are set from
+     what is measured here and at step 3.
      Measured there: torch's import in a fresh process, the engine's RAM at rest, the
      first image with cuDNN's autotune on and off (which sets it); the load of an SDXL
      model from its folder (51 s + 9 s from the single file); SD 1.5's text encoder in
