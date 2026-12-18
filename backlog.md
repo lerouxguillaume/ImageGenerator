@@ -13,6 +13,32 @@ Nothing open (QA pass 19 closed the last two).
 
 ## Medium Priority
 
+- The engine can refuse an image after all its steps: "The VAE gave values that are
+  not numbers: this model's VAE does not hold in half precision" (2026-12-18, the
+  card, `build-cuda` at `b9c4256`). Seen once in 14 SD 1.5 runs of the engine:
+  `~/sd_models/engine/hassakuSD15_v13`, prompt "portrait of a woman in a red coat,
+  standing in a snowy forest, soft light, detailed", negative "blurry, low quality",
+  seed 42, 512 x 768, 20 steps, guidance 7, Euler a, Karras, `--no-config
+  --no-boosters`. The ONNX path makes that image.
+  Known: the same model makes its image with Euler a at 512 x 512, at 6 steps and
+  with seed 43, and with the seven other sampler and schedule settings at seed 42;
+  where Euler a makes an image on both paths they agree (mean 2 to 4 of 255), so
+  the step and its noise are not the cause. The UNet's output is checked at each
+  step, so the latent is made of numbers. Every VAE runs in fp16 by one constant
+  of the import (`engine/convert/checkpoint.py`, `_VAE`), stored in fp32; the
+  folder's `vae/config.json` has `"force_upcast": true`, diffusers' flag for a
+  decode in fp32, which the engine, calling the VAE itself, does not read. That
+  flag is also diffusers' default, so it is likely written for every checkpoint.
+  fp32 costs SD 1.5 124 ms against 65 and 500 MB; SDXL 1.5 s against 285 ms, and a
+  1536 decode no longer fits 12 GB. No SDXL image failed (18 made).
+  Not known: the latent's values at the failure and where in the decoder the
+  overflow starts; whether fp32 decodes it (not run); which precision the ONNX
+  path's decoder runs in for this model; what the SDXL folder's flag says.
+  Not decided (Guillaume, 2026-12-18: not convinced by the proposal, and no retry
+  in fp32 after a failure, a workaround). Proposed: SD 1.5's VAE in fp32 as its
+  configuration asks, SDXL left in fp16 until hires (step 5 of `roadmap_engine.md`),
+  where fp32 with diffusers' tiled decode would be measured. To do first: the
+  failed run again with the latent saved, decoded in fp16 and in fp32.
 - LoCon LoRAs (convolution layers) are applied; what is not checked:
   - the values against a reference implementation (a PyTorch run with the same file);
     the three-part formula is only tested against the sum written out;

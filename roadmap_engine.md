@@ -361,9 +361,7 @@ was still estimated is measured at the step it decides, on the engine's own code
    the encoder and in fp32, with nothing else corrected, as `SdTextEncoder.cpp` does;
    for SDXL the same weight on both encoders' halves, the pooled text not weighted
    (`engine/text.py`, `_weighted`). The refusal of a weighted prompt is gone on both
-   sides. Run on the processor on the toy models only. Owed for a day the card is
-   free: a weighted prompt on SD 1.5 and SDXL, the engine's image against the ONNX
-   path's.
+   sides.
    Clip skip is not in this step (Guillaume, 2026-12-18): the app has none, both
    paths read the layer before the last one; as a setting it is a new feature
    (`ideas.md`, "Other features mentioned").
@@ -378,9 +376,7 @@ was still estimated is measured at the step it decides, on the engine's own code
    to one part in a hundred thousand, the measure of the tests: 6 parts in ten
    million on a Karras level (numpy's `pow` against glibc's), 1.4 in a million on
    a latent after three steps of DPM++ 2M, the roundings of the steps added up. So
-   the port is not "to the last bit". Owed for a day the card is free: an image of
-   each new pair on SD 1.5 and SDXL against the ONNX path's, SGM uniform on the
-   Lightning model among them.
+   the port is not "to the last bit".
    **Euler a and LCM, built on 2026-12-18**: the two steps ported, each given the
    noise it adds. The app draws it: the noise file of an image holds the starting
    noise, then one latent for each step but the last, from the one stream of the
@@ -389,9 +385,29 @@ was still estimated is measured at the step it decides, on the engine's own code
    refuses a file of another size). SDXL at 1024 x 1024 and 30 steps: 8 MB in the
    run's folder. The app refuses no sampler any more. The parity file has the two
    samplers, with fixed noise in their cases. Every sampler and schedule of the app
-   is in the engine. Owed for a day the card is free: Euler a on SD 1.5 and LCM on
-   a model made for it, against the ONNX path's images.
-   Left: the parity checks on the card, which are all the "owed" lines above.
+   is in the engine.
+   **Checked on the card on 2026-12-18** (`build-cuda` at `b9c4256`, the card free;
+   `generate --no-config --no-boosters`, seed 42, the engine's image against the ONNX
+   path's; SD 1.5 hassaku at 512 x 768, 20 steps, guidance 7; SDXL DreamShaper
+   Lightning at 1024 x 1024, 6 steps, guidance 2). The mean difference of 255, and
+   for scale DPM++ 2M against Euler on one path: 10 on SD 1.5, 24 on SDXL.
+   - DPM++ 2M and Euler with Karras, Normal and SGM uniform: 0.4 to 1.1 on SD 1.5,
+     1.8 to 3.3 on SDXL, the same image to the eye; DPM++ 2M with Normal on SDXL is
+     at 7.3 (six steps of Normal on a Lightning model are harsh on both paths, the
+     composition is the same).
+   - A weighted prompt (`(...:1.3)`): 1.1 on SD 1.5, 2.9 on SDXL; the weight moves
+     the image as much on both paths (40 and 11.5).
+   - Euler a: 1.8 on SDXL; on SD 1.5 3.7 at 512 x 512 and 20 steps, 2.3 at 512 x 768
+     and 6 steps, so the 19 latents of step noise are read in their order, on a size
+     that is not square too. At 512 x 768 and 20 steps the engine made no image of
+     seed 42: its VAE in fp16 gave values that are not numbers (`backlog.md`); seed
+     43 made its image.
+   - LCM, on models not made for it: 2.2 on SDXL, 3.5 on SD 1.5 at 6 steps; at 20
+     steps on SD 1.5 the two paths give two images of the same subject (22 and 26),
+     whatever the size: it reads the noise Euler a agrees on, so what is left is a
+     plain model at guidance 7 carrying small differences from step to step.
+   Left: LCM on a model made for it, which needs the LCM LoRA (step 5); the VAE's
+   precision (`backlog.md`).
 5. **LoRAs** (several, each with its strength, fused; a change of strength unfuses
    from a kept copy or loads again, never fuses on top), **img2img**, **hires** (latent,
    pixel, upscaler), the **upscalers** (the Upscale action too), the **latent preview**.
