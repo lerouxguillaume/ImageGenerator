@@ -339,8 +339,12 @@ was still estimated is measured at the step it decides, on the engine's own code
    (`text.encode_all`, `Model.texts`), and SDXL's encoders cross to the card only when
    a text of the run is missing: the same prompt again crosses nothing, another prompt
    with the same negative encodes one text. They go with the model. In the window the
-   crossing took 0.8 to 2 s at each Generate of a warm engine; what is saved on a real
-   model is not measured yet. `generate`, one engine per command, gains nothing. For
+   crossing took 0.8 to 2 s at each Generate of a warm engine. Measured on 2026-12-18
+   in the window (the SDXL Lightning model, 1024 x 1024, 25 steps; the card 16 to 24%
+   busy with other programs, so the times are indicative): the text is ready in 0 ms
+   when both texts are kept, in 2.5 s when one is encoded, in 4 s for the first run
+   of an engine; a Generate with the same texts is 6.8 s in all, 6.5 s of them the
+   steps. `generate`, one engine per command, gains nothing. For
    step 4: a LoRA that changes the text encoders changes the encoding, so the LoRAs
    belong in the key then (the comment of `encode_all`).
    Later than this step: `scripts/train_lora.py` moves into the package at step 7; the

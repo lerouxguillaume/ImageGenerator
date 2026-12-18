@@ -13,6 +13,22 @@ Nothing open (QA pass 19 closed the last two).
 
 ## Medium Priority
 
+- The engine outlives the app when the app is killed, and keeps its model on the card
+  (2026-12-18, Linux, `build-cuda` at `a2a8ad9`, the window under Xephyr with an SDXL
+  model loaded): after `kill` (SIGTERM) of the window's process, `python -m engine`
+  was still alive 13 s later, its parent now process 1, sleeping, with 10.5 GB of
+  the card; it ended at a `kill` of its own. On Windows an app that crashes or is
+  ended from the task manager would leave 8 to 10 GB of the card taken.
+  Known: its input (fd 0) was a socket and its channel a pipe; it also held the
+  app's log file open, so it is given file descriptors of the app's it should not
+  have. A `generate` command that ends normally stops its engine ("The app closed
+  the engine's input: the engine ends").
+  Not known: why the app's death did not close the engine's input (an end of it
+  kept open by the engine itself, given with the other descriptors, is not ruled
+  out); whether a normal close of the window leaves one; what Windows does.
+  To do: read what ends the engine (`engine::Client`, `Subprocess::startTalking`,
+  the engine's reading loop), then a normal close and a kill of the window, the
+  engine idle and during a run; which descriptors the engine is started with.
 - The engine can refuse an image after all its steps: "The VAE gave values that are
   not numbers: this model's VAE does not hold in half precision" (2026-12-18, the
   card, `build-cuda` at `b9c4256`). Seen once in 14 SD 1.5 runs of the engine:
