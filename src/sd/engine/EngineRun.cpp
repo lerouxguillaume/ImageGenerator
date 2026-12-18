@@ -5,6 +5,7 @@
 #include "../ort/SdRunSources.hpp"
 #include "../ort/SdTiming.hpp"
 #include "../../engine/EngineJob.hpp"
+#include "../../engine/EngineStatus.hpp"
 #include "../../failure/Failure.hpp"
 #include "../../gallery/OutputGallery.hpp"
 #include "../../managers/Logger.hpp"
@@ -154,6 +155,7 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     if (const std::string why = engine::whyNotYet(prompt, negative); !why.empty())
         throw failure::Error(failure::input(why));
 
+    if (side.paused) throw failure::Error(failure::input(engine::kWhyPaused));
     {
         std::error_code ec;
         if (!side.python.empty() && !fs::exists(side.python, ec))

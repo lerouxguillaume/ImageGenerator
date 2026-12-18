@@ -5,6 +5,7 @@
 #include "CardQuestion.hpp"
 #include "Commands.hpp"
 #include "DiskWatch.hpp"
+#include "EngineWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
 #include "CompareImages.hpp"
@@ -155,7 +156,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   SettingsPage& settings, ModelsPage& models, ImportPage& importer, DatasetImages& dataset,
                   CaptionPage& captions, TrainPage& training, PickPage& pick,
                   std::function<bool(const std::string&)> openImage,
-                  Activity& activity, Palette& palette) {
+                  Activity& activity, Palette& palette, EngineWatch& engineWatch) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -989,6 +990,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                      }});
     instant("frame.search", [&palette] { palette.setOpen(true); });
     instant("search.close", [&palette] { palette.setOpen(false); });
+    instant(engine::kRetryCommand, [&engineWatch] { engineWatch.retry(); });
     commands.give("notice.close", {[&notices](const QString& id) {
                                        notices.close(id.toInt());
                                        return Ran::Done;
@@ -1181,7 +1183,10 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &captions, [&captions] { captions.write(); });
     CardQuestion  question(pipeline, options.busyCard);
-    Activity      activity(notices, jobs);
+    EngineWatch   engineWatch(
+        pipeline, [&notices](notice::Kind kind, const std::string& title, const std::string& text,
+                             const notice::Action& action) { notices.post(kind, title, text, action); });
+    Activity      activity(notices, jobs, engineWatch);
     SettingsPage  settings(session, raise, [&gpuMeter] { return gpuMeter.reading(); },
                            [&activity](const QString& title, const QString& note) { activity.setTask(title, note); });
     QObject::connect(&shell, &Shell::screenChanged, &settings,
@@ -1197,9 +1202,10 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
             activity.setTask(title, note, cancel);
         },
         // The list's file and the guides' folder: read now, the watch would in a second.
-        [&model, &disk] {
+        [&model, &disk, &engineWatch] {
             model.readAgain();
             disk.lookNow();
+            engineWatch.start();   // the first model of the list: its engine from now on
         },
         [&model, &shell](const std::string& id) {
             if (!model.select(QString::fromStdString(id))) return false;
@@ -1316,7 +1322,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
                      },
                      activity,
-                     palette);
+                     palette, engineWatch);
     if (!options.components) disk.start();
     // Another folder of a list: read now. Another image folder is read by the
     // Library when it is shown (LibraryImages::look).
@@ -1382,6 +1388,9 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      + QString::number(page->devicePixelRatio()).toStdString());
         // The window's libraries are loaded: a crash filter put in place of ours is said.
         crashtrace::ensureInstalled();
+        // The image engine, once the window is seen: its few seconds are not
+        // the first Generate's. Not without a model to run with it.
+        if (!options.components && !session.models.list().empty()) engineWatch.start();
         if (options.crashAfterMs > 0)
             QTimer::singleShot(options.crashAfterMs, &app, [] {
                 Logger::info("Window: crashing on purpose (--debug-crash-after)");

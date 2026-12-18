@@ -125,6 +125,58 @@ void Pipeline::useEngine(engine::Launch launch, engine::Times times) {
     state_->engine.mayHoldModel = false;
 }
 
+void Pipeline::startEngine(std::stop_token stop) {
+    EngineSide& side = state_->engine;
+    std::lock_guard starting(side.starting);
+    if (!side.client || side.paused) return;
+    std::error_code ec;
+    if (side.python.empty() || !std::filesystem::exists(side.python, ec)) return;
+    // What it answers is logged by the client and told to onEngineState.
+    (void)side.client->start(std::move(stop));
+}
+
+void Pipeline::resetEngine() {
+    if (state_->engine.client) state_->engine.client->reset();
+}
+
+void Pipeline::onEngineState(std::function<void(engine::State, const std::string& why)> told) {
+    engine::Client* client = state_->engine.client.get();
+    if (!client) return;
+    if (!told) {
+        client->onState({});
+        return;
+    }
+    client->onState([client, told = std::move(told)](engine::State state) {
+        told(state, state == engine::State::Unusable ? client->whyUnusable() : std::string());
+    });
+}
+
+void Pipeline::withEngineStopped(const std::function<void()>& action) {
+    EngineSide& side = state_->engine;
+    {
+        std::lock_guard lk(state_->mutex);
+        std::lock_guard starting(side.starting);
+        side.paused = true;
+        if (side.client) side.client->stop();
+        side.mayHoldModel = false;
+    }
+    // Whatever the action's ending, the engine is given back.
+    struct Resume {
+        Pipeline&   pipeline;
+        EngineSide& side;
+        ~Resume() {
+            {
+                std::lock_guard lk(pipeline.state_->mutex);
+                std::lock_guard starting(side.starting);
+                side.paused = false;
+            }
+            pipeline.resetEngine();
+            pipeline.startEngine();
+        }
+    } resume{*this, side};
+    action();
+}
+
 void Pipeline::releaseModels() {
     std::lock_guard lk(state_->mutex);
     state_->models.clear();

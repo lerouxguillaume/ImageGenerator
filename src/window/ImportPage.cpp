@@ -42,6 +42,10 @@ ImportPage::ImportPage(Session& session, sd::Pipeline& pipeline, Raise raise, Ta
     // the swap waits for the run and unloads the model first.
     importer_.setReplaceGuard(
         [&pipeline](const std::function<void()>& replace) { pipeline.withModelsReleased(replace); });
+    // Packages installed by the import: the image engine, which runs on
+    // them, is stopped meanwhile and started after.
+    importer_.setPackagesGuard(
+        [&pipeline](const std::function<void()>& install) { pipeline.withEngineStopped(install); });
     timer_.setInterval(250);
     connect(&timer_, &QTimer::timeout, this, &ImportPage::sync);
 }

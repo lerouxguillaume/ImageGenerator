@@ -43,12 +43,16 @@ void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
             error = "Could not write the wanted state in the environment's folder.";
         } else {
             const RunControl control = task_.control();
-            const bool ok = env.setup([&](const std::string& line) {
-                if (line.empty()) return;
-                if (script_protocol::parse(line).kind == script_protocol::Kind::Error)
-                    error = script_protocol::errorOf(line);
-                else setLine(line);
-            }, control);
+            bool ok = false;
+            const auto change = [&] {
+                ok = env.setup([&](const std::string& line) {
+                    if (line.empty()) return;
+                    if (script_protocol::parse(line).kind == script_protocol::Kind::Error)
+                        error = script_protocol::errorOf(line);
+                    else setLine(line);
+                }, control);
+            };
+            if (changeGuard_) changeGuard_(change); else change();
             end = task_.cancelRequested() ? State::Cancelled : ok ? State::Done : State::Failed;
         }
     } catch (const std::exception& e) {

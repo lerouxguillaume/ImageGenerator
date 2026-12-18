@@ -426,6 +426,9 @@ inline constexpr Spec kCommands[] = {
     {.id = "activity.remove", .title = "Remove a waiting request", .takes = Takes::Value, .control = false},
     {.id = "activity.clear", .title = "Clear the waiting line", .control = false, .icon = "x"},
     {.id = "notice.close", .title = "Close a notice", .takes = Takes::Value, .control = false},
+    // Of the notice that says the image engine is not started again
+    // (engine::statusOf).
+    {.id = "engine.retry", .title = "Start the image engine again", .control = false},
     // Of either screen that deletes: the last image deleted since the start.
     {.id = "frame.undodelete", .title = "Undo the last delete", .control = false, .icon = "redraw"},
     {.id = "frame.search", .title = "Search or run a command", .shortcut = "Ctrl+K"},

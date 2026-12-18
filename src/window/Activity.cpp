@@ -1,5 +1,6 @@
 #include "Activity.hpp"
 
+#include "EngineWatch.hpp"
 #include "JobQueue.hpp"
 #include "Notices.hpp"
 
@@ -7,8 +8,9 @@
 
 namespace window {
 
-Activity::Activity(Notices& notices, JobQueue& jobs, QObject* parent)
-    : QObject(parent), notices_(notices), jobs_(jobs) {
+Activity::Activity(Notices& notices, JobQueue& jobs, EngineWatch& engine, QObject* parent)
+    : QObject(parent), notices_(notices), jobs_(jobs), engine_(engine) {
+    connect(&engine_, &EngineWatch::changed, this, &Activity::refresh);
     connect(&notices_, &Notices::keptChanged, this, &Activity::refresh);
     connect(&jobs_, &JobQueue::changed, this, &Activity::refresh);
     refresh();
@@ -37,6 +39,8 @@ void Activity::refresh() {
 
     QVariantList running;
     if (jobs_.busy()) running.push_back(QVariantMap{{"title", jobs_.title()}, {"note", jobs_.stage()}});
+    if (!engine_.title().isEmpty())
+        running.push_back(QVariantMap{{"title", engine_.title()}, {"note", engine_.note()}, {"command", QString()}});
     if (!taskTitle_.isEmpty())
         running.push_back(QVariantMap{{"title", taskTitle_}, {"note", taskNote_}, {"command", taskCancel_}});
     QVariantList waiting;

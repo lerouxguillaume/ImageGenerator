@@ -57,6 +57,13 @@ public:
     using ReplaceGuard = std::function<void(const std::function<void()>& replace)>;
     void setReplaceGuard(ReplaceGuard guard) { replaceGuard_ = std::move(guard); }
 
+    // What runs the Python packages while they are installed or changed. The
+    // guard is called on the import thread with the action that does it, only
+    // when there is something to install; it must call the action exactly
+    // once. The app gives one that stops what runs on those packages meanwhile
+    // (the image engine). Without a guard the action runs as it is.
+    void setPackagesGuard(ReplaceGuard guard) { packagesGuard_ = std::move(guard); }
+
     // Where a ControlNet goes (config.controlnetDir): a ControlNet file is
     // exported to `<dir>/<id>/` and is not a model of the registry. Without
     // it a ControlNet file is refused. Set before start().
@@ -126,6 +133,7 @@ private:
     std::vector<std::string> registeredIds() const;
     bool registerModel(const std::string& id, const std::filesystem::path& outDir);
     ReplaceGuard replaceGuard_;
+    ReplaceGuard packagesGuard_;
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);
     void recordVerify(const std::string& payload); // parse "status:name:detail"

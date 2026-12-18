@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -36,6 +37,14 @@ public:
     PythonEnvSwitch(const PythonEnvSwitch&)            = delete;
     PythonEnvSwitch& operator=(const PythonEnvSwitch&) = delete;
 
+    // What runs the Python packages while they change: called on the change's
+    // thread with the action that does it, which it must call exactly once.
+    // The app gives one that stops what runs on those packages meanwhile (the
+    // image engine). To set before the first start(); without one the action
+    // runs as it is.
+    using ChangeGuard = std::function<void(const std::function<void()>&)>;
+    void setChangeGuard(ChangeGuard guard) { changeGuard_ = std::move(guard); }
+
     // Starts the change to `wanted`. false, and nothing started: a change is
     // running, or an import has the environment (state() is then Refused).
     bool start(pyenv::State wanted);
@@ -65,6 +74,7 @@ private:
     std::atomic<State>       state_{State::Idle};
     std::atomic<pyenv::State> target_{pyenv::State::Light};
 
+    ChangeGuard                 changeGuard_;
     mutable std::mutex          mutex_;
     std::string                 lastLine_;
     pyenv::Situation            situation_;

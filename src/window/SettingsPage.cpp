@@ -3,6 +3,7 @@
 #include "Session.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
+#include "../sd/ort/SdPipeline.hpp"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -46,6 +47,10 @@ SettingsPage::SettingsPage(Session& session, Raise raise, Reading reading, Task 
 void SettingsPage::setShown(bool shown) {
     if (!shown) return;
     readCard();
+    // The image engine runs on these packages: stopped while they change,
+    // started after.
+    python_.setChangeGuard(
+        [this](const std::function<void()>& change) { session_.pipeline.withEngineStopped(change); });
     python_.refresh();   // what the environment's files say now
     syncPython();
 }

@@ -70,6 +70,27 @@ public:
     // a model is refused. main() gives the app's (engine::appLaunch).
     void useEngine(engine::Launch launch, engine::Times times = {});
 
+    // The engine started now, and not by the first run that needs it: on the
+    // calling thread until it is ready (a few seconds; the client's time at
+    // most). Waits for no run. Nothing without an engine, when its Python is
+    // not there, or while the packages are being changed; how it went is in
+    // what onEngineState tells. `stop`: gives the start up.
+    void startEngine(std::stop_token stop = {});
+    // An engine that is not started again (engine::State::Unusable) may be:
+    // the next start or run tries.
+    void resetEngine();
+    // Told of each change of the engine's state, from any thread, with why it
+    // cannot be used when that is the state (engine::Client::onState). Empty:
+    // nobody; once this returns the function of before is not called any more.
+    void onEngineState(std::function<void(engine::State, const std::string& why)> told);
+    // Run `action` while the engine does not run and is not started: for
+    // what changes the Python packages under it (on Windows a running Python
+    // holds their files, and anywhere it would go on with the old ones).
+    // Waits for a running run() to return; a run asked meanwhile is refused
+    // (engine::kWhyPaused), an ONNX run is not concerned. Afterwards the
+    // engine may be used again whatever it said before, and is started.
+    void withEngineStopped(const std::function<void()>& action);
+
     // Free the cached image model (its ONNX sessions and their VRAM), and the
     // one the engine keeps. The next
     // run() loads it again. Waits for a run on another thread to return: the

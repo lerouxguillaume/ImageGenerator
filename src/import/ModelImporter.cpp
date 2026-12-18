@@ -436,12 +436,16 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         // the process that is running so it can kill it at once; the flag alone
         // is only seen between output lines.
         const RunControl control = task_.control();
-        bool ok = pyEnv.setup([this](const std::string& line) {
-            appendLog(line);
-            // Surface errors from setup immediately
-            if (const std::string_view error = script_protocol::errorOf(line); !error.empty())
-                setStatus(std::string(error));
-        }, control);
+        bool ok = false;
+        const auto install = [&] {
+            ok = pyEnv.setup([this](const std::string& line) {
+                appendLog(line);
+                // Surface errors from setup immediately
+                if (const std::string_view error = script_protocol::errorOf(line); !error.empty())
+                    setStatus(std::string(error));
+            }, control);
+        };
+        if (packagesGuard_) packagesGuard_(install); else install();
         if (!ok || task_.cancelRequested()) {
             endRun(task_.cancelRequested() ? State::Cancelled : State::Failed);
             return;

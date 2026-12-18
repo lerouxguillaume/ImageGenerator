@@ -7,6 +7,7 @@
 #include "engine/EngineJob.hpp"
 #include "sd/core/SdNoise.hpp"
 #include "engine/EngineMessages.hpp"
+#include "engine/EngineStatus.hpp"
 #include "platform/Subprocess.hpp"
 
 #include <nlohmann/json.hpp>
@@ -687,6 +688,92 @@ void testEngineClient(const fs::path& tmp) {
         const auto refused = client.start();
         CHECK(!refused);
         CHECK(client.state() == State::Stopped);
+    }
+
+    // ── A start that is stopped ──────────────────────────────────────────────
+    {
+        // Given up at once, the process ended, and no crash counted: stopped
+        // as many times as a row of crashes, it can still be started.
+        Fake fake("silent");
+        for (int i = 0; i < engine::kCrashesInARow; ++i) {
+            std::stop_source stop;
+            std::jthread     asks([&stop] {
+                std::this_thread::sleep_for(150ms);
+                stop.request_stop();
+            });
+            const auto started = Clock::now();
+            const auto refused = fake.client.start(stop.get_token());
+            CHECK(!refused && refused.failure().userText.find("was stopped") != std::string::npos);
+            CHECK(Clock::now() - started < 3s);
+            CHECK(fake.client.state() == State::Stopped);
+        }
+        CHECK(fake.client.whyUnusable().empty());
+        CHECK(fake.starts() == engine::kCrashesInARow);
+    }
+    {
+        // A request stopped while its engine starts: stopped, not failed.
+        Fake fake("silent");
+        std::stop_source stop;
+        std::jthread     asks([&stop] {
+            std::this_thread::sleep_for(150ms);
+            stop.request_stop();
+        });
+        const auto started = Clock::now();
+        const auto stopped = fake.client.run(job(), {}, stop.get_token());
+        CHECK(stopped && stopped.value().stopped);
+        CHECK(Clock::now() - started < 3s);
+        CHECK(fake.client.state() == State::Stopped);
+    }
+
+    // ── The states, told ─────────────────────────────────────────────────────
+    {
+        Fake fake("normal");
+        std::mutex         mutex;
+        std::vector<State> told;
+        fake.client.onState([&](State state) {
+            std::lock_guard lock(mutex);
+            told.push_back(state);
+        });
+        CHECK(fake.client.start());
+        CHECK(fake.client.run(job()));
+        fake.client.stop();
+        // Nobody is told once the function is taken back.
+        fake.client.onState({});
+        CHECK(fake.client.start());
+        std::lock_guard lock(mutex);
+        CHECK(told == std::vector<State>({State::Starting, State::Ready, State::Busy, State::Ready, State::Stopped}));
+    }
+    {
+        // Not started again: told with its reason readable, and reset() is told too.
+        Fake fake("version");
+        std::mutex               mutex;
+        std::vector<std::string> told;
+        fake.client.onState([&](State state) {
+            std::lock_guard lock(mutex);
+            told.push_back(state == State::Unusable ? fake.client.whyUnusable() : std::string("-"));
+        });
+        CHECK(!fake.client.start());
+        fake.client.reset();
+        fake.client.onState({});
+        std::lock_guard lock(mutex);
+        CHECK(told.size() == 3);
+        CHECK(told.size() == 3 && told[0] == "-" && told[1].find("another version") != std::string::npos && told[2] == "-");
+    }
+
+    // ── The words of each state ──────────────────────────────────────────────
+    {
+        using engine::statusOf;
+        CHECK(statusOf(State::Stopped, "") == engine::Status{});
+        CHECK(statusOf(State::Ready, "") == engine::Status{});
+        CHECK(statusOf(State::Busy, "") == engine::Status{});
+        const engine::Status starting = statusOf(State::Starting, "");
+        CHECK(starting.title == "Image engine" && starting.note == "Starting" && starting.failureTitle.empty());
+        const engine::Status unusable = statusOf(State::Unusable, "Its packages are not the pinned ones.");
+        CHECK(unusable.title.empty() && unusable.failureTitle == "The image engine cannot be used");
+        CHECK(unusable.failureText == "Its packages are not the pinned ones." && unusable.retryText == "Try again");
+        // Never a notice without words.
+        CHECK(!statusOf(State::Unusable, "").failureText.empty());
+        CHECK(std::string(engine::kRetryCommand) == "engine.retry");
     }
 
     // ── The client gone with its engine at work ──────────────────────────────

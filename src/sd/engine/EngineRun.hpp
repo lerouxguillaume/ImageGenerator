@@ -10,6 +10,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <mutex>
 
 namespace sd {
 
@@ -20,6 +21,14 @@ struct EngineSide {
     // A job was given to it since its last release: it may keep a model on
     // the card.
     bool                            mayHoldModel = false;
+
+    // The Python packages are being changed (Pipeline::withEngineStopped):
+    // the engine is not started and a run is refused. Changed with the
+    // pipeline's mutex and `starting` both held.
+    bool                            paused = false;
+    // An early start (Pipeline::startEngine), which does not take the
+    // pipeline's mutex: it must not wait for a run.
+    std::mutex                      starting;
 
     bool holdsModel() const;
     // Asks the engine to let its model go. Nothing with no engine running.

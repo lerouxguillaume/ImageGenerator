@@ -83,8 +83,10 @@ public:
 
     // Starts the engine if it does not run and waits for its `ready`; with
     // one running, answers at once. A request does this by itself: called
-    // alone, it is the start made early (with the window).
-    failure::Result<Ready> start();
+    // alone, it is the start made early (with the window). `stop`: asked
+    // while the engine has not said `ready`, the start is given up, the
+    // process ended, and the answer is a failure that counts as no crash.
+    failure::Result<Ready> start(std::stop_token stop = {});
 
     // One request, on the calling thread until its answer. Requests from
     // several threads run one after the other. `stop`: a stop asked on it
@@ -113,12 +115,20 @@ public:
     // Readable from any thread, for the window.
     State       state() const { return state_.load(); }
     std::string whyUnusable() const;
+    // Told of each change of state, on the thread that makes it (a request's,
+    // a start's, a stop's), with the client's own locks held: it hands the
+    // news over and calls nothing of the client but state() and
+    // whyUnusable(). Empty: nobody. Once this returns the function of before
+    // is not called any more.
+    void onState(std::function<void(State)> told);
 
 private:
     struct Running;
     enum class End { Done, Failed, Crashed, Hung, CancelUnanswered };
 
-    failure::Result<Ready> startLocked();
+    // `stopped`: set when the start was given up because `stop` was asked.
+    failure::Result<Ready> startLocked(const std::stop_token& stop, bool* stopped = nullptr);
+    void                   setState(State state);
     failure::Result<Done>  request(const std::function<std::string(std::int64_t)>& lineOf, const Events& events,
                                    const std::stop_token& stop);
     // Ends the process and its threads. `gently`: its input is closed and it
@@ -141,6 +151,8 @@ private:
     std::atomic<State> state_{State::Stopped};
     mutable std::mutex whyMutex_;
     std::string        why_;                  // set while Unusable
+    std::mutex                 toldMutex_;
+    std::function<void(State)> told_;         // onState()
 };
 
 } // namespace engine

@@ -1,6 +1,6 @@
 #pragma once
 // The Activity button of the top bar and its panel, for the pages: the jobs
-// that run now, the count on the button (the running jobs and the errors
+// that run now (with the image engine while it starts), the count on the button (the running jobs and the errors
 // nobody has looked at, red when there is such an error), and whether the
 // panel is open. The record of what was said is the notices' own
 // (notice::List); opening the panel is the look that marks it seen. A thin
@@ -15,6 +15,7 @@
 
 namespace window {
 
+class EngineWatch;
 class JobQueue;
 class Notices;
 
@@ -29,7 +30,7 @@ class Activity : public QObject {
     Q_PROPERTY(bool open READ open NOTIFY openChanged)
 
 public:
-    Activity(Notices& notices, JobQueue& jobs, QObject* parent = nullptr);
+    Activity(Notices& notices, JobQueue& jobs, EngineWatch& engine, QObject* parent = nullptr);
 
     QVariantList running() const { return running_; }
     QVariantList waiting() const { return waiting_; }
@@ -55,6 +56,7 @@ private:
 
     Notices&     notices_;
     JobQueue&    jobs_;
+    EngineWatch& engine_;
     QVariantList running_;
     QVariantList waiting_;
     QString      taskTitle_;

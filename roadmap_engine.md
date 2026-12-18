@@ -304,15 +304,34 @@ was still estimated is measured at the step it decides, on the engine's own code
    - no image forms in the window during a run (the engine sends no latent yet);
    - `engine/` and `scripts/` are copied beside the binary when it is linked: after
      a change of a Python file alone, `cmake --build` copies nothing.
-   Left:
-   - **D, the window and what step 1 left open**: the engine started with the window,
-     its state in the frame, what the first start says when there is no environment.
-     Decided (Guillaume, 2026-12-18): the check of an import by a run is not made, and
-     the importer's `Verifying` state and its checks are removed (the conversion checks
-     every weight; the engine refuses an output that is not a number at each run and
-     names the part); the Python packages have one state, the CUDA build wherever an
-     NVIDIA card is, and the light state and its switch in Settings go, the row
-     becoming a status line.
+   D, the window, in three parts. **The first is built** (2026-12-18): the window
+   starts the engine once it is shown, when the list has a model and the
+   environment's Python is there (`window::EngineWatch`, `Pipeline::startEngine`); it
+   is a line of Activity while it starts and one notice with "Try again"
+   (`engine.retry`) when it is not started again (`engine::statusOf`); a Cancel
+   during its start ends the start; what installs or changes the Python packages
+   (an import, the Settings row) stops it meanwhile and starts it after, and a run
+   asked meanwhile is refused with the reason (`Pipeline::withEngineStopped`). Seen
+   in the window on the card (Linux, Xephyr): SD 1.5 with Generate pressed while the
+   engine started, its image the `generate` command's pixel for pixel, a second
+   Generate in 1.6 s; SDXL; a Cancel during the steps answered in 35 ms and the next
+   image by the same engine; the engine killed during a run, said in a notice, and
+   a new one started by the next run.
+   Left of D:
+   - not seen in the window: the "Try again" notice (only the tests make an engine
+     that cannot be used), the engine stopped around a real change of packages;
+   - a window closed while the packages change starts an engine for nothing before
+     it ends (a few seconds);
+   - the training leaves the engine alive with its model released, until step 7;
+   - whether the encoded text is kept between two runs: in the window SDXL's
+     crossing took 0.8 to 2 s at each Generate of an engine already warm, 5 s at its
+     first;
+   - **the two removals** (Guillaume, 2026-12-18): the check of an import by a run is
+     not made, and the importer's `Verifying` state and its checks are removed (the
+     conversion checks every weight; the engine refuses an output that is not a
+     number at each run and names the part); the Python packages have one state, the
+     CUDA build wherever an NVIDIA card is, and the light state and its switch in
+     Settings go, the row becoming a status line.
    Later than this step: `scripts/train_lora.py` moves into the package at step 7; the
    ONNX export scripts stay in `scripts/` until they go at step 8. Until then they take
    what they share with the conversion from `engine/convert/loading.py`.

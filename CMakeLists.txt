@@ -292,6 +292,7 @@ set(WINDOW_SOURCES
     src/window/Commands.cpp
     src/window/CompareImages.cpp
     src/window/DiskWatch.cpp
+    src/window/EngineWatch.cpp
     src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
     src/window/Guide.cpp

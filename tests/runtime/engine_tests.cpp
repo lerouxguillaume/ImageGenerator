@@ -6,6 +6,7 @@
 #include "RunSupport.hpp"
 
 #include "engine/EngineClient.hpp"
+#include "engine/EngineStatus.hpp"
 #include "failure/Failure.hpp"
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/OutputGallery.hpp"
@@ -215,6 +216,91 @@ void testEngineRun(const Given& in) {
         const auto refused = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "nopython.png");
         CHECK(refused && refused->kind == failure::Kind::Input
               && refused->userText.find("Python packages, which are not installed") != std::string::npos);
+    }
+
+    // ── The engine started early, and stopped around a change of packages ───
+    {
+        sd::Pipeline pipeline;
+        // Without an engine, and with one whose Python is not there: nothing.
+        pipeline.startEngine();
+        pipeline.useEngine(engine::Launch{{(in.tmp / "python_env" / "bin" / "python").string(), "-m", "engine"},
+                                          in.tmp, [](const std::string&) {}});
+        std::mutex                 mutex;
+        std::vector<engine::State> told;
+        pipeline.onEngineState([&](engine::State state, const std::string&) {
+            std::lock_guard lock(mutex);
+            told.push_back(state);
+        });
+        pipeline.startEngine();
+        std::lock_guard lock(mutex);
+        CHECK(told.empty());
+    }
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        std::mutex                 mutex;
+        std::vector<engine::State> told;
+        pipeline.onEngineState([&](engine::State state, const std::string&) {
+            std::lock_guard lock(mutex);
+            told.push_back(state);
+        });
+        const auto toldNow = [&] {
+            std::lock_guard lock(mutex);
+            return told;
+        };
+        using S = engine::State;
+        pipeline.startEngine();
+        CHECK(starts.get() == 1 && toldNow() == std::vector<S>({S::Starting, S::Ready}));
+        // The run is made by the engine that was started.
+        CHECK(allGrey(generate(pipeline, model, "a cat", smallRun(1), in.tmp / "early.png")));
+        CHECK(starts.get() == 1 && !pipeline.noModelLoaded());
+
+        // The packages change: no engine meanwhile, a run refused with the
+        // reason and nothing started for it, a start asked for nothing.
+        bool             changed = false;
+        std::optional<failure::Failure> refused;
+        pipeline.withEngineStopped([&] {
+            changed = toldNow().back() == S::Stopped && pipeline.noModelLoaded();
+            pipeline.startEngine();
+            refused = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "paused.png");
+        });
+        CHECK(changed && starts.get() == 2);   // one more, started after the change
+        CHECK(refused && refused->kind == failure::Kind::Input && refused->userText == engine::kWhyPaused);
+        CHECK(!fs::exists(in.tmp / "paused.png"));
+        CHECK(toldNow().back() == S::Ready);
+        CHECK(allGrey(generate(pipeline, model, "a cat", smallRun(1), in.tmp / "after_change.png")));
+        CHECK(starts.get() == 2);
+
+        // An action that throws gives the engine back all the same.
+        try {
+            pipeline.withEngineStopped([] { throw std::runtime_error("pip"); });
+        } catch (const std::exception&) {}
+        CHECK(starts.get() == 3 && toldNow().back() == S::Ready);
+        pipeline.onEngineState({});
+    }
+    {
+        // An engine that is not started again is, after the packages changed.
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "fatal", starts);
+        std::mutex               mutex;
+        std::vector<std::string> whys;
+        pipeline.onEngineState([&](engine::State state, const std::string& why) {
+            std::lock_guard lock(mutex);
+            if (state == engine::State::Unusable) whys.push_back(why);
+        });
+        pipeline.startEngine();
+        pipeline.startEngine();   // not tried again by itself
+        CHECK(starts.get() == 1);
+        pipeline.withEngineStopped([] {});
+        CHECK(starts.get() == 2);
+        pipeline.resetEngine();
+        pipeline.startEngine();
+        CHECK(starts.get() == 3);
+        pipeline.onEngineState({});
+        std::lock_guard lock(mutex);
+        CHECK(whys.size() == 3 && !whys.front().empty());
     }
 
     // ── A stop ───────────────────────────────────────────────────────────────

@@ -70,8 +70,8 @@ The top bar has:
 - **The meter of the graphics card's memory**: green, orange from 75 %, red from 90 %,
   the figures in its tip; empty and dim without an NVIDIA card.
 - **Activity**: the job that runs, the requests that wait behind it (a cross on each,
-  **Clear** for all), an import, a training or a change of the Python packages with
-  their Cancel or Stop, then what the notices said, the latest first with their time,
+  **Clear** for all), the image engine while it starts, an import, a training or a
+  change of the Python packages with their Cancel or Stop, then what the notices said, the latest first with their time,
   until the app is closed. The number on the button counts the jobs that run and the
   errors not looked at yet. It closes by its cross, its button, Escape or a click on
   the page.
@@ -856,9 +856,15 @@ DPM++ 2M and the Karras schedule. Anything else on such a model is refused with 
 sentence that names it and says it is not built yet: a LoRA, an Edit or a redrawn
 part, an extension, "Sharpen during the run", a ControlNet, regions, another sampler
 or schedule, a weight on a word as in `(word:1.2)`, the faces fixed, an image
-sharpened. No image forms in Create during the run. The engine is a second process,
-started by the first run; it needs the app's Python packages, which an import
-installs, and on Windows the CUDA ones for the card. The command line still runs an
+sharpened. No image forms in Create during the run. The engine is a second process;
+it needs the app's Python packages, which an import installs, and on Windows the CUDA
+ones for the card. The window starts it once it is shown, when the list has a model
+(Activity has "Image engine: Starting" for those few seconds); a command starts it at
+its first run. An engine that stopped during a run is started again by the next one.
+One that cannot be started (it stopped three times in a row, its packages are not
+the app's) is said in a notice, with **Try again**. While the Python packages are
+installed or changed the engine is stopped, and Generate on such a model answers
+that an image can be made once that has ended; it is started again after. The command line still runs an
 ONNX model of an earlier import given with `--model-dir`.
 
 A model of the list whose family is not SD 1.5 or SDXL (a list written by a newer

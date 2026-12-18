@@ -73,6 +73,17 @@ Client::Client(Launch launch, Times times) : launch_(std::move(launch)), times_(
 
 Client::~Client() { stop(); }
 
+void Client::onState(std::function<void(State)> told) {
+    std::lock_guard lock(toldMutex_);
+    told_ = std::move(told);
+}
+
+void Client::setState(State state) {
+    if (state_.exchange(state) == state) return;
+    std::lock_guard lock(toldMutex_);
+    if (told_) told_(state);
+}
+
 std::string Client::whyUnusable() const {
     std::lock_guard lock(whyMutex_);
     return why_;
@@ -83,7 +94,7 @@ void Client::unusable(const std::string& why) {
         std::lock_guard lock(whyMutex_);
         why_ = why;
     }
-    state_ = State::Unusable;
+    setState(State::Unusable);
     Logger::error("Engine: " + why);
 }
 
@@ -95,7 +106,7 @@ void Client::reset() {
         why_.clear();
     }
     crashes_ = 0;
-    state_   = State::Stopped;
+    setState(State::Stopped);
 }
 
 failure::Failure Client::crashed(const std::string& what, const std::string& detail) {
@@ -105,10 +116,10 @@ failure::Failure Client::crashed(const std::string& what, const std::string& det
     if (crashes_ >= kCrashesInARow) {
         unusable("The image engine stopped " + std::to_string(crashes_)
                  + " times in a row and is not started again. The last time: " + what
-                 + " The log says more; restart the app once the cause is dealt with.");
+                 + " The log says more.");
         return failure::other(whyUnusable(), detail);
     }
-    state_ = State::Stopped;
+    setState(State::Stopped);
     return failure::other(what + " It is started again at the next run.", detail);
 }
 
@@ -134,19 +145,19 @@ void Client::stop() {
     if (!running_) return;
     const std::optional<int> code = endProcess(true);
     Logger::info("Engine stopped (" + exitText(code) + ")");
-    if (state_ != State::Unusable) state_ = State::Stopped;
+    if (state_ != State::Unusable) setState(State::Stopped);
 }
 
-failure::Result<Ready> Client::start() {
+failure::Result<Ready> Client::start(std::stop_token stop) {
     std::lock_guard lock(requestMutex_);
-    return startLocked();
+    return startLocked(stop);
 }
 
-failure::Result<Ready> Client::startLocked() {
+failure::Result<Ready> Client::startLocked(const std::stop_token& stop, bool* stopped) {
     if (state_ == State::Unusable) return failure::other(whyUnusable());
     if (running_) return running_->ready;
 
-    state_   = State::Starting;
+    setState(State::Starting);
     running_ = std::make_unique<Running>();
     Running& r = *running_;
     std::string command;
@@ -189,7 +200,20 @@ failure::Result<Ready> Client::startLocked() {
     });
 
     // The handshake: the first message says whether this engine can be used.
-    const std::optional<Message> first = r.next(Clock::now() + times_.ready);
+    // Waited for in short turns: a stop asked meanwhile gives the start up.
+    const Clock::time_point readyBy = Clock::now() + times_.ready;
+    std::optional<Message>  first;
+    while (true) {
+        first = r.next(std::min(readyBy, Clock::now() + std::chrono::milliseconds(100)));
+        if (first || r.isClosed() || Clock::now() >= readyBy) break;
+        if (stop.stop_requested()) {
+            endProcess(false);
+            setState(State::Stopped);
+            Logger::info("Engine: its start was stopped before it was ready");
+            if (stopped) *stopped = true;
+            return failure::other("The start of the image engine was stopped.");
+        }
+    }
     if (!first) {
         const bool left = r.isClosed();
         const std::optional<int> code = endProcess(left);
@@ -224,7 +248,7 @@ failure::Result<Ready> Client::startLocked() {
                  + ready->deviceKind + " (" + ready->deviceName
                  + (ready->deviceMemoryMb ? ", " + std::to_string(ready->deviceMemoryMb) + " MiB" : "")
                  + (ready->deviceRuntime.empty() ? "" : ", " + ready->deviceRuntime) + ")");
-    state_ = State::Ready;
+    setState(State::Ready);
     return r.ready;
 }
 
@@ -247,10 +271,21 @@ failure::Result<Done> Client::release() {
 failure::Result<Done> Client::request(const std::function<std::string(std::int64_t)>& lineOf, const Events& events,
                                       const std::stop_token& stop) {
     std::lock_guard lock(requestMutex_);
-    if (failure::Result<Ready> started = startLocked(); !started) return started.failure();
+    const std::int64_t id = nextId_++;
+    {
+        // A stop of the request asked while the engine starts ends the start:
+        // the request is then stopped, as one stopped while it ran.
+        bool startStopped = false;
+        if (failure::Result<Ready> started = startLocked(stop, &startStopped); !started) {
+            if (!startStopped) return started.failure();
+            Done stoppedEarly;
+            stoppedEarly.id      = id;
+            stoppedEarly.stopped = true;
+            return stoppedEarly;
+        }
+    }
     Running& r = *running_;
 
-    const std::int64_t id = nextId_++;
     std::string        line;
     try {
         line = lineOf(id);
@@ -258,7 +293,7 @@ failure::Result<Done> Client::request(const std::function<std::string(std::int64
         return e.failure();
     }
 
-    state_ = State::Busy;
+    setState(State::Busy);
     End              end = End::Crashed;
     Done             done;
     failure::Failure failed;
@@ -344,18 +379,18 @@ failure::Result<Done> Client::request(const std::function<std::string(std::int64
     switch (end) {
         case End::Done:
             crashes_ = 0;
-            state_   = State::Ready;
+            setState(State::Ready);
             return done;
         case End::Failed:
             crashes_ = 0;   // it answered: the engine itself is well
-            state_   = State::Ready;
+            setState(State::Ready);
             Logger::error("Engine: request " + std::to_string(id) + " failed: " + failed.logText());
             return failed;
         case End::CancelUnanswered: {
             Logger::warn("Engine: the cancel of request " + std::to_string(id) + " was not answered within "
                          + seconds(times_.cancel) + "; the engine is ended and will be started again");
             endProcess(false);
-            state_ = State::Stopped;
+            setState(State::Stopped);
             Done stopped;
             stopped.id      = id;
             stopped.stopped = true;
