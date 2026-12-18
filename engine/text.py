@@ -40,10 +40,14 @@ def _ids(ids: tuple[int, ...], encoder, device: torch.device) -> torch.Tensor:
     return torch.tensor([ids], dtype=torch.long, device=device)
 
 
-def check_chunks(chunks: tuple[Chunk, ...]) -> None:
-    """What the engine cannot do yet with a prompt (roadmap_engine.md, step 4)."""
-    if any(w != 1.0 for chunk in chunks for w in chunk.weights):
-        raise BadInput("A prompt with weights, \"(word:1.2)\", is not built in the engine yet.")
+def _weighted(hidden: torch.Tensor, chunk: Chunk) -> torch.Tensor:
+    """The chunk's encoded tokens, each multiplied by its weight: "(word:1.2)"
+    makes the tokens of the word 1.2 times as large, and nothing else is
+    corrected (no mean brought back), as the app has always done. In fp32:
+    the cast to the UNet's precision comes after. A weight of 1 changes no bit.
+    """
+    weights = torch.tensor(chunk.weights, dtype=torch.float32, device=hidden.device)
+    return hidden.float() * weights[None, :, None]
 
 
 def _final_norm(encoder):
@@ -77,15 +81,13 @@ def encode_all(model: Model, texts: Sequence[tuple[Chunk, ...]]) -> tuple[list[T
     come to the device only when a text is missing. For SDXL on a card that
     crossing is seconds, the encoding a fraction of one.
 
-    A text is known by its chunks as the app sent them: the same ids through
-    the same weights are the same numbers, so a kept text is the encoded one
+    A text is known by its chunks as the app sent them, ids and weights: the
+    same ones through the same model are the same numbers, so a kept text is the encoded one
     bit for bit. The day the engine applies a LoRA (roadmap_engine.md, step
     4), one that changes the text encoders changes the result: the LoRAs and
     their strengths then belong in the key, or model.texts is emptied when
     they change.
     """
-    for chunks in texts:
-        check_chunks(chunks)
     missing = [chunks for chunks in dict.fromkeys(texts) if chunks not in model.texts]
     if missing:
         with encoders_ready(model):
@@ -105,22 +107,24 @@ def encode(model: Model, chunks: tuple[Chunk, ...]) -> Text:
 
     SD 1.5: the hidden state before the last layer, through the final layer
     norm (what the app has always fed its UNet). SDXL: the same state of both
-    encoders, without the norm, side by side; and the second one's pooled text.
+    encoders, without the norm, side by side; and the second one's pooled
+    text, which no weight changes. The weights are applied to what the
+    encoders give, the same ones to both encoders' halves.
     """
-    check_chunks(chunks)
     device = model.device
     hidden, pooled = [], None
     for chunk in chunks:
         first = model.text_encoder(input_ids=_ids(chunk.ids, model.text_encoder, device),
                                    output_hidden_states=True)
         if model.family == "sd15":
-            hidden.append(_final_norm(model.text_encoder)(first.hidden_states[-2]))
+            hidden.append(_weighted(_final_norm(model.text_encoder)(first.hidden_states[-2]), chunk))
             continue
         if chunk.ids_2 is None:
             raise BadInput("A chunk of the prompt has no ids for this model's second text encoder.")
         second = model.text_encoder_2(input_ids=_ids(chunk.ids_2, model.text_encoder_2, device),
                                       output_hidden_states=True)
-        hidden.append(torch.cat([first.hidden_states[-2].float(), second.hidden_states[-2].float()], dim=-1))
+        both = torch.cat([first.hidden_states[-2].float(), second.hidden_states[-2].float()], dim=-1)
+        hidden.append(_weighted(both, chunk))
         if pooled is None:
             pooled = second.text_embeds
     dtype = model.unet.dtype

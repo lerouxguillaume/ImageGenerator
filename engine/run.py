@@ -40,8 +40,6 @@ def write_image(path: str, pixels: np.ndarray) -> None:
 def check_job(job: messages.Job) -> None:
     """What can be refused of a job before its model is loaded."""
     sampling.check_names(job.sampler, job.schedule)
-    text.check_chunks(job.prompt)
-    text.check_chunks(job.negative)
 
 
 @torch.inference_mode()

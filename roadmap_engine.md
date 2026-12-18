@@ -258,7 +258,8 @@ was still estimated is measured at the step it decides, on the engine's own code
    build uses the card). Real images of SD 1.5 and SDXL on the card from `generate`.
    What the engine does not make is refused by name before it is asked (a LoRA, an
    Edit, a mask, an extension, hires, a ControlNet, regions, another sampler or
-   schedule, a prompt with weights, the faces fixed or an image sharpened).
+   schedule, a prompt with weights (until step 4), the faces fixed or an image
+   sharpened).
    Settled by what was measured that day (the card was in use by other programs, so
    no time is kept as a figure):
    - cuDNN's autotune stays off: about 5% per step, against 4 s at each new size and
@@ -345,14 +346,29 @@ was still estimated is measured at the step it decides, on the engine's own code
    Later than this step: `scripts/train_lora.py` moves into the package at step 7; the
    ONNX export scripts stay in `scripts/` until they go at step 8. Until then they take
    what they share with the conversion from `engine/convert/loading.py`.
-3. **Windows, a first run**: the cross-build, the engine started from the app on the
+3. **Windows, a first run**, made after step 4 and before step 5 (Guillaume,
+   2026-12-18: the card was busy; what it risks is the app's side, the process and
+   the pipes, which step 4 does not build on; the numbers of the steps are kept, the
+   commits name them): the cross-build, the engine started from the app on the
    box, one image of SD 1.5 and SDXL, a cancel, a crash: process, pipes, paths with
    accents, the antivirus, the start time on Windows and step 2's figures there,
    before more is built on them.
 4. **The prompt and the samplers**: the C++ compiler's chunks and weights applied to
-   the embeddings; clip skip; SDXL's two text encoders and the pooled text; the CLIP
-   padding rules of `CLAUDE.md` kept; every sampler and schedule, with the noise
-   streams; the parity tests of the sampler and the prompt.
+   the embeddings; SDXL's two text encoders and the pooled text; the CLIP padding
+   rules of `CLAUDE.md` kept; every sampler and schedule, with the noise streams; the
+   parity tests of the sampler and the prompt.
+   **The weights, built on 2026-12-18**: a weight multiplies its encoded token, after
+   the encoder and in fp32, with nothing else corrected, as `SdTextEncoder.cpp` does;
+   for SDXL the same weight on both encoders' halves, the pooled text not weighted
+   (`engine/text.py`, `_weighted`). The refusal of a weighted prompt is gone on both
+   sides. Run on the processor on the toy models only. Owed for a day the card is
+   free: a weighted prompt on SD 1.5 and SDXL, the engine's image against the ONNX
+   path's.
+   Clip skip is not in this step (Guillaume, 2026-12-18): the app has none, both
+   paths read the layer before the last one; as a setting it is a new feature
+   (`ideas.md`, "Other features mentioned").
+   Left: the schedules and the samplers that draw no noise; the samplers that do,
+   with their noise streams; the parity checks on the card.
 5. **LoRAs** (several, each with its strength, fused; a change of strength unfuses
    from a kept copy or loads again, never fuses on top), **img2img**, **hires** (latent,
    pixel, upscaler), the **upscalers** (the Upscale action too), the **latent preview**.

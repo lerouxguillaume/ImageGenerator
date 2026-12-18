@@ -33,12 +33,6 @@ std::string whyNotYet(const GenerationParams& params) {
     return {};
 }
 
-std::string whyNotYet(const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative) {
-    if (prompt.weighted) return notYet("A weight on a word of the prompt, as in (word:1.2), is");
-    if (negative.weighted) return notYet("A weight on a word of the negative prompt, as in (word:1.2), is");
-    return {};
-}
-
 Chunk chunkOf(const prompt_chunks::Chunk& chunk, bool secondEncoder) {
     Chunk out;
     out.ids     = chunk.ids;

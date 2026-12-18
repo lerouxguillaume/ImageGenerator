@@ -19,8 +19,6 @@ namespace engine {
 // asked. Empty when it can. Never left out without a word: a run with a LoRA
 // made without it would be another image under the same settings.
 std::string whyNotYet(const GenerationParams& params);
-// The same for the two prompts once cut: a weight on a word.
-std::string whyNotYet(const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative);
 
 // A chunk as the engine reads it. `secondEncoder` (SDXL): the same tokens for
 // the second text encoder, padded with id 0 after the first end-of-text token

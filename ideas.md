@@ -93,6 +93,10 @@ These belong with "Revisit the LLM prompt enhancer" in the roadmap if one is cho
 - **IP-Adapter.** Reference-image control. The UNet needs extra inputs, so every model
   is re-exported: expensive.
 - **Textual inversion embeddings.** Medium: the token table is inside the graph.
+- **Clip skip as a setting.** The app reads the text encoders' layer before the last one
+  for every model ("clip skip 2" for SD 1.5, the usual reading for SDXL). A choice per
+  model would be a field of the job, a control in Create and a line of the image's
+  record. Left out of the engine's step 4 on 2026-12-18.
 
 ## Experiments that are cheap to run
 

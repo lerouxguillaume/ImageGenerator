@@ -234,13 +234,6 @@ void testEngineJob(const fs::path& tmp) {
         p.numImages = 4; p.contactSheet = true; p.width = 768; p.height = 512; p.seed = 9; p.cropTop = 8;
         CHECK(whyNotYet(p).empty());
     }
-    prompt_chunks::Plan one;
-    one.chunks = {prompt_chunks::emptyChunk()};
-    prompt_chunks::Plan weighted = one;
-    weighted.weighted = true;
-    CHECK(whyNotYet(one, one).empty());
-    CHECK(whyNotYet(weighted, one).find("word of the prompt") != std::string::npos);
-    CHECK(whyNotYet(one, weighted).find("negative prompt") != std::string::npos);
 
     // ── A chunk for each encoder ─────────────────────────────────────────────
     prompt_chunks::Chunk cut = prompt_chunks::emptyChunk();

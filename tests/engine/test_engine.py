@@ -64,6 +64,11 @@ def test_the_image_is_the_noises(engine, ids, toy_sd15, tmp_path):
     assert made(7, cfg_rescale=0.7) != first
     assert made(7, prompt=[toy.chunk((9, 10))]) != first
     assert made(7, negative=[toy.chunk((9,))]) != first
+    # A weight on a word of the prompt, or of the negative, is another image.
+    heavier = toy.chunk()
+    heavier["weights"][1] = 1.3
+    assert made(7, prompt=[heavier]) != first
+    assert made(7, negative=[heavier]) != first
 
 
 def test_guidance_one_does_not_run_the_negative_prompt(engine, ids, toy_sd15, tmp_path):
@@ -110,10 +115,7 @@ def test_an_sdxl_job(engine, ids, toy_sdxl, toy_sd15, tmp_path):
 
 
 def test_what_is_not_built_is_refused_before_the_load(engine, ids, toy_sdxl, tmp_path):
-    weighted = toy.chunk((5,))
-    weighted["weights"][1] = 1.3
-    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"schedule": "normal"}, "normal"),
-                          ({"prompt": [weighted]}, "weights")):
+    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"schedule": "normal"}, "normal")):
         answer = engine.request(toy.job(ids(), toy_sdxl, str(tmp_path), **changes))
         # No "loading_model": the model that is loaded is not the job's, and stays.
         assert harness.kinds(answer) == ["failed"]

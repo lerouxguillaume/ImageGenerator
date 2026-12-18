@@ -152,8 +152,6 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     const std::size_t chunks = std::max(prompt.chunks.size(), negative.chunks.size());
     prompt_chunks::padTo(prompt, chunks);
     prompt_chunks::padTo(negative, chunks);
-    if (const std::string why = engine::whyNotYet(prompt, negative); !why.empty())
-        throw failure::Error(failure::input(why));
 
     if (side.paused) throw failure::Error(failure::input(engine::kWhyPaused));
     {

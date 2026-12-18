@@ -129,7 +129,8 @@ job's model first, as `load` does.
   goes through the text encoder on its own and the results are put end to end. No
   padding mask is ever given to an encoder. For a model with two text encoders (SDXL)
   a chunk also has `ids_2`, the same chunk for the second encoder, whose padding is
-  another id. **Weights other than 1 are refused for now.**
+  another id. A weight multiplies the encoded token (both encoders' for SDXL), after
+  the encoder and with nothing else corrected; the pooled text is not weighted.
 - `images`: one entry per image, made in order.
   - `noise`: a file of the starting noise, drawn by the app: N(0,1), float32,
     little-endian, 4 x height/8 x width/8 values, in that order (channel, row,
@@ -140,7 +141,7 @@ job's model first, as `load` does.
   - `seed`: for the engine's log only.
 
 A job is refused before its model is loaded when the refusal does not depend on the
-model (a sampler that is not built, weights).
+model (a sampler that is not built).
 
 Out, in order: `stage` (`loading_model`, only if a load is made; `encoding_text`),
 then for each image `stage` (`denoising`), a `step` after each step, `stage`
