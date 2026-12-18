@@ -458,11 +458,10 @@ it refuses while the app runs on Windows, copies, puts `docs/feature_guide.md` t
 built or when `scripts/` on the share differs from the build's. It does not start the
 exe: `--version` on Windows is run after it. Nothing is removed from the share.
 
-On the `qt` branch the script's folder is `image-generation-qt`, not the app of `main`
-that is used every day (`image-generation-windows-cuda-genai`): the Qt window does not
-do yet what that one does, and a deploy from `qt` must not replace it. Its
-`models/imported/registry.json` names the model folders of the other by their full
-path, so no model is copied.
+The app folder is `shared_vm/image-generation` (a new install of 2026-12-18; the two
+folders of before, one per branch, were removed). The script does not make it: a first
+install starts with a `mkdir`. The detectors and the upscalers come with the build;
+the models do not, and are imported there.
 
 # Static analysis and formatting
 

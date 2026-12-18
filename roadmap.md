@@ -845,10 +845,10 @@ caption becomes the prompt of its image.
 
 Four comic strips were made on Windows with the headless CLI (robot gardener and elf
 storybook on juggernautXL, an anime elf in 5 panels on animagineXL, the last one
-re-rolled, fixed by inpainting, upscaled and lettered). The list of what was missing is
-`scripts/FEATURE_WISHLIST.md` in the app's folder on the share
-(`shared_vm/image-generation-windows-cuda-genai/`); it is not in the repo. Its ranking
-is by the time each feature would have saved. Below is what is not built yet; nothing
+re-rolled, fixed by inpainting, upscaled and lettered). The list of what was missing was
+`scripts/FEATURE_WISHLIST.md` in the app's folder on the share, never in the repo, and
+went with that folder on 2026-12-18. Its ranking
+was by the time each feature would have saved. Below is what is not built yet; nothing
 is designed, nothing is decided.
 
 - **Comic layouts** (no. 9): panel templates. The sizes that are not square are built.

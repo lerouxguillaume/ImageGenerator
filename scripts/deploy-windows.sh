@@ -5,10 +5,10 @@
 #   bash scripts/deploy-windows.sh          # what would be copied; copies nothing
 #   bash scripts/deploy-windows.sh --go     # the copy, then its checks
 #
-# The app folder is $DEPLOY_DIR when set, or the path below. On the `qt`
-# branch that is a folder of its own, not the app of `main` that is used every
-# day: the Qt window does not do yet what that one does. Its model list points
-# at the model folders of the other.
+# The app folder is $DEPLOY_DIR when set, or the path below. It must be there:
+# the script makes no folder, so a first install starts with a mkdir by hand.
+# The detectors and the upscalers come with the build; the models do not: they
+# are imported there, from the window or with the import command.
 #
 # What is left out is listed here and nowhere else. Until 2026-12-12 the command
 # was typed by hand from a note; on 2026-12-11 its list had `config.json` without
@@ -20,7 +20,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build-windows"
-dest="${DEPLOY_DIR:-/mnt/c/Users/guill/Desktop/shared_vm/image-generation-qt}"
+dest="${DEPLOY_DIR:-/mnt/c/Users/guill/Desktop/shared_vm/image-generation}"
 tasklist=/mnt/c/Windows/System32/tasklist.exe
 
 go=false
