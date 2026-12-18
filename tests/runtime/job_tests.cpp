@@ -126,7 +126,7 @@ void testJobDone(const Given& in) {
     CHECK(runner.busy());
     CHECK(!postGeneration(runner, service, built.job));
 
-    // Done, nothing for the banner; the status at its end; the preview
+    // Done, nothing for the notice; the status at its end; the preview
     // emptied, so that the last frame is not the next job's.
     const std::optional<JobOutcome> outcome = outcomeOf(runner);
     CHECK(endedAs(outcome, JobOutcome::Kind::Done));
@@ -226,7 +226,7 @@ void testJobFailed(const Given& in) {
     CHECK(postGeneration(runner, service, windowJob(in.toy, reference, 7).job));
     CHECK(endedAs(outcomeOf(runner), JobOutcome::Kind::Done));
 
-    // A model folder that is gone: Failed, under the banner's title, in the
+    // A model folder that is gone: Failed, under the notice's title, in the
     // app's words, as the user's own (Input); no file; nothing escapes the
     // worker.
     {

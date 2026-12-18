@@ -7,7 +7,7 @@
 
 namespace sd { class Pipeline; }
 
-// The Qt window (roadmap_ui.md). Everything of Qt is behind this header, which
+// The Qt window (docs/ui.md). Everything of Qt is behind this header, which
 // names none of it: main.cpp and the command line are compiled without a Qt
 // include path, and a command makes no Qt object.
 namespace window {

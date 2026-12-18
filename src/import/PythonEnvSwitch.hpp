@@ -15,7 +15,7 @@ class PythonEnvUse;
 
 // The change of the Python environment's state (light / cuda) asked from the
 // window: PythonEnvManager::setup() on a thread of its own, with pip's last
-// line for the Settings row and a cancel. No SFML: covered by domain_tests
+// line for the Settings row and a cancel. No Qt: covered by domain_tests
 // with stand-in Pythons. The states and the commands are in PythonEnvPlan.hpp.
 class PythonEnvSwitch {
 public:

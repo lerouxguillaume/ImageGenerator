@@ -1,5 +1,5 @@
 #pragma once
-// From what the Generate screen holds to the job the service runs: the rules
+// From what Create holds to the job the service runs: the rules
 // applied at that one boundary (the seed, the size asked for, the LoRAs, the
 // hires mode the model can run, the mask, the ControlNet). No window, no file,
 // no model: covered by domain_tests. The window's Request is
@@ -57,7 +57,7 @@ struct Request {
     // The panel's settings as they stand (size fields committed).
     GenerationParams panel;
 
-    // The CONTROLNET card (inert when off) and where the detectors are (empty:
+    // The guide (inert when off) and where the detectors are (empty:
     // the app's own "detectors" folder).
     ControlConfig control;
     std::string   detectorDir;

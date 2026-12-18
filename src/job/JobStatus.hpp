@@ -1,13 +1,12 @@
 #pragma once
-// The state of the one job the Generate screen runs at a time (a generation,
+// The state of the one job Create runs at a time (a generation,
 // an upscale, a detail, a contact sheet, a recolour), shared between the
-// worker that runs it and the window that shows it. Owned by the controller;
+// worker that runs it and the window that shows it. Owned by window::JobQueue;
 // the window reads it, the worker writes it.
 //
 // The counters are atomics: they are written at each denoising step, and a
-// lock would buy nothing. A window that draws on change (the Qt one) sets a
-// listener with onChange() and reads them when told; one that draws each frame
-// (the SFML one of `main`) reads them as they are. The outcome (the banner's title
+// lock would buy nothing. The window draws on change: it sets a listener with
+// onChange() and reads them when told. The outcome (the notice's title
 // and text) is behind a mutex: it is written by the worker and by the window
 // (a refusal before the start, an image selected after a failure), and two
 // strings cannot be published atomically.
@@ -24,9 +23,9 @@
 
 // How a job ended. Done and Stopped show nothing; Failed and Nothing (it ended
 // with nothing to show, which is not a failure) show a banner with a title and
-// a text. None: no job has ended since the last begin(), or the banner was
+// a text. None: no job has ended since the last begin(), or the notice was
 // dismissed. A Failed one also keeps what the failure was and its detail (see
-// failure::Failure): the banner shows `message`, the log was given the detail.
+// failure::Failure): the notice shows `message`, the log was given the detail.
 struct JobOutcome {
     static constexpr const char* kFailedTitle = "Generation failed";
 
@@ -37,7 +36,7 @@ struct JobOutcome {
     failure::Kind cause = failure::Kind::Other;   // of a Failed outcome
     std::string   detail;                         // of a Failed outcome; may be empty
 
-    // In the banner: a failure, a job that had nothing to do, and a job done
+    // In the notice: a failure, a job that had nothing to do, and a job done
     // that has something to say (its notes).
     bool shown() const { return kind == Kind::Failed || kind == Kind::Nothing || !message.empty(); }
 

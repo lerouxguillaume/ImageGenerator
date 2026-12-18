@@ -20,7 +20,7 @@ namespace sd {
 std::filesystem::path resourceDir();
 
 // The CLIP tokenizer of models/vocab.json and merges.txt, read once for the
-// process: the runs, the token counts of the PROMPT card and of the captions.
+// process: the runs, the token counts of the prompt panel and of the captions.
 // Throws std::runtime_error when the files cannot be read.
 const ClipTokenizer& clipTokenizer();
 

@@ -1,5 +1,5 @@
 #pragma once
-// The size a run has and its hires pass, decided once: the settings panel shows
+// The size a run has and its hires pass, decided once: Create's panel shows
 // what it gives, jobbuilder::build asks for what it allows, and the pipeline
 // runs it, each calling here with what it knows (the panel and the job builder
 // the selected model's capabilities and the source's size when it is read; the
@@ -25,7 +25,7 @@ struct Capable {
 // the model's own, on both the UNet and the VAE encoder.
 inline bool canExtend(const Capable& c) { return c.hires && c.pixelHires; }
 
-// What a run started from the settings panel asks for: nothing (nullopt) in an
+// What a run started from Create's panel asks for: nothing (nullopt) in an
 // Edit (the source decides) or on a model with one size; else the panel's size
 // (0 on a side = the model's own).
 std::optional<Size> askedOf(Size panel, bool edit, const Capable& c);

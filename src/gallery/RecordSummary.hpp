@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-// The generation data of an image as rows of text for the Info column of the
-// result panel. Headless: the panel only draws what it is given.
+// The generation data of an image as rows of text, for the Library's large view
+// and the info command. Headless: a page only draws what it is given.
 namespace gallery {
 
 struct InfoRow {
@@ -22,14 +22,14 @@ struct InfoRow {
 // from another image, not upscaled) are left out.
 std::vector<InfoRow> summarize(const GenerationRecord& record, bool modelInstalled);
 
-// ── "Open in Create" (Reuse): the settings of an image put back in the panel ──
+// ── "Open in Create": the settings of an image put back in the panel ──
 
 struct ReuseModel {
     std::string id;
     bool        loraCompatible = true;
 };
 
-// What Reuse does with the parts of a record that depend on what is installed
+// What Open in Create does with the parts of a record that depend on what is installed
 // now. The plain values (steps, CFG, size, seed, hires) are create::openedOf's.
 struct ReusePlan {
     std::string positive;      // text for the prompt fields: as typed, or the

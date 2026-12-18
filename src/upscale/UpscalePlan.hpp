@@ -5,7 +5,7 @@
 
 // Headless rules of the image upscaler: which upscaler files exist and what
 // they say about themselves, and how an image is cut into tiles and put back
-// together. No SFML, no OpenCV and no ONNX Runtime, so domain_tests covers it;
+// together. No Qt, no OpenCV and no ONNX Runtime, so domain_tests covers it;
 // the code that runs the model only calls into here.
 namespace upscale {
 

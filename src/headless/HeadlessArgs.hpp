@@ -31,7 +31,7 @@
 namespace headless {
 
 // The prompts a command gives the text encoders. --prompt and --neg are read
-// as the window reads the PROMPT card (PromptParser::parse) and compiled as it
+// as the window reads the prompt panel (PromptParser::parse) and compiled as it
 // compiles them (prompt::compileForRun, with the model's quality boosters;
 // PromptCompiler::compileNegative); no tokenizer: a prompt typed on a command
 // line has no blocks. One not given is the image's own compiled string when

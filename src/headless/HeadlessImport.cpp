@@ -52,7 +52,7 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     const Settings settings = readSettings(argc, argv);
     std::cout << settingsLine(settings) << "\n";
 
-    // Built as MenuController builds the window's.
+    // Built as window::ImportPage builds the window's.
     ModelImporter importer(platform::executableDir() / "scripts", model_store::modelsDir(),
                            platform::localDataDir());
     const std::filesystem::path controlnetDir = folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir);

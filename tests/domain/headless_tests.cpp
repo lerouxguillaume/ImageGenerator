@@ -757,11 +757,11 @@ void testSheetLayout() {
 
 // The window and the command line build the same job for the same settings
 // (audit T3): the command line's flags through headless::parseGenerate, the
-// window's values into the jobbuilder::Request that
-// ImageGeneratorController::launchGeneration fills, both through
+// window's values into the jobbuilder::Request the
+// window fills, both through
 // jobbuilder::build(), compared field by field (GenerationJob's ==). The
-// window's side is filled here as launchGeneration fills it: this checks the
-// command line against build(), not the controller's own filling. Not
+// window's side is filled here as the window fills it: this checks the
+// command line against build(), not the window's own filling. Not
 // comparable by design: a mask (a file on the command line, painted bytes in
 // the window), the weight of the prompt alone over regions (the window has
 // none), LoRAs on a model that cannot take them (applied as given on the

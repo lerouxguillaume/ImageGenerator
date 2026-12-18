@@ -47,7 +47,13 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
 - Qt 6.12.1, fetched by `scripts/fetch_qt.sh` into `~/libs/qt/6.12.1/`: `gcc_64/` (the
   Linux kit, and the host tools the Windows cross-build runs) and `mingw_64/` (the
   Windows kit, built with MinGW GCC 15.1, `msvcrt`). The two are always the same
-  version. Base packages only (Base, Declarative, SVG, Tools). The `window` library
+  version. Base packages only (Base, Declarative, SVG, Tools). Qt is used under the LGPL
+  v3, linked as DLLs. **Never use a GPL-only module**, which would make the whole app
+  GPL: Qt Canvas Painter, Qt Graphs, Qt Quick 3D (and its Physics), Qt Quick Timeline,
+  Qt Lottie Animation, Qt Virtual Keyboard, Qt HTTP Server, Qt Network Authorization,
+  Qt Qml Compiler, Qt CoAP, Qt MQTT, Qt GRPC, Qt Wayland Compositor; Qt Charts and Qt
+  Data Visualization too (the list is from a page that may be older than 6.12: read it
+  again before adding a module). The `window` library
   links Core, Gui, Qml and Quick: of the Linux kit (`QT_KIT` for another place), and
   of the Windows kit in the cross-build, which is configured through Qt's own toolchain
   file loading ours, with the Linux kit as `QT_HOST_PATH`. After that build
@@ -56,8 +62,7 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   `windeployqt` is a Windows program. On Windows the exe no longer carries the C++
   runtime (`-static-libstdc++` until Qt): Qt's DLLs load `libstdc++-6.dll`, and one
   program must not run two; the three runtime DLLs of the build folder are stripped of
-  Ubuntu's debug information (30 MB to 5 for `libstdc++-6.dll`). SFML (2.6.1)
-  is used on `main` only.
+  Ubuntu's debug information (30 MB to 5 for `libstdc++-6.dll`).
 - The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
   box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
 
@@ -148,7 +153,7 @@ compilers", below). A folder configured by hand needs it too
 older than 16. The Windows cross-build has no preset: `scripts/build-windows.sh`
 fetches its libraries and gives their paths.
 
-## The compilers: GCC 16.2 on both sides (branch `qt`)
+## The compilers: GCC 16.2 on both sides
 
 Qt 6.12's Windows libraries are built with MinGW GCC 15.1 (read from `Qt6Core.dll` and
 `qconfig.pri` of the kit; Qt's package listing says 13.1.0 for most of 6.12.0 and is
@@ -176,9 +181,8 @@ have. A compiler newer than Qt's is the direction that works.
   (`deps/windows/opencv-<version>-gcc16`); the one built with 13 is beside it. The
   other libraries are DLLs reached through C interfaces and are shared.
 - `build-windows/` keeps the compiler's version in `.compiler`, and the script removes
-  the objects when it differs. `main`'s script does not, and `main` is now built for
-  Windows with 16.2 too: remove `build-windows/CMakeFiles` by hand when changing
-  branch.
+  the objects when it differs. A branch from before 2026-12-13 does not: remove
+  `build-windows/CMakeFiles` by hand when going to one.
 - The Linux compiler: GCC 16.2.0 built from its source by `scripts/build_gcc.sh` into
   `~/libs/gcc-16.2.0/` (2026-12-12, 38 minutes at 8 jobs, lowest available memory
   9.4 GiB), so that both sides are on one version, as Guillaume asked. 24.04 has no
@@ -251,9 +255,8 @@ only for that check, so the next build runs it again after a file is added.
 
 ## The targets
 
-Four static libraries and the executable, each linking only the ones below it. On
-the `qt` branch the `window` library is the Qt window (`roadmap_ui.md`), beside `cli`;
-the SFML one of `main` is removed. Qt's include paths and its code generators (moc,
+Four static libraries and the executable, each linking only the ones below it. The
+`window` library is the Qt window, beside `cli`. Qt's include paths and its code generators (moc,
 the QML module) are given to that target alone, so the headless code cannot come to
 depend on Qt, and a command makes no Qt object (`main.cpp` decides before the window's
 one function is called). The exe still loads Qt's libraries at its start, for a
@@ -305,11 +308,7 @@ and what is put right at start (`src/import/ImportPlan.cpp`), a cancel during th
 the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` load-save round trips
 and wrong-typed input, `model.json` parsing, the image size rules (`src/size/ImageSize.cpp`), the live preview's frame and slot (`src/preview/LatentPreview.cpp`), the detailer's regions, areas and masks (`src/detail/DetailPlan.cpp`), the job built from the Generate screen (`src/job/GenerationJobBuilder.cpp`: seed, size, mask, LoRAs, hires mode), the image file writer (`src/gallery/ImageFile.cpp`), `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, applying an LLM
-enhancement result (`llm::applyEnhancement`), text-field editing (`TextEditBuffer`: selection,
-UTF-8, undo), the gallery
-thumbnail worker queue and thumbnail reuse (`src/gallery/WorkQueue.hpp`,
-`carryOverThumbnails`), an OS dialog run off the UI thread (`src/job/DialogTask.hpp`), the Linux
-file chooser's command and the reading of its answer (`src/platform/ZenityCommand.cpp`), and the
+enhancement result (`llm::applyEnhancement`), the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,
 `img_<timestamp>.png` and batch `_N` naming, selection after refresh / delete, the
 "direct child of the output directory" delete guard), and the generation data saved in

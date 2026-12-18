@@ -19,7 +19,7 @@ namespace JsonFileIO {
 // After a load that had to repair the file (preserveCorrupt), the `.bak` on
 // disk is the last good copy, and the next saves write what the repair made
 // (defaults, a shorter list). The rotating `.bak` would then be replaced by that
-// at the second save (QA pass 18: two saves when the Generate screen opens).
+// at the second save (QA pass 18: two saves when Create opens).
 // So the `.bak` of a repaired file is held: atomicWrite leaves it alone for the
 // rest of the process. Not released by a clean load: the registry is read again
 // whenever its file changes, so right after the repair's own saves. At the next

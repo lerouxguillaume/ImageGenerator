@@ -6,7 +6,6 @@
 #include "gallery/RecordSummary.hpp"
 #include "gallery/ThumbCache.hpp"
 #include "gallery/Trash.hpp"
-#include "gallery/WorkQueue.hpp"
 #include "gallery/Favourites.hpp"
 #include "library/Compare.hpp"
 #include "library/Filter.hpp"
@@ -22,7 +21,6 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -35,7 +33,6 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -362,7 +359,7 @@ void testImageMetadata(const fs::path& tmp) {
         }
         CHECK(gallery::recordToParametersText(controlled).find("ControlNet: canny, ControlNet strength: 0.8")
               != std::string::npos);
-        // Info row and Reuse note.
+        // Info row and Open in Create note.
         bool row = false;
         for (const auto& line : gallery::summarize(controlled, true))
             if (line.label == "CONTROL") row = line.value == "canny, strength 0.8, edges of photo.png";
@@ -381,7 +378,7 @@ void testImageMetadata(const fs::path& tmp) {
             const auto posed = gallery::recordFromJson(gallery::recordToJson(controlled));
             CHECK(posed && (posed->control.image == controlnet::ImageSpec{controlnet::PoseOf{"dwpose", false}}));
         }
-        // Reuse of a pose: its detector is looked for among those installed.
+        // Open in Create of a pose: its detector is looked for among those installed.
         {
             const auto with = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"dwpose"}, {}});
             const auto poseNotes = [](const gallery::ReusePlan& p) {
@@ -418,7 +415,7 @@ void testImageMetadata(const fs::path& tmp) {
             controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
             CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {}}).controlOtherDetector);
         }
-        // Reuse: on only with the ControlNet installed and the image found.
+        // Open in Create: on only with the ControlNet installed and the image found.
         controlled.control.image = controlnet::CannyEdges{60, 120};
         const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
         CHECK((back4 && back4->control.image == controlnet::ImageSpec{controlnet::CannyEdges{60, 120}}));
@@ -510,7 +507,7 @@ void testImageMetadata(const fs::path& tmp) {
         CHECK(notPng.size() == 5);
     }
 
-    // The rows of the Info column.
+    // The rows of the image's data.
     {
         const auto text = [](const std::vector<gallery::InfoRow>& rows) {
             std::string out;
@@ -594,7 +591,7 @@ void testImageMetadata(const fs::path& tmp) {
         CHECK(gallery::recordToJson(edit).find("detail") == std::string::npos);
     }
 
-    // Reuse: what goes back in the settings panel.
+    // Open in Create: what goes back in Create's panel.
     {
         using Models = std::vector<gallery::ReuseModel>;
         const Models models{{"other-model", true}, {"dreamshaper-8", true}, {"no-lora-model", false}};
@@ -807,7 +804,7 @@ void testParametersText(const fs::path& tmp) {
         CHECK(ownAny && !ownAny->otherTool.enabled && ownAny->modelId == "m1" && ownAny->steps == 9);
         CHECK(!gallery::readAnyRecord(dir / "missing.png"));
 
-        // Info and Reuse on it: said to be another tool's, its model a name
+        // Info and Open in Create on it: said to be another tool's, its model a name
         // the selected model stays with, its sampler kept when unknown.
         if (any) {
             const auto rows = gallery::summarize(*any, false);
@@ -832,120 +829,6 @@ void testParametersText(const fs::path& tmp) {
                             "Made from an image the text does not name: it is not restored") != oddPlan.notes.end());
         }
     }
-}
-
-void testThumbnailQueue() {
-    using Queue = gallery::WorkQueue<int, int>;
-    const auto waitFor = [](const auto& done) {
-        for (int i = 0; i < 4000 && !done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        return done();
-    };
-
-    // Never more jobs at once than workers; every result is delivered once.
-    {
-        Queue q(3);
-        CHECK(q.workerCount() == 3);
-        std::atomic<int> running{0}, peak{0};
-        for (int i = 0; i < 40; ++i)
-            q.submit(i, [&running, &peak, i] {
-                const int now = ++running;
-                int seen = peak.load();
-                while (now > seen && !peak.compare_exchange_weak(seen, now)) {}
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                --running;
-                return i * 2;
-            });
-        std::vector<std::pair<int, int>> got;
-        CHECK(waitFor([&] {
-            for (auto& r : q.takeResults()) got.push_back(r);
-            return got.size() == 40;
-        }));
-        CHECK(peak.load() <= 3 && peak.load() >= 1);
-        CHECK(q.pending() == 0 && q.takeResults().empty());
-        std::vector<bool> seen(40, false);
-        for (const auto& [k, v] : got) { CHECK(v == k * 2 && !seen[k]); seen[k] = true; }
-    }
-
-    // One worker runs jobs in submission order (newest-first = display order).
-    {
-        Queue q(1);
-        for (int i = 0; i < 10; ++i) q.submit(i, [i] { return i; });
-        std::vector<int> order;
-        CHECK(waitFor([&] {
-            for (auto& r : q.takeResults()) order.push_back(r.first);
-            return order.size() == 10;
-        }));
-        for (int i = 0; i < static_cast<int>(order.size()); ++i) CHECK(order[i] == i);
-    }
-
-    // clear() returns at once and drops what has not started; a throwing job
-    // delivers nothing and does not take the pool down; destruction does not
-    // run the jobs still queued.
-    std::atomic<int>  started{0};
-    std::atomic<bool> release{false};   // outlive the queue: its jobs read them
-    std::thread       releaser;
-    {
-        Queue q(1);
-        const auto blocker = [&] {
-            ++started;
-            while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            return 1;
-        };
-        q.submit(0, blocker);
-        CHECK(waitFor([&] { return started.load() == 1; }));
-        for (int i = 1; i <= 20; ++i) q.submit(i, [&started] { ++started; return 0; });
-        CHECK(q.pending() == 21);
-        q.clear();                                   // must not wait for the blocker
-        CHECK(q.pending() == 1);
-        q.submit(100, []() -> int { throw std::runtime_error("decode failed"); });
-        q.submit(101, [] { return 7; });
-        release = true;
-        std::vector<std::pair<int, int>> got;
-        CHECK(waitFor([&] {
-            for (auto& r : q.takeResults()) got.push_back(r);
-            return got.size() == 2;                  // the blocker and job 101
-        }));
-        CHECK(started.load() == 1);                  // none of the 20 cleared jobs ran
-        CHECK(got.size() == 2 && got[0].first == 0 && got[1] == std::make_pair(101, 7));
-
-        release = false;
-        q.submit(200, blocker);
-        CHECK(waitFor([&] { return started.load() == 2; }));
-        for (int i = 0; i < 20; ++i) q.submit(300 + i, [&started] { ++started; return 0; });
-        // Let the running job end only once the destructor is already waiting
-        // on it, so the 20 queued jobs can only be skipped by the destructor.
-        releaser = std::thread([&release] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(150));
-            release = true;
-        });
-    }   // ~WorkQueue: drops the queue, waits for the running job only
-    releaser.join();
-    CHECK(started.load() == 2);
-
-    // Reuse across refreshes: same path AND same file time keeps its thumbnail.
-    struct Item {
-        std::string path;
-        fs::file_time_type modified{};
-        std::shared_ptr<int> thumbnail;
-    };
-    const fs::file_time_type t0{}, t1 = t0 + std::chrono::seconds(5);
-    std::vector<Item> old = {
-        {"kept.png",    t0, std::make_shared<int>(1)},
-        {"changed.png", t0, std::make_shared<int>(2)},
-        {"deleted.png", t0, std::make_shared<int>(3)},
-        {"loading.png", t0, nullptr},               // was still queued
-    };
-    std::vector<Item> fresh = {
-        {"new.png", t1, nullptr}, {"kept.png", t0, nullptr},
-        {"changed.png", t1, nullptr}, {"loading.png", t0, nullptr},
-    };
-    const std::vector<std::size_t> missing = gallery::carryOverThumbnails(old, fresh);
-    CHECK(fresh[1].thumbnail && *fresh[1].thumbnail == 1);
-    CHECK(!fresh[0].thumbnail && !fresh[2].thumbnail && !fresh[3].thumbnail);
-    CHECK((missing == std::vector<std::size_t>{0, 2, 3}));
-    std::vector<Item> none;
-    CHECK(gallery::carryOverThumbnails(none, none).empty());
 }
 
 // A finished image is written under a temporary name, then renamed.
@@ -1009,7 +892,7 @@ void testRecordHistory() {
         return out;
     };
 
-    // Made from the prompt: one step, and no rows for the Info column.
+    // Made from the prompt: one step, and no rows for the image's data.
     GenerationRecord first;
     first.seed = 41;
     files["a.png"] = first;
@@ -1108,7 +991,7 @@ void testRecordHistory() {
 }
 
 // The output folder before a job writes into it (gallery::outputDirProblem).
-// The plain settings of a record: what Reuse puts in the panel and what
+// The plain settings of a record: what Open in Create puts in the panel and what
 // --from-image and Detail start from (sd::applyRecordedSettings, sd::applyRecord).
 void testRecordedSettings() {
     CHECK(sd::hiresModeFromId("pixel") == UpscaleMode::Pixel && sd::hiresModeFromId("latent") == UpscaleMode::Latent
@@ -1170,7 +1053,7 @@ void testRecordedSettings() {
     sd::applyRecordedSettings(unknown, p);
     CHECK(p.hires.mode == UpscaleMode::Pixel);
 
-    // Reuse (keeping nothing) and --from-image give the same plain values.
+    // Open in Create (keeping nothing) and --from-image give the same plain values.
     GenerationParams reuse = own, cli = own;
     sd::applyRecordedSettings(r, reuse);
     sd::applyRecord(r, cli);

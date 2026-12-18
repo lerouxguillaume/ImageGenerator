@@ -27,7 +27,7 @@ struct LLMResponse {
 };
 
 // Pure interface for prompt enhancement. Implementations may use an LLM,
-// a rules-based expander, or be a no-op. The controller holds one instance
+// a rules-based expander, or be a no-op. Its owner holds one instance
 // and calls enhance() on a background thread; swap implementations via config.
 class IPromptEnhancer {
 public:

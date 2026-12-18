@@ -228,7 +228,7 @@ std::string notesLine(const std::vector<std::string>& notes) {
 // is run as the window would run it and said as a warning, not refused.
 GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const char* defaultOut) {
     // --from-image FILE: the settings of that image are the starting point of
-    // the run, as Reuse does in the window; every flag below still applies and
+    // the run, as Open in Create does in the window; every flag below still applies and
     // wins. Without any other flag the run makes the same image again.
     std::optional<gallery::GenerationRecord> record;
     if (auto v = argValue(argc, argv, "--from-image")) record = readRecord(v);

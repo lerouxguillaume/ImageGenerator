@@ -1,5 +1,5 @@
 #pragma once
-// The one worker of the Generate screen: a generation, an upscale, a detail,
+// The one worker of Create: a generation, an upscale, a detail,
 // a contact sheet or a recolour, one at a time, on its own thread. It owns
 // the job's JobStatus (what the window shows) and says how the job ended.
 // Headless: domain_tests run it with stand-in jobs.
@@ -45,7 +45,7 @@ public:
     bool stopAsked() const { return busy() && stopAsked_; }
     // The job's end, once: its outcome when it has ended (the worker is then
     // joined), nothing while it runs or when nothing was posted. The outcome
-    // also stays in status() for the banner.
+    // also stays in status() for the notice.
     std::optional<JobOutcome> collect();
 
     JobStatus&       status()       { return status_; }

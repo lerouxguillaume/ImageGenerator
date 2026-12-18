@@ -2,7 +2,7 @@
 // What a run that succeeded still has to tell the user: the image is saved,
 // and something beside it was not done (its generation data could not be
 // written). Not a failure: the run ends as done, and its notes go where a
-// failure's text goes, the banner and the terminal.
+// failure's text goes, the notice and the terminal.
 //
 // The code that runs is given a Notes (or none) and adds to it; the edge of
 // the job or of the command takes them when the run returns. Thread-safe: the

@@ -6,8 +6,8 @@
 
 // Headless rules of the size of a generated image: which sizes a model family
 // can be asked for, the sizes offered by name, the size of an Edit, and the
-// ceiling of the hires pass. No SFML, no OpenCV and no ONNX Runtime, so
-// domain_tests covers it; the pipeline and the settings panel only call into
+// ceiling of the hires pass. No Qt, no OpenCV and no ONNX Runtime, so
+// domain_tests covers it; the pipeline and Create's panel only call into
 // here.
 namespace imagesize {
 
@@ -59,7 +59,7 @@ int namedIndex(Size size, ModelType type);
 //   two families' own sides (half from SDXL to SD 1.5, double the other way),
 //   its shape kept, to a size that can be run: 1536 x 1024 becomes 768 x 512;
 // - `from` known and the same family: kept, whatever it is;
-// - `from` not known (Reuse): kept when the family can run it, else
+// - `from` not known (Open in Create): kept when the family can run it, else
 //   brought inside the family's limits with its shape, as an Edit's size is
 //   (forSource). (QA pass 20, F5: 1536 x 1024 kept on SD 1.5 was cut side by
 //   side to 1024 x 1024.)

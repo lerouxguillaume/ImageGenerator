@@ -4,7 +4,7 @@
 // the disk. The model list is models::Selection's: here only the watch of its
 // file.
 //
-// look() is called each frame. It goes to the disk at most once per second
+// look() is called again and again (window::DiskWatch). It goes to the disk at most once per second
 // (from a shared folder each look is a round trip) and reads a list again
 // only for a reason of its own:
 //   - it was never read;

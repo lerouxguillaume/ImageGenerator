@@ -12,7 +12,6 @@
 #include "prompt/PromptParser.hpp"
 #include "prompt/PromptTokenCount.hpp"
 #include "prompt/WeightedPrompt.hpp"
-#include "prompt/WeightLabel.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -199,7 +198,7 @@ void testPromptBlocks(const fs::path& modelsDir) {
         CHECK(q.subject && q.subject->value == "forest" && q.positive.size() == 2);
         CHECK(prompt_blocks::valid(q) && prompt_blocks::toTexts(q) == t);
     }
-    // No text at all is still a prompt in blocks (the form is kept by Reuse).
+    // No text at all is still a prompt in blocks (the form is kept by Open in Create).
     {
         const Prompt q = prompt_blocks::fromTexts(Texts{}, "blurry");
         CHECK(!q.subject && q.positive.empty() && prompt_blocks::valid(q));
@@ -262,7 +261,7 @@ void testPromptBlocks(const fs::path& modelsDir) {
     }
 }
 
-// ── The PROMPT card's form ────────────────────────────────────────────────────
+// ── The prompt panel's form ────────────────────────────────────────────────────
 // Classic or Blocks, and what a switch or a prompt loaded does to the fields
 // (prompt_blocks::Form; the panel keeps only the fields and the focus).
 void testPromptForm() {
@@ -547,21 +546,6 @@ void testPromptChunks(const fs::path& modelsDir) {
             CHECK(!prompt::cardCounts(typed, names, &tok, ModelType::SDXL, region::Card{}).regions);
         }
     }
-}
-
-// The weight a chip shows after its text.
-void testWeightLabel() {
-    using prompt_chips::weightLabel;
-    const std::string x = "\xc3\x97";             // ×
-    CHECK(weightLabel(1.0f).empty());
-    CHECK(weightLabel(1.005f).empty());           // within 0.01 of 1: no label
-    CHECK(weightLabel(1.25f) == " 1.25" + x);     // was "1.2" (QA pass 14)
-    CHECK(weightLabel(1.05f) == " 1.05" + x);     // was "1"
-    CHECK(weightLabel(1.3f)  == " 1.3" + x);
-    CHECK(weightLabel(1.5f)  == " 1.5" + x);
-    CHECK(weightLabel(0.85f) == " 0.85" + x);
-    CHECK(weightLabel(2.0f)  == " 2" + x);
-    CHECK(weightLabel(0.5f)  == " 0.5" + x);
 }
 
 // What a run does about its text: the prompts of the last run are not encoded

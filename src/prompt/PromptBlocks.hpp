@@ -40,7 +40,7 @@ std::string join(const Texts& texts);
 
 namespace prompt_blocks {
 
-// The texts of the PROMPT card's fields: the classic field, the six blocks and
+// The texts of the prompt panel's fields: the classic field, the six blocks and
 // the negative (the same in both forms). The card's fields hold them; Form
 // takes them and says what to write back.
 struct Fields {
@@ -50,9 +50,9 @@ struct Fields {
     bool operator==(const Fields&) const = default;
 };
 
-// Which form the PROMPT card is in, Classic or Blocks, and what a change of
-// form or a prompt loaded does to its fields. Headless, so the window (SFML
-// now, Qt after the port) keeps only the fields and the focus.
+// Which form the prompt panel is in, Classic or Blocks, and what a change of
+// form or a prompt loaded does to its fields. Headless, so the window keeps
+// only the fields and the focus.
 class Form {
 public:
     bool blocks() const { return blocks_; }
@@ -69,7 +69,7 @@ public:
     // has not changed since Blocks was left; otherwise the whole text goes to
     // the first block (Character). Blocks → Classic: the blocks joined.
     Fields switchTo(bool blocks, Fields current);
-    // A prompt loaded (Reuse): Blocks when it carries a cut, the
+    // A prompt loaded (Open in Create): Blocks when it carries a cut, the
     // classic field then holding the same prompt (a switch to Classic and back
     // keeps the blocks); otherwise Classic, with its text compiled.
     Fields load(const Prompt& p);

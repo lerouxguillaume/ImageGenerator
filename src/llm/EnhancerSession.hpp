@@ -3,8 +3,8 @@
 // the background, given back before a generation (the LLM keeps about 3.2 GB of
 // VRAM; next to SDXL the UNet spilled into shared memory and ran 20x slower,
 // QA pass 4), loaded again by the next Enhance, and one Enhance at a time.
-// Before 2026-12-11 these rules were seven members of
-// ImageGeneratorController. Headless: the model's loading and the image
+// Written for the window of before (SFML), which polled it; the Qt window
+// has no Enhance yet (roadmap.md, "The window: what is left"). Headless: the model's loading and the image
 // model's release are given by the caller (the window passes
 // PromptEnhancerFactory::create and sd::Pipeline::releaseModels), so the domain
 // tests run it with a stand-in.

@@ -2,14 +2,94 @@
 
 Planned features and reworks: only what is not built yet. Things to fix or to look at
 are in `backlog.md`, things built but not checked yet in `qa.md`. Ideas that are not
-decided yet are in `ideas.md`. What is built is described in `docs/`. The revisit of
-the window (the new frame, the toolkit, the order of the work) is in `roadmap_ui.md`.
+decided yet are in `ideas.md`. What is built is described in `docs/`.
 
 The sections are in no order of priority. Where a feature is partly built, one line
 says what exists and the rest is what is left: when a feature is built, its section is
 cut to that in the same commit (the decisions that hold go beside the code or in
 `docs/`), and what a trial found stays only while it helps what is left. The experiments on reusable characters
 are trials, not planned features.
+
+## The window: what is left
+
+Built: the Qt window is the app's (the `qt` branch, merged on 2026-12-18), with Create
+and its tools, the Library, Models with the import, Settings and Train. Its patterns and
+what was decided are in `docs/ui.md`. The plan it was built from, step by step, with the
+choice of the toolkit, is `roadmap_ui.md` in git at `55c35e3`.
+
+**In the window of before and not in this one** (accepted for the merge, Guillaume,
+2026-12-18; the commands have each):
+
+- Enhance, and the LLM folder in Settings: it has no place yet ("Revisit the LLM prompt
+  enhancer" below).
+- The scale, the strength and the mode of the second pass: the window has the tick
+  "Sharpen during the run (latent)" and the tool, whose size the app chooses ("Sharpen
+  detail: its strength" below).
+- A sampler and a schedule; a typed size.
+- The steps and the guidance a model starts from: `config.json` by hand.
+
+**What only a command has, to bring to the window** (asked by Guillaume, 2026-12-18:
+every feature of the command line is to be in the window too). With the five above,
+which count here. Nothing is designed: where each goes follows the rules of the
+prototype (a setting of the picture in the prompt panel or Fine-tune, a tool's own in
+its row).
+
+- A generation: CFG rescale; a run without the model's quality boosters; an image
+  written without its generation data; an upscale in the same run (`--then-upscale`);
+  the next seed of an image (`--seed +1`).
+- Fix faces: the hands, the strength of the redraw, how many regions, the picture of
+  what was found (`--boxes`).
+- Sharpen detail: its factor and its strength.
+- Upscale: a factor other than ×2 and ×4, up to the upscaler's own.
+- Extend: an amount per side.
+- Paint: a mask given as a file.
+- Guide: the hands on a pose ("Hands on a pose" below); the two thresholds of the edges as numbers; the control
+  image saved as a file (`canny`, `detect`).
+- Regions: the weight of the prompt alone; a box given by its numbers.
+- Sheet: the size of one image on it.
+- LoRA: a file from outside the LoRA folder. Model: a folder that is not in the list.
+- Train: the checks alone, a training started on a card other programs use.
+- Several runs in one go (`sequence`).
+- To decide whether they are the window's at all: `list` and `gpu-info` as text (Models
+  and the meter show the same).
+
+The other way round: the window takes several LoRAs, a command one per run.
+
+**Open decisions.**
+
+- The assistant at the first start: closed for now (2026-12-13), and nothing of the
+  frame is remembered from the time before. To decide again when a brain can be set
+  up: open at the first start, the last screen remembered.
+- Profiles and presets: out for now (Guillaume, 2026-12-17: "they may come back in the
+  future but right now I don't want it in this form"). A model starts from its own
+  values, or those the settings have for it.
+- A reusable character. Proposed: "Kael" becomes a character (name, LoRA, reference
+  image) offered in the Character block, when the reusable character below is built.
+- The rounding in `latentToImage`: it truncates where it should round, and fixing it
+  changes every golden. The time to round is the day the goldens are captured again
+  for another reason (a runtime upgrade).
+
+**Left out as each screen was built** (the prototype's, or what only a command has):
+
+- The frame: the record of Activity kept across starts; "Details" on an error's notice;
+  the time left on a long task's card.
+- The commands: a setter per flag in the command line's table ("A built-in agent",
+  blocker 1), the MCP server for an outside agent, the counting of the limits ("n
+  generations per request" comes with the chat).
+- Create: a way back to the model's own steps and guidance; the saved words under a
+  block (nothing stores them yet); keys for Vary and Upscale; the order of the waiting
+  line changed, a limit on it, the line kept when the app closes.
+- Paint and Extend: the painted area alone at full size; a side dragged on the image.
+- Regions: a weight or a negative prompt per box, painted shapes.
+- Library: in Compare, a slider that wipes one image over the other and a map of the
+  changed pixels; the zoom in the large view (it can take `zoom::Zoom`); in the trash,
+  an image opened large, a search, a button that empties it.
+- Models and Import: a removal of a model or a guide, a rename, a model's size on
+  disk; a file dropped on the window, a LoRA copied to its folder.
+
+**Next**: Text ("Caption" below), then the assistant, in the order of "A built-in
+agent": the test set, the chat panel, the visible clicks, the online brain (Qt
+Network), the local brain, its eyes.
 
 ## ControlNet: what is left
 
@@ -465,7 +545,7 @@ Blockers, in the order they would be done:
 4. **The chat panel.**
 5. **The online brain.** No HTTP library is linked today (SFML, OpenCV, nlohmann json,
    ONNX Runtime only): one with TLS is needed on Linux and Windows; which one depends
-   on the toolkit (`roadmap_ui.md` proposes Qt Network). No official Claude
+   on the toolkit: Qt Network is there with Qt. No official Claude
    SDK for C++: plain HTTP with JSON. Two request formats (Claude's and the OpenAI-style
    one) cover most services and the local servers (Ollama, llama.cpp), which makes "a
    server on the same machine" the cheap local route. To decide: where the key is kept,
@@ -691,8 +771,8 @@ First step is a spike (Python on the CUDA box): AnimateDiff export feasibility a
 16 frames on 12 GB; if it does not fit or looks poor, survey the small image-to-video models.
 
 Needed whatever the route: an animation writer and an animated viewer where the image is
-shown and in the gallery (which scans `.png` / `.jpg` only today); the viewer depends on
-the toolkit (`roadmap_ui.md`). Consider animated WebP next to GIF:
+shown and in the gallery (which scans `.png` / `.jpg` only today); the viewer is the
+window's (Qt Quick's `AnimatedImage`, not tried). Consider animated WebP next to GIF:
 GIF is limited to 256 colours and smooth gradients will band.
 
 Not the goal, but nearly free once the writer and viewer exist: a process animation (a
@@ -700,13 +780,17 @@ frame every N denoising steps, or an interpolation between two seeds or prompts)
 
 ## Caption: text on an image or GIF (nothing designed yet)
 
-Add a line of text (a name, a title) on a generated image, and on an animation once those
-exist. No model involved: the text is drawn by the app and the result saved (with what
-depends on the toolkit, `roadmap_ui.md`). To settle:
+Text on a generated image (a meme, a caption bar, a bubble, a name or a title), and on
+an animation once those exist. No model involved: the text is drawn by the app. It was
+a tool beside the image in the prototype of the window, taken out of Create's tools on
+2026-12-15 at Guillaume's word, as nothing is designed. A design round first, then the
+feature, about two or three pieces of the size of Create's. To settle:
 
-- Where it is entered: an action on the image shown in `ResultPanel`, like Edit.
-- Controls: position, font, size, colour, outline or band behind the text for legibility.
-- Saving: a new file next to the original (naming through `OutputGallery`), never over it.
+- Controls: position, font, size, colour, outline or band behind the text for legibility;
+  the three ideas of the prototype.
+- Saving: a new file next to the original (naming through `OutputGallery`), never over
+  it, and the text kept editable.
+- With it, the Library's filter "With text".
 - Animations: the same text on every frame, so this part waits for the animation writer.
 
 ## Captions written by an LLM, in a chosen style and fitting the image (experiments)
@@ -756,43 +840,6 @@ Experiments, in order, each looked at before the next:
 
 Further out, same pieces: the LLM writes a short story as a series of captions and each
 caption becomes the prompt of its image.
-
-## Sliders: a typed value beside each (decided 2026-12-08; the rule built 2026-12-13)
-
-Built on `qt`, with no slider of a screen on it yet: the rule (`slider::Value`,
-`src/slider/SliderValue`, with its domain test) and the component of the Qt window
-(`Slider.qml`, on the page of `window --debug-components`). Decided with Guillaume on
-2026-12-13: every slider has the field; a drag goes to a step and a typed value may
-fall between two (a hires scale of 1.125); a value outside the range goes to its
-nearest end; what is not a number puts the value of before back; a comma is a decimal
-point; no arrow keys on the slider itself (2026-12-08), Escape in the field puts the
-value of before back.
-
-- Left: each slider of the screens is that component (hires scale, Edit strength,
-  control strength, CFG, the brush), as its screen is built (`roadmap_ui.md`, steps 4
-  and 5). The SFML window of `main` keeps its sliders as they are.
-
-## Cards that say what happened (asked 2026-12-10, nothing designed)
-
-A card that appears for a time and goes by itself: green for something done, red for
-an error. Asked after QA pass 34, where `Delete` on the training page removed a
-training and its LoRA and the page said nothing, while the block of the last training
-("The training is done ... it is in the LoRA list") stayed for a LoRA that was gone
-(`qa-report-34`, E9). Today each screen has its own line of text for this, drawn in
-red on the training page whatever it says, so a confirmation has no place.
-
-- The first use is the removal of a training: what was removed, with the number of
-  files and the size, in the words `train delete` prints. The block of the last
-  training goes when that training is the one removed.
-- The title of a failure names the job, and a refusal is not a failure: today every
-  job of the Generate screen ends under the one title "Generation failed"
-  (`JobOutcome::kFailedTitle`), a failed Upscale and a Detail refused before its start
-  included (QA pass 35b, I3: a Detail on an image whose LoRA is gone; the text under
-  the title was right).
-- To decide when it is taken up: where the cards are drawn and how long they stay;
-  whether an error stays until it is closed; several at once; which of today's lines
-  become cards (a refusal that names a field may be better left beside it); one place
-  for all the screens.
 
 ## From the comic-strip tests (wishlist of 2026-12-05)
 

@@ -4,8 +4,8 @@ import ImageGenerator
 // The window's frame: the top bar, the icon bar, the assistant's panel, and
 // the screen that is shown (Shell says which); over them the Activity panel
 // and the notices. Layout only: a value a page shows is computed in C++, and
-// what a page does is a command, asked of Commands (roadmap_ui.md, "How the
-// Qt code is built").
+// what a page does is a command, asked of Commands (docs/ui.md,
+// "Patterns").
 Window {
     id: root
 

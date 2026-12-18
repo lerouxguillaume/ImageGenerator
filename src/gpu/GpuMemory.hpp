@@ -5,7 +5,7 @@
 
 // What the app knows about the memory of the graphics card, and the rules built
 // on it: the tip and level of the meter in the top bar, and whether something
-// that needs N MiB can be expected to fit. Headless (no SFML, no driver call),
+// that needs N MiB can be expected to fit. Headless (no Qt, no driver call),
 // covered by domain_tests. The reading itself is GpuMemoryMonitor.
 namespace gpu {
 

@@ -11,7 +11,6 @@
 #include "outpaint/OutpaintPlan.hpp"
 #include "colour/ColourPick.hpp"
 #include "recolour/Recolour.hpp"
-#include "text/TextEditBuffer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -260,8 +259,6 @@ void testMaskFill() {
     CHECK(inpaint::colourFromHex("808080") == 0x808080u && inpaint::colourFromHex("#0a0B0c") == 0x0A0B0Cu);
     CHECK(!inpaint::colourFromHex("80808") && !inpaint::colourFromHex("gggggg") && !inpaint::colourFromHex(""));
     CHECK(inpaint::hexOfColour(0x0A0B0C) == "0a0b0c" && inpaint::hexOfColour(0xFFFFFF) == "ffffff");
-    CHECK(text_input::hexDigits("09afAF") && text_input::hexDigits("") && !text_input::hexDigits("#fff")
-          && !text_input::hexDigits("12g"));
     // The names in the generation data, both ways.
     for (MaskFill f : {MaskFill::Original, MaskFill::Surroundings, MaskFill::Colour, MaskFill::Noise})
         CHECK(inpaint::maskFillFromId(inpaint::maskFillId(f)) == f);
@@ -314,7 +311,7 @@ void testMaskFill() {
 }
 
 // The mask painted in the window: size, strokes, erase, the "nothing painted"
-// state the controller relies on.
+// state the window relies on.
 void testMaskCanvas() {
     using inpaint::MaskCanvas;
     CHECK((MaskCanvas::sizeFor(512, 768) == std::pair<int, int>{512, 768}));
@@ -517,7 +514,7 @@ void testRecolour() {
     recolour::apply(rgba.data(), {1.0f}, 1, 1, 4, 0x00FF00);
     CHECK(rgba[1] == 255 && rgba[3] == 9);
 
-    // In the generation data and the Info column.
+    // In the generation data and the image's data.
     gallery::GenerationRecord r;
     r.recolour = {true, "a.png", "2040c0"};
     const auto back = gallery::recordFromJson(gallery::recordToJson(r));
@@ -945,7 +942,7 @@ void testOutpaintPlan() {
     CHECK(outpaint::featherRadius(1536, 1024) == inpaint::kMaxFeather);
     CHECK(outpaint::featherRadius(512, 512) > inpaint::featherRadius(512, 512));
 
-    // In words, for the Info column and the history.
+    // In words, for the image's data and the history.
     CHECK(outpaint::describe({.right = 256}) == "256 px on the right");
     CHECK(outpaint::describe({.left = 128, .top = 64}) == "128 px on the left, 64 px at the top");
     CHECK(outpaint::describe({.bottom = 64}) == "64 px at the bottom");

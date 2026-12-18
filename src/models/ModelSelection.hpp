@@ -1,10 +1,10 @@
 #pragma once
-// The model list of the Generate screen and which model is selected: read from
+// The model list of Create and which model is selected: read from
 // the registry, kept by id when the list is read again, back on the model of
 // the last session at the first open. Every change of the selection goes
 // through here and says whether the model's defaults (steps, CFG) are to be
-// applied: they are on a change by hand, never on a restore (Reuse),
-// so that the values those bring are not overwritten (docs/ui.md, the rail).
+// applied: they are on a change by hand, never on a restore (Open in Create),
+// so that the values those bring are not overwritten (docs/ui.md, "Create").
 // Headless, so the window and the tests share the rules.
 #include "../import/ImportedModelRegistry.hpp"
 #include "../enum/enums.hpp"
@@ -40,7 +40,7 @@ struct UnknownFamily {
 };
 
 // Who asks for another model: by hand (the model list, Try it) the model's
-// defaults apply; a restore (Reuse) brings its own values.
+// defaults apply; a restore (Open in Create) brings its own values.
 enum class By { Hand, Restore };
 
 // What a call did to the selection.

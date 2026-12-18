@@ -13,7 +13,7 @@ those of pass 35 (both runs) this file at `e0b9390`, those of pass 36 this file 
 `74f8e9d`, those of pass 39 this file at `c0de95b`, those of pass 40 this file at
 `057b429`, those of pass 41 this file at `3c2397f`,
 those of pass 42 this file at `04691e8`, those of pass 43 this file at `d828f38`, those of pass 44 this file at `9142096`. The file was sorted on 2026-12-15:
-the checks that wait for a screen of the Qt window are in its step of `roadmap_ui.md`,
+the checks that waited for a screen of the Qt window went with its step,
 what no pass can make is under "To report if ever seen", and what was dropped (two
 covered by the tests, two of `main`'s window only) is this file at `0ed7e3a`.
 

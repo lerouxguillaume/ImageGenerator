@@ -7,8 +7,8 @@
 #   bash scripts/fetch_qt.sh
 #
 # Only the base packages: Qt Base, Declarative (QML, Qt Quick), SVG, Tools. No
-# add-on is fetched, and none of the GPL-only ones may ever be (roadmap_ui.md,
-# "The toolkit").
+# add-on is fetched, and none of the GPL-only ones may ever be
+# (docs/build_system.md).
 #
 # The Linux kit comes through aqtinstall, kept in a Python environment of its
 # own beside the kits. The Windows kit is read from Qt's repository by this

@@ -2,14 +2,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 // Headless rules for the output directory / gallery: file naming, the
 // newest-first scan, selection after a refresh or a delete, and the delete
-// guard. No SFML and no app state, so domain_tests covers it directly; the
-// controller and the pipeline only call into here.
+// guard. No Qt and no app state, so domain_tests covers it directly; the
+// window and the pipeline only call into here.
 namespace gallery {
 
 struct ImageEntry {
@@ -98,27 +97,5 @@ std::string neighbourPath(const Items& items, int index) {
 // the newest (index 0) and the others select nothing.
 enum class Step : std::uint8_t { Previous, Next, RowUp, RowDown, First, Last };
 int moveSelection(int index, int count, int cols, Step step);
-
-// After a rescan: give each item of `fresh` the thumbnail its file already had
-// in `old` (same path AND same modification time), and return the indices of the
-// `fresh` items that still have none, in order. A refresh then decodes only the
-// new or changed files instead of the whole directory.
-// Items need `.path`, `.modified` and a pointer-like `.thumbnail`.
-template <class Items>
-std::vector<std::size_t> carryOverThumbnails(Items& old, Items& fresh) {
-    std::unordered_map<std::string, std::size_t> byPath;
-    byPath.reserve(old.size());
-    for (std::size_t i = 0; i < old.size(); ++i) byPath.emplace(old[i].path, i);
-
-    std::vector<std::size_t> missing;
-    for (std::size_t i = 0; i < fresh.size(); ++i) {
-        const auto it = byPath.find(fresh[i].path);
-        if (it != byPath.end() && old[it->second].thumbnail
-            && old[it->second].modified == fresh[i].modified)
-            fresh[i].thumbnail = std::move(old[it->second].thumbnail);
-        if (!fresh[i].thumbnail) missing.push_back(i);
-    }
-    return missing;
-}
 
 } // namespace gallery

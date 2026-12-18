@@ -83,7 +83,7 @@ Built build(const Request& request) {
         params.height = size.h;
     }
 
-    // A record's values (--from-image, Reuse) and the flags are not bounded by
+    // A record's values (--from-image, Open in Create) and the flags are not bounded by
     // a control: a text with "Steps: 100000" ran as asked (audit X2). The
     // window's sliders stay inside these.
     bound(params.numSteps, 1, kMaxSteps, "steps", changed);

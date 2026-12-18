@@ -15,7 +15,7 @@
 
 // ── model.json ────────────────────────────────────────────────────────────────
 // controlnet.json of an exported ControlNet (ControlNetInfo.hpp).
-// How a control image is made and what the CONTROLNET card holds: one
+// How a control image is made and what the guide holds: one
 // description for the run, the PNG's data and config.json.
 void testControlImageSpec(const fs::path& tmp) {
     using namespace controlnet;
@@ -65,7 +65,7 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(!plain.contains("depthCrop"));
     }
 
-    // A record's image put back on the card (Reuse).
+    // A record's image put back on the card (Open in Create).
     applyImageSpec(CannyEdges{100, 200}, card);
     CHECK(card.method == ImageMethod::Canny && std::fabs(card.edgeDetail - 0.4f) < 1e-4f);
     card.edgeDetail = 0.65f;
@@ -392,8 +392,8 @@ void testControlNetCatalog(const fs::path& tmp) {
     CHECK(controlnet::scan(dir).size() == 3);
 }
 
-// The CONTROLNET card's state (ControlCardState.hpp): one ControlNet per
-// family, what Reuse puts on it, what a restart brings back, the
+// The guide's state (ControlCardState.hpp): one ControlNet per
+// family, what Open in Create puts on it, what a restart brings back, the
 // way a photo is read, and when a preview is asked for.
 void testControlCardState(const fs::path& tmp) {
     using namespace controlnet;
@@ -486,7 +486,7 @@ void testControlCardState(const fs::path& tmp) {
     CHECK(card.saved().idSd15 == "sd15_depth" && card.saved().idSdxl == "xl_depth");
     CHECK(card.saved().settings.id == "xl_depth" && card.saved().on);
 
-    // Reuse: its ControlNet for its own family only, the values
+    // Open in Create: its ControlNet for its own family only, the values
     // clamped. The other family keeps its choice.
     {
         CardSettings reused;

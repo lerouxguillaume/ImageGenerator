@@ -1,8 +1,8 @@
 #pragma once
 // A value a running job reports (its step, its stage): an atomic that also
 // tells one listener that it changed. The pipeline writes it as it wrote the
-// plain atomic (store, fetch_add); the Qt window, which must not read a
-// worker's values at each frame, is told through the listener and reads then.
+// plain atomic (store, fetch_add); the window, which must not poll a
+// worker's values, is told through the listener and reads then.
 // A command sets no listener and nothing more happens than the store.
 #include <atomic>
 #include <functional>

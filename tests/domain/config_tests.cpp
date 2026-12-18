@@ -103,7 +103,7 @@ void testAppConfig(const fs::path& tmp) {
             CHECK(slurp(path).find("\"qualityBoosters\"") != std::string::npos);
         }
 
-        // The CONTROLNET card keeps one ControlNet per family; a file from
+        // The guide keeps one ControlNet per family; a file from
         // before it did has `id` only, which is then the choice of both.
         {
             auto j = nlohmann::json::parse(slurp(path));
@@ -191,7 +191,7 @@ void testAppConfig(const fs::path& tmp) {
 
     // A file that is not JSON at all never becomes the backup: the `.bak` of
     // the save before stays, and stays over the saves that follow the repair
-    // (QA pass 18: the app saves twice when the Generate screen opens).
+    // (QA pass 18: the app saves twice when Create opens).
     {
         JsonFileIO::releaseBackup(path);       // the repairs above held it
         AppConfig good; good.outputDir = "good_one";

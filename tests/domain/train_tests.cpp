@@ -1375,7 +1375,7 @@ void testEpochSheet(const fs::path& tmp) {
     CHECK(proposedSheetPrompt("") == "standing, looking at viewer, simple background");
     CHECK(proposedSheetPrompt("   ") == "standing, looking at viewer, simple background");
 
-    // The settings of an image: the Generate screen's as they stand on the
+    // The settings of an image: Create's as they stand on the
     // LoRA's model, nothing of an Edit, a LoRA, hires, ControlNet or regions.
     SheetBasis basis;
     basis.panel.numSteps      = 28;
@@ -1550,7 +1550,7 @@ void testEpochSheet(const fs::path& tmp) {
         CHECK(job.prompt.find("mira_tw") == job.prompt.rfind("mira_tw"));
         CHECK(job.negativePrompt.find("blurry") != std::string::npos
               && job.negativePrompt.find("the model's negative") == std::string::npos);
-        // The Generate screen on another model: the model's own negative prompt.
+        // Create on another model: the model's own negative prompt.
         ask.basis.sameModel = false;
         job = sheetJob(ask, item);
         CHECK(job.negativePrompt.find("the model's negative") != std::string::npos

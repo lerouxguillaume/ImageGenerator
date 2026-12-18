@@ -10,9 +10,9 @@
 #include <string>
 #include <vector>
 
-// The model list of the Generate screen (models::Selection): which model is
+// The model list of Create (models::Selection): which model is
 // selected after each kind of change, and whether the model's defaults apply
-// (docs/ui.md, the rail).
+// (docs/ui.md, "Create").
 void testModelSelection(const fs::path& tmp) {
     using models::By;
     const auto model = [](const char* id, const char* arch = "sd15") {
@@ -161,7 +161,7 @@ void testModelSelection(const fs::path& tmp) {
         CHECK(!s.selectIndex(2, By::Hand).changed && !s.selectIndex(-1, By::Hand).changed);
         CHECK(idOf(s) == "a");
     }
-    // A restore (Reuse): selected, the values it brings stay.
+    // A restore (Open in Create): selected, the values it brings stay.
     {
         models::Selection s;
         s.refill({model("a"), model("b")}, {}, "a");

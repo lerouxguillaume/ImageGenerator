@@ -69,7 +69,7 @@ bool CaptionPage::go(std::size_t index) {
 void CaptionPage::opened() {
     prompt_.clear();
     const train::DatasetImage* image = dataset_.dataset().find(captioning_.name());
-    // The prompt the file records, as Reuse reads it (an image copied from
+    // The prompt the file records, as Open in Create reads it (an image copied from
     // the output folder keeps it).
     if (image)
         if (const auto record = gallery::readRecord(image->file))

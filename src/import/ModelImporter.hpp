@@ -76,7 +76,7 @@ public:
 
     bool isRunning() const;
 
-    // ── Thread-safe accessors (polled by the UI each frame) ─────────────────
+    // ── Thread-safe accessors (read by the window while it runs) ─────────────────
     State                    getState()      const;
     std::string              getStatusMsg()  const;
     std::vector<std::string> getLogLines()   const; // up to kMaxLogLines

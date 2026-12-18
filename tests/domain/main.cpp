@@ -1,4 +1,4 @@
-// Headless regression tests for domain logic — no SFML window, no ONNX model.
+// Headless regression tests for domain logic — no window, no ONNX model.
 //
 //   ctest --test-dir build                     every area, one ctest entry each
 //   ./build/domain_tests <models dir>          every test, in one process
@@ -48,7 +48,6 @@ const std::vector<Test>& tests() {
         {"prompt", "testPromptForm", [](const Given& in) { (void)in; testPromptForm(); }},
         {"prompt", "testPromptChunks", [](const Given& in) { (void)in; testPromptChunks(in.models); }},
         {"prompt", "testTextReuse", [](const Given& in) { (void)in; testTextReuse(); }},
-        {"prompt", "testWeightLabel", [](const Given& in) { (void)in; testWeightLabel(); }},
         // sampling_tests.cpp
         {"sampling", "testNoise", [](const Given& in) { (void)in; testNoise(); }},
         {"sampling", "testScheduler", [](const Given& in) { (void)in; testScheduler(); }},
@@ -97,7 +96,6 @@ const std::vector<Test>& tests() {
         {"gallery", "testImageFile", [](const Given& in) { (void)in; testImageFile(in.tmp); }},
         {"gallery", "testImageMetadata", [](const Given& in) { (void)in; testImageMetadata(in.tmp); }},
         {"gallery", "testParametersText", [](const Given& in) { (void)in; testParametersText(in.tmp); }},
-        {"gallery", "testThumbnailQueue", [](const Given& in) { (void)in; testThumbnailQueue(); }},
         {"gallery", "testRecordHistory", [](const Given& in) { (void)in; testRecordHistory(); }},
         {"gallery", "testRecordedSettings", [](const Given& in) { (void)in; testRecordedSettings(); }},
         {"gallery", "testOutputDirProblem", [](const Given& in) { (void)in; testOutputDirProblem(in.tmp); }},
@@ -117,8 +115,6 @@ const std::vector<Test>& tests() {
         {"train", "testLoraTrainer", [](const Given& in) { (void)in; testLoraTrainer(in.tmp); }},
         // platform_tests.cpp
         {"platform", "testSystemMemory", [](const Given& in) { (void)in; testSystemMemory(); }},
-        {"platform", "testDialogTask", [](const Given& in) { (void)in; testDialogTask(); }},
-        {"platform", "testZenityCommand", [](const Given& in) { (void)in; testZenityCommand(); }},
         {"platform", "testScriptProtocol", [](const Given& in) { (void)in; testScriptProtocol(); }},
         {"platform", "testDialogStartFolder", [](const Given& in) { (void)in; testDialogStartFolder(in.tmp); }},
         {"platform", "testExclusiveLock", [](const Given& in) { (void)in; testExclusiveLock(in.tmp); }},
@@ -130,7 +126,6 @@ const std::vector<Test>& tests() {
         {"text_llm", "testEnhanceRequest", [](const Given& in) { (void)in; testEnhanceRequest(); }},
         {"text_llm", "testLlmAnswer", [](const Given& in) { (void)in; testLlmAnswer(); }},
         {"text_llm", "testEnhancerSession", [](const Given& in) { (void)in; testEnhancerSession(); }},
-        {"text_llm", "testTextEditBuffer", [](const Given& in) { (void)in; testTextEditBuffer(); }},
         // config_tests.cpp
         {"config", "testAppConfig", [](const Given& in) { (void)in; testAppConfig(in.tmp); }},
         {"config", "testSettingsStore", [](const Given& in) { (void)in; testSettingsStore(in.tmp); }},

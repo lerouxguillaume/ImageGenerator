@@ -81,7 +81,7 @@ HiresPlan planHires(const GenerationParams&   params,
                     const GenerationContext&  ctx,
                     bool                      inpaintOn,
                     const std::vector<float>& alphas_cumprod) {
-    // The rules are imagesize::hiresRun, which the settings panel shows. The
+    // The rules are imagesize::hiresRun, which Create's panel shows. The
     // mode was decided by jobbuilder::build (the panel's, the selected model's
     // capabilities); what the run records stays params.hires.mode.
     imagesize::HiresInput in;
@@ -97,7 +97,7 @@ HiresPlan planHires(const GenerationParams&   params,
     const bool hiresOn = run.on;
     switch (run.off) {
         case imagesize::HiresRun::Off::NotCapable:
-            // A command or Reuse can carry hires onto a model whose UNet or
+            // A command or Open in Create can carry hires onto a model whose UNet or
             // VAE decoder has a fixed shape (read from the graphs at import):
             // refused rather than crash on the larger latent.
             Logger::warn("Hires fix requested but this model is not hires-capable "

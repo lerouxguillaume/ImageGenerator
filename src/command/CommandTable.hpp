@@ -1,7 +1,7 @@
 #pragma once
 // The commands of the window: one table of every action it has, and the rule
 // of a run. A button, the search of the top bar and the assistant all go
-// through it (roadmap_ui.md, step 3): the window's Commands object is the one
+// through it (docs/ui.md, "Patterns"): the window's Commands object is the one
 // door, and this is what it reads. No Qt, no files: covered by domain_tests.
 //
 // A command's id is the name of the control that runs it, where it has one

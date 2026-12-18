@@ -10,7 +10,7 @@
 // Which detectors are installed and what each says about itself. A detector is
 // a small model that reads an image and finds something in it (the joints of
 // the people, how far each part of the picture is); it is a folder with a detector.json and the .onnx files
-// that file names. No SFML, no OpenCV and no ONNX Runtime, so domain_tests
+// that file names. No Qt, no OpenCV and no ONNX Runtime, so domain_tests
 // covers it.
 namespace detect {
 

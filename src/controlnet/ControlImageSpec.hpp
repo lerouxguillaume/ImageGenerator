@@ -4,9 +4,9 @@
 #include <vector>
 
 // How the control image of a ControlNet is made from the image the user gives,
-// and what the CONTROLNET card holds. One description for the run, the PNG's
+// and what the guide holds. One description for the run, the PNG's
 // generation data and config.json; their JSON is in
-// ControlJson.hpp. No SFML, no OpenCV and no ONNX Runtime, so domain_tests
+// ControlJson.hpp. No Qt, no OpenCV and no ONNX Runtime, so domain_tests
 // covers it.
 namespace controlnet {
 
@@ -66,7 +66,7 @@ using ImageSpec = std::variant<AsGiven, CannyEdges, PoseOf, DepthOf>;
 // "depth".
 std::string recordName(const ImageSpec& spec);
 
-// What the Info column says before the file name: "", "edges of ", "pose of "
+// What the image's data says before the file name: "", "edges of ", "pose of "
 // or "depth of ".
 std::string sourcePhrase(const ImageSpec& spec);
 
@@ -77,7 +77,7 @@ std::string detectorOf(const ImageSpec& spec);
 // thresholds of an image made before they were recorded).
 ImageSpec withDefaults(const ImageSpec& spec);
 
-// ── What the CONTROLNET card holds ───────────────────────────────────────────
+// ── What the guide holds ───────────────────────────────────────────
 
 // The card's choice of how the image is read. Stored by name (methodName).
 enum class ImageMethod {
@@ -91,7 +91,7 @@ const char* methodName(ImageMethod method);
 // false, with `out` untouched, for a name this version does not know.
 bool methodFromName(const std::string& name, ImageMethod& out);
 
-// The card without its on / off state: what config.json keeps, and Reuse puts back.
+// The card without its on / off state: what config.json keeps, and Open in Create puts back.
 struct CardSettings {
     std::string id;                               // ControlNet (folder name)
     std::string image;                            // path of the image given
@@ -132,7 +132,7 @@ ImageSpec givenFor(Reads reads, ImageSpec spec);
 
 // A run of few steps with a strong ControlNet comes out flat and grey (seen on
 // SDXL with the Lightning 4-step LoRA: flat at 1.0, grey at 0.75, right at
-// 0.5). What the CONTROLNET card says then,
+// 0.5). What the guide says then,
 // "" otherwise: at kFewSteps steps or fewer and a strength above kFewStepsStrength.
 inline constexpr int   kFewSteps         = 8;
 inline constexpr float kFewStepsStrength = 0.5f;

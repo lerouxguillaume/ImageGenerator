@@ -11,8 +11,7 @@
 // The rules of the Train screen that need no window: which folder can be
 // opened as a dataset, the list of the datasets opened last, where a new one
 // is made, what the grid says of an image, and the lines that count them.
-// Covered by domain_tests. The window reads them through window::DatasetImages
-// (docs/ui.md, "Train screen", is the SFML window's).
+// Covered by domain_tests. The window reads them through window::DatasetImages.
 namespace train {
 
 // ── Which folder ─────────────────────────────────────────────────────────────

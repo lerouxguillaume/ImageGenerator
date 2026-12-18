@@ -260,7 +260,7 @@ void ModelImporter::recordVerify(const std::string& payload) {
 // The model in the list, the last step of an import: Done means "in the list".
 // The entry is always (re)written: add() replaces by id, so a re-import
 // refreshes the arch and the path and changes the registry's time, which is
-// what makes the Generate screen read the model's capabilities again. The
+// what makes Create read the model's capabilities again. The
 // family is the export's own (model.json), not the detection's, which says
 // "auto" when the arch was chosen by hand. False when it cannot be written:
 // the run is then Failed, with the export kept.
@@ -677,7 +677,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         exportLogPath_ = outDir / "export.log";
     }
 
-    // A ControlNet is not a model of the list: the Generate screen sees its
+    // A ControlNet is not a model of the list: Create sees its
     // folder by itself (it watches the ControlNet folder).
     if (isControlNet) Logger::info("Imported ControlNet: " + id + " in " + outDir.string());
     else if (!registerModel(id, outDir)) return;

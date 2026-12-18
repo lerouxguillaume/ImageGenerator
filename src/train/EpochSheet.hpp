@@ -18,7 +18,7 @@
 // The sheet of the epochs: one image per file a training wrote along the way,
 // on the same prompt and seed, side by side, to choose the file to keep by
 // eye. The rules (which files, where the images go, the settings of an image)
-// and the runner. No SFML, no model: what makes an image and what writes the
+// and the runner. No Qt, no model: what makes an image and what writes the
 // sheet are handed in, so domain_tests covers it with stand-ins.
 namespace train {
 
@@ -114,7 +114,7 @@ inline constexpr std::int64_t kSheetSeed = 777;
 
 // The seed of a sheet, from the text of the page's field: the number typed,
 // else `fresh` (the field empty, not a number, negative or too long for 64
-// bits), as an unlocked seed of the Generate screen. One seed for the whole
+// bits), as an unlocked seed of Create. One seed for the whole
 // sheet: the files are compared on the same image.
 struct SheetSeed {
     std::int64_t value = kSheetSeed;
@@ -122,9 +122,9 @@ struct SheetSeed {
 };
 SheetSeed sheetSeed(const std::string& fieldText, std::int64_t fresh);
 
-// What the Generate screen has that a sheet's image takes.
+// What Create has that a sheet's image takes.
 struct SheetBasis {
-    GenerationParams     panel;               // the Generate screen's settings as they stand
+    GenerationParams     panel;               // Create's settings as they stand
     bool                 sameModel = false;   // it is on the model the LoRA was trained on
     bool                 panelSdxl = false;   // it is on an SDXL model
     const ModelDefaults* defaults  = nullptr; // of the LoRA's model, in config.json; may be null
@@ -135,7 +135,7 @@ struct SheetBasis {
 };
 
 // The settings of one image of the sheet: the sampler, the schedule and the
-// guidance details of the Generate screen as they stand; its steps, guidance
+// guidance details of Create as they stand; its steps, guidance
 // and size too when it is on the LoRA's model. On another model the steps and
 // guidance are those the screen would take on selecting the LoRA's model (its
 // own in config.json, else the global ones), and on a model of another family
@@ -156,8 +156,8 @@ std::string madeSettingsLine(const gallery::GenerationRecord& record);
 std::string madeSettingsLine(const std::filesystem::path& image);
 
 // The job of one image of the sheet, built by jobbuilder::build: `prompt` as
-// typed on the sheet's page, with the model's quality boosters as the Generate
-// screen adds them; the negative prompt of the Generate screen when it is on
+// typed on the sheet's page, with the model's quality boosters as Create
+// adds them; the negative prompt of Create when it is on
 // the LoRA's model, else the model's own of config.json (none without one);
 // sheetParams(); the epoch's file as the one LoRA, at 1.0; written to
 // `item.making`.

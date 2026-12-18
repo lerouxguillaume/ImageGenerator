@@ -11,7 +11,7 @@
 
 // One LoRA training: scripts/train_lora.py run in the import's Python
 // environment on a thread of its own, its progress read line by line, and a
-// cancel that kills it at once. Built like ModelImporter. No SFML: covered by
+// cancel that kills it at once. Built like ModelImporter. No Qt: covered by
 // domain_tests with a stand-in Python. The files of a run are in TrainRun.hpp.
 //
 // It does not give back the app's loaded models: its owner does, before

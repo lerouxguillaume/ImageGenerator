@@ -40,7 +40,7 @@ std::vector<HistoryStep> history(const std::string& fileName, const HistoryReade
 // The same, the files read from `folder` (the image's own).
 std::vector<HistoryStep> history(const std::filesystem::path& file);
 
-// For the Info column: nothing for an image that was not made from another;
+// For the image's data: nothing for an image that was not made from another;
 // else a "HISTORY" row, then one row per step (the file, and under it how it
 // was made).
 std::vector<InfoRow> historyRows(const std::vector<HistoryStep>& steps);

@@ -1,6 +1,6 @@
 #pragma once
 // What every job of GenerationService does around its own work: an exception
-// becomes a Failed outcome (failure::of: the user's text in the banner, the
+// becomes a Failed outcome (failure::of: the user's text in the notice, the
 // detail in the log), never an escape from the worker thread; a job done marks its stage Done; the preview is emptied
 // whatever the ending, so that the last frame is not the next run's.
 // Headless and a template, so that domain_tests run it with stand-in jobs.
@@ -15,10 +15,10 @@
 
 namespace jobs {
 
-// The words of a job in the log and in the banner.
+// The words of a job in the log and in the notice.
 struct JobNames {
     const char* log;       // "Upscale": the log line is "Upscale failed: <what>"
-    const char* unknown;   // the banner's text for an exception that is not a std::exception
+    const char* unknown;   // the notice's text for an exception that is not a std::exception
 };
 
 // `fn` does the job and returns Done, Stopped or Nothing; it may throw.

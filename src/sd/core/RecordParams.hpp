@@ -25,7 +25,7 @@ struct KeepOwn {
     bool size    = false;   // a record without a size (another tool's text without "Size")
 };
 
-// The plain settings of a record: the ones Reuse in the window and every
+// The plain settings of a record: the ones Open in Create in the window and every
 // other user of a record take as they are. Hires off keeps the hires values,
 // for the next time it is turned on (in the window, the sliders as they were).
 inline void applyRecordedSettings(const gallery::GenerationRecord& r, GenerationParams& p, KeepOwn keep = {}) {
@@ -45,7 +45,7 @@ inline void applyRecordedSettings(const gallery::GenerationRecord& r, Generation
     p.hires.enabled = r.hires.enabled;
     if (r.hires.enabled) {
         // An "upscaler" without an upscaler installed is run as Pixel
-        // (SettingsPanel::effectiveHiresMode, the headless resolution).
+        // (the headless resolution).
         p.hires.mode     = hiresModeFromId(r.hires.mode).value_or(UpscaleMode::Pixel);
         p.hires.scale    = r.hires.scale;
         p.hires.strength = r.hires.strength;
@@ -53,13 +53,13 @@ inline void applyRecordedSettings(const gallery::GenerationRecord& r, Generation
     }
 }
 
-// The settings of a run, from the generation data of an image: what the Reuse
-// button of the window puts back, as far as it is in the record itself. The
+// The settings of a run, from the generation data of an image: what Open in Create
+// puts back in the window, as far as it is in the record itself. The
 // files (model, LoRAs, source image, ControlNet and its image) are recorded by
-// name only: the caller finds them (the window's Detail, the headless --from-image, whose
+// name only: the caller finds them (the window's Fix faces, the headless --from-image, whose
 // flags are applied after this and win). The plain settings are
-// applyRecordedSettings', the ones Reuse takes; the rest (img2img, regions,
-// ControlNet) the window's Reuse puts on its cards from gallery::planReuse.
+// applyRecordedSettings', the ones Open in Create takes; the rest (img2img, regions,
+// ControlNet) the window's Open in Create puts in its tools from gallery::planReuse.
 inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p) {
     applyRecordedSettings(r, p);
     if (r.img2img.enabled) p.strength = r.img2img.strength;

@@ -107,7 +107,6 @@ set(DOMAIN_SOURCES
     src/llm/EnhancementApply.cpp
     src/llm/LlmAnswer.cpp
     src/llm/EnhancerSession.cpp
-    src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
     src/import/ImportView.cpp
     src/import/ModelStore.cpp
@@ -119,7 +118,6 @@ set(DOMAIN_SOURCES
     src/import/PythonEnvPlan.cpp
     src/import/PythonEnvSwitch.cpp
     src/platform/Subprocess.cpp
-    src/platform/ZenityCommand.cpp
     src/platform/ExecutablePath.cpp
     src/import/ModelImporter.cpp
     src/import/SafetensorsInspector.cpp
@@ -540,7 +538,7 @@ target_include_directories(cli PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
 # ── window: Qt 6.12 and Qt Quick ─────────────────────────────────────────────
 # The kit scripts/fetch_qt.sh fetches. Only its LGPL modules: the GPL-only
-# ones are listed in roadmap_ui.md ("The toolkit") and must never be linked.
+# ones are listed in docs/build_system.md and must never be linked.
 # The Windows cross-build gives QT_KIT (the Windows kit) and takes Qt's own
 # toolchain file, which finds the kit (scripts/build-windows.sh).
 if(NOT DEFINED QT_KIT)

@@ -20,7 +20,7 @@ Checks: >
 # Findings are warnings: the script's exit status says whether there are any.
 WarningsAsErrors: ''
 
-# Our headers only (not ONNX Runtime, OpenCV, SFML). scripts/lint.sh gives the
+# Our headers only (not ONNX Runtime, OpenCV, Qt). scripts/lint.sh gives the
 # full path of src/.
 HeaderFilterRegex: '/src/'
 

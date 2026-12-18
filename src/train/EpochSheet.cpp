@@ -144,8 +144,8 @@ std::string proposedSheetPrompt(std::string_view trigger) {
 }
 
 GenerationParams sheetParams(const SheetBasis& basis, std::int64_t seed) {
-    // Only what is named here comes from the screen: a new setting of the
-    // Generate screen does not reach the sheet by itself.
+    // Only what is named here comes from the screen: a new setting of
+    // Create does not reach the sheet by itself.
     GenerationParams p;
     p.sampler               = basis.panel.sampler;
     p.schedule              = basis.panel.schedule;

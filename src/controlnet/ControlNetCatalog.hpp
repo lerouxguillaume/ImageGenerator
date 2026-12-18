@@ -5,7 +5,7 @@
 #include "../enum/enums.hpp"
 #include "ControlImageSpec.hpp"
 
-// Which ControlNets are installed. No SFML, no OpenCV and no ONNX Runtime, so
+// Which ControlNets are installed. No Qt, no OpenCV and no ONNX Runtime, so
 // domain_tests covers it.
 namespace controlnet {
 

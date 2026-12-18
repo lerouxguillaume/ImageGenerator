@@ -31,12 +31,12 @@ struct Screen {
     const ClipTokenizer* tokenizer = nullptr;
 
     // The panel's settings with the Edit's source and extension
-    // (SettingsPanel::runParams), and the mask of the Edit (null: no Edit;
+    // (create::RunChoices and edit::Session), and the mask of the Edit (null: no Edit;
     // empty: nothing painted). It must outlive the Request.
     GenerationParams           panel;
     const inpaint::MaskCanvas* mask = nullptr;
 
-    // The CONTROLNET card as a run takes it, and the boxes of Regions as typed.
+    // The guide as a run takes it, and the boxes of Regions as typed.
     ControlConfig               control;
     std::vector<region::Region> regions;
     // The weight of the prompt alone over them, which an opened image gives.

@@ -1,5 +1,5 @@
 #pragma once
-// The guide of Create (the CONTROLNET card of the window of before): whether it is on, the ControlNet chosen
+// The guide of Create: whether it is on, the ControlNet chosen
 // for each model family, the image given and how it is read, the list the
 // selected model's family can run with, and what the card's preview was last
 // asked for. One owner: the window draws it and calls it, and nothing else
@@ -64,13 +64,13 @@ public:
     void setFamily(ModelType family);
 
     // ── The card set from outside ─────────────────────────────────────────────
-    // Both take the family of the model selected at that moment (Reuse selects
+    // Both take the family of the model selected at that moment (Open in Create selects
     // its model first): the way a photo is read is matched to
     // the ControlNet of that family, not of the one before.
     // As it was left at the last run of the app. An image that is no longer on
     // disk is not put back, nor that of a card that was off.
     void restore(const SavedCard& saved, ModelType family);
-    // Reuse: the image, the method, the edge detail, the strength
+    // Open in Create: the image, the method, the edge detail, the strength
     // and the detector (clamped), and the ControlNet `card.id` selected for
     // its own family; the other family keeps its choice. An id that is not
     // installed selects nothing.
@@ -140,7 +140,7 @@ public:
     // by the preview's height, and it stayed there: QA pass 22), or shown.
     enum class Picture { None, Awaited, Shown };
     Picture picture() const { return picture_; }
-    // Each frame: the preview to make, when what it depends on changed (the
+    // Asked by the window: the preview to make, when what it depends on changed (the
     // image, the run's size, the method and its settings). A pose or a depth
     // needs a detector, and waits for the end of a run (`busy`): the detector
     // would take the CPU from it.

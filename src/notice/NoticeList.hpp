@@ -1,6 +1,6 @@
 #pragma once
 // The notices of the window's frame: what a job or a command has to say once
-// it is over, shown by the frame and by no screen of its own (roadmap_ui.md,
+// it is over, shown by the frame and by no screen of its own (docs/ui.md,
 // "One notice model"). The rules are here, without a window: an error stays
 // until it is closed, something done leaves by itself, and a notice that is
 // already shown is not shown twice. What was said is also kept, after its

@@ -10,7 +10,7 @@
 //  - The steps and the guidance are a model's: they start from what the
 //    settings say of it (AppConfig::stepsFor, guidanceFor), and what is
 //    changed here is kept for that model until the app closes. Nothing is
-//    written: a profile per model is step 7 of roadmap_ui.md. So is the tick
+//    written: profiles are out for now (docs/ui.md, "Create"). So is the tick
 //    of "Sharpen during the run", not ticked at first, which a model exported
 //    at one size cannot have.
 //  - The count of images and their sheet are the same for every model, and

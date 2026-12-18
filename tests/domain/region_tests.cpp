@@ -144,8 +144,8 @@ void testRegionPlan() {
     CHECK((region::rounded(Region{1.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f, "a"}) == Region{0.3333f, 0.0f, 0.6667f, 1.0f, "a"}));
 
     // In the generation data: written only for a run with regions, read back
-    // as run, shown in the Info column, given again to a run made from the
-    // image, and said by Reuse, which cannot set them.
+    // as run, shown in the image's data, given again to a run made from the
+    // image, and said by Open in Create, which cannot set them.
     {
         gallery::GenerationRecord r;
         r.compiledPrompt = "a forest";

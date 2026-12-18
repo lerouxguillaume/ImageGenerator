@@ -11,7 +11,7 @@
 #include <vector>
 
 // Generation data saved inside each generated PNG: what produced the image, so
-// it can be shown and reused later. Headless (no SFML, no OpenCV, no ONNX
+// it can be shown and reused later. Headless (no Qt, no OpenCV, no ONNX
 // Runtime), covered by domain_tests.
 //
 // A generated file carries two text chunks, placed right after the PNG header:
@@ -212,7 +212,7 @@ std::optional<GenerationRecord> readRecord(const std::filesystem::path& file);
 
 // readRecord(), else the "parameters" text of another tool
 // (recordFromParametersText, otherTool.enabled set). For what shows or reuses
-// the settings: Info, Reuse, info, --from-image.
+// the settings: Info, Open in Create, info, --from-image.
 std::optional<GenerationRecord> readAnyRecord(const std::filesystem::path& file);
 
 // CRC-32 as PNG uses it (ISO 3309), exposed for the tests.

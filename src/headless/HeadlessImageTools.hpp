@@ -21,7 +21,7 @@ int runSheet(int argc, char** argv);
 // its lighting. No model.
 int runRecolour(int argc, char** argv);
 
-// info FILE [--chain]: the generation data of an image as the Info column
+// info FILE [--chain]: the generation data of an image as the Library
 // shows it. --chain: the images it was made from, back
 // to the first, read in the image's folder.
 int runInfo(int argc, char** argv);

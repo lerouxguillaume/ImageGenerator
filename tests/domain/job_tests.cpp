@@ -41,7 +41,7 @@
 #include <thread>
 #include <vector>
 
-// From the Generate screen to the job: the rules applied where a job is built.
+// From Create to the job: the rules applied where a job is built.
 void testJobBuilder() {
     using jobbuilder::build;
     using jobbuilder::Request;
@@ -375,7 +375,7 @@ void testJobBuilder() {
     }
 }
 
-// The state of the job the Generate screen runs, shared by the worker and the
+// The state of the job Create runs, shared by the worker and the
 // window (JobStatus).
 void testJobStatus() {
     // ── begin: every counter at its start, the stage given, no banner ────────
@@ -597,7 +597,7 @@ void testRunJob() {
         CHECK(previewCleared(s));
     }
     // Done with notes: still Done (the stage, what the window does with the
-    // file), and shown in the banner under the notes' title. No note is the
+    // file), and shown in the notice under the notes' title. No note is the
     // plain done. The notes are taken once.
     {
         JobStatus s;
@@ -649,7 +649,7 @@ void testRunJob() {
         CHECK(s.stage.load() == GenerationStage::LoadingModel);
         CHECK(previewCleared(s));
     }
-    // A failure::Error: the banner has the user's text, the outcome keeps what
+    // A failure::Error: the notice has the user's text, the outcome keeps what
     // the failure was and its detail.
     {
         JobStatus s;
@@ -679,7 +679,7 @@ void testRunJob() {
     }
 }
 
-// The one worker of the Generate screen (jobs::Runner), with stand-in jobs.
+// The one worker of Create (jobs::Runner), with stand-in jobs.
 void testJobRunner() {
     using namespace std::chrono_literals;
     // The job's end, collected: waits up to 5 s for it.
@@ -710,7 +710,7 @@ void testJobRunner() {
     }
 
     // A job done: the status starts where the job says, the work gets the
-    // status's pointers, the outcome comes once and stays for the banner.
+    // status's pointers, the outcome comes once and stays for the notice.
     {
         jobs::Runner r;
         r.status().fail("the banner of the job before");
@@ -728,7 +728,7 @@ void testJobRunner() {
         CHECK(r.busy());
         CHECK(r.status().stage.load() == GenerationStage::Upscaling);
         CHECK(r.status().image.load() == 1 && r.status().imageTotal.load() == 3);
-        CHECK(!r.status().outcome().shown());   // the banner of before is gone
+        CHECK(!r.status().outcome().shown());   // the notice of before is gone
         // Busy: a second job is refused and the first goes on.
         CHECK(!r.post({GenerationStage::Idle, 1, 1,
                        [](std::stop_token, GenerationProgress) { return JobOutcome::failed("second"); }}));

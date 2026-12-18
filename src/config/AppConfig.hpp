@@ -47,12 +47,12 @@ struct AppConfig {
     std::string controlnetDir = "controlnets";
     // Detectors (a pose, for a pose ControlNet): one folder per detector.
     std::string detectorDir = "detectors";
-    // The CONTROLNET card as it was left, so a restart comes back on it
+    // The guide as it was left, so a restart comes back on it
     // (controlnet::SavedCard).
     using ControlCard = controlnet::SavedCard;
     ControlCard controlCard;
 
-    // Stable id (models::Entry::id) of the model selected on the Generate screen,
+    // Stable id (models::Entry::id) of the model selected on Create,
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;
 
@@ -73,7 +73,7 @@ struct AppConfig {
     // ends done has its sheet made (the Pick the best step's prompt and seed).
     bool trainSheetAfter = true;
 
-    // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
+    // Form of the prompt panel: false = Classic (one field), true = Blocks (one
     // field per block).
     bool promptBlocks = false;
 

@@ -3,7 +3,7 @@ import QtQuick.Effects
 
 // The assistant's panel, at the left of whichever screen is shown: its head,
 // with the button that hides it. The chat comes with the assistant
-// (roadmap_ui.md, after step 9). `over` is for a window too narrow to have it
+// (roadmap.md, "A built-in agent"). `over` is for a window too narrow to have it
 // beside the page: it then lies over the page, with a shadow.
 Rectangle {
     id: panel

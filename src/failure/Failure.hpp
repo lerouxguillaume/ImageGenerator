@@ -7,7 +7,7 @@
 //   - the code that runs models throws; what it knows how to say in the app's
 //     words it throws as an Error, which carries a Failure;
 //   - the edge of a job or of a command turns whatever was thrown into a
-//     Failure with of(): the banner and the terminal get userText, the log
+//     Failure with of(): the notice and the terminal get userText, the log
 //     gets logText().
 //
 // Header only and below everything: no logger, no file.
@@ -29,7 +29,7 @@ enum class Kind {
 
 struct Failure {
     Kind        kind = Kind::Other;
-    std::string userText;   // for the banner and the terminal: the app's words
+    std::string userText;   // for the notice and the terminal: the app's words
     std::string detail;     // for the log: what the machine said; may be empty
 
     // The log's text: the user's, then the detail when it says more.

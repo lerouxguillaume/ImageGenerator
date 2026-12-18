@@ -1,6 +1,6 @@
 #pragma once
 // What a generation is asked to do. No ONNX Runtime here: the window and the
-// controllers include this, and sd/SdPipeline.hpp to run it.
+// commands include this, and sd/SdPipeline.hpp to run it.
 #include <algorithm>
 #include <cstdint>
 #include <optional>

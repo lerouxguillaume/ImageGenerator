@@ -2,8 +2,8 @@
 // The assistant's hand: how something that is not the mouse or the keyboard
 // uses a control of the window, in sight. No pointer is drawn: a button named
 // is shown pressed, lit and tagged "Assistant" for a moment; a field named is
-// tagged while its text fills, a character at a time (roadmap_ui.md, "The
-// assistant"). The hand shows and acts on nothing: what a press runs is its
+// tagged while its text fills, a character at a time (docs/ui.md, "The
+// frame"). The hand shows and acts on nothing: what a press runs is its
 // command, by the window's Commands once the press is over (`then`). A
 // control that has no command (a sample of the components' page, the row of
 // an open menu) fires its own click at that moment.

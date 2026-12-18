@@ -132,7 +132,7 @@ outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params,
     return plan.added;
 }
 
-// The size of the run (imagesize::runSize, which the settings panel shows):
+// The size of the run (imagesize::runSize, which Create's panel shows):
 // the one asked for, or for an Edit with none asked the source's own, as the
 // family can run it; the model's own when nothing is asked, and when the model
 // cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a

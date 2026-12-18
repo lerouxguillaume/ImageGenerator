@@ -1,5 +1,5 @@
 #pragma once
-// The one door to the window's actions (roadmap_ui.md, step 3): a button, the
+// The one door to the window's actions (docs/ui.md, "Patterns"): a button, the
 // assistant and the harness all ask here, by the id of a command of the table
 // (command/CommandTable.hpp), and a page can run an action no other way. The
 // table says what a command is and command::planOf what a run is made of;
