@@ -55,6 +55,17 @@ def memory(device: torch.device) -> dict[str, int]:
     return {"reserved_mb": 0, "free_mb": 0, "total_mb": 0}
 
 
+def start_peak(device: torch.device) -> None:
+    """Counts the most the engine holds of the card from now on (peak_mb)."""
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(device)
+
+
+def peak_mb(device: torch.device) -> int:
+    """The most the engine's tensors took of the card since start_peak, in MiB."""
+    return torch.cuda.max_memory_allocated(device) // _MIB if device.type == "cuda" else 0
+
+
 def half_precision(device: torch.device) -> bool:
     """Whether a part is run at the precision its model.json names. On the
     processor everything runs in fp32: fp16 there is slow, and wrong on some

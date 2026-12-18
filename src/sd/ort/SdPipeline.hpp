@@ -13,6 +13,7 @@
 
 #include "../../failure/Notes.hpp"
 #include "SdRun.hpp"
+#include "../../engine/EngineClient.hpp"
 
 namespace sd {
 
@@ -63,7 +64,14 @@ public:
     // nothing: the image is written and the answer is true.
     bool run(const RunRequest& request, const RunHooks& hooks = {});
 
-    // Free the cached image model (its ONNX sessions and their VRAM). The next
+    // The engine this pipeline runs the models of this version's import with
+    // (engine/protocol.md, EngineRun.hpp): how it is started. Nothing is
+    // started here: the first run that needs it does. Without this call such
+    // a model is refused. main() gives the app's (engine::appLaunch).
+    void useEngine(engine::Launch launch, engine::Times times = {});
+
+    // Free the cached image model (its ONNX sessions and their VRAM), and the
+    // one the engine keeps. The next
     // run() loads it again. Waits for a run on another thread to return: the
     // run holds a reference into the cache.
     void releaseModels();

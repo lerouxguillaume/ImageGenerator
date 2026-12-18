@@ -193,5 +193,6 @@ void testOnnxParser(const fs::path& tmp);
 void testLoraMath();
 void testLoraMatching();
 void testEngineMessages(const fs::path& tmp);
+void testEngineJob(const fs::path& tmp);
 void testSubprocessTalking();
 void testEngineClient(const fs::path& tmp);

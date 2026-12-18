@@ -120,6 +120,7 @@ set(DOMAIN_SOURCES
     src/platform/Subprocess.cpp
     src/engine/EngineMessages.cpp
     src/engine/EngineClient.cpp
+    src/engine/EngineJob.cpp
     src/platform/ExecutablePath.cpp
     src/import/ModelImporter.cpp
     src/import/SafetensorsInspector.cpp
@@ -258,6 +259,7 @@ set(RUNTIME_SOURCES
     src/sd/ort/Sharpen.cpp
     src/sd/ort/SmallModel.cpp
     src/sd/ort/Upscaler.cpp
+    src/sd/engine/EngineRun.cpp
     src/gallery/ThumbFile.cpp
     src/job/GenerationService.cpp
     src/llm/OrtLlmEnhancer.cpp
@@ -867,7 +869,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     # One file per area (tests/runtime/<area>_tests.cpp) and one ctest entry
     # each, as for the domain tests.
     if(NOT USE_CUDA AND NOT USE_DML)
-        set(RUNTIME_TEST_AREAS cache run edit lora job)
+        set(RUNTIME_TEST_AREAS cache run edit lora job engine)
         set(_runtime_test_sources tests/runtime/main.cpp)
         foreach(_area ${RUNTIME_TEST_AREAS})
             list(APPEND _runtime_test_sources tests/runtime/${_area}_tests.cpp)
@@ -877,6 +879,10 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         target_link_libraries(runtime_tests runtime nlohmann_json::nlohmann_json)
         # As the app, which the runtime library is compiled for (no PIE on Linux).
         image_generator_options(runtime_tests)
+        # The engine area runs the pipeline against the fake engine, as domain.engine does.
+        target_compile_definitions(runtime_tests PRIVATE
+            ENGINE_TEST_PYTHON="${ENGINE_FAKE_PYTHON}"
+            ENGINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
         if(UNIX AND NOT APPLE)
             target_link_options(runtime_tests PRIVATE -no-pie)
         endif()

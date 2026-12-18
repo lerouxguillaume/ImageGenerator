@@ -1,0 +1,271 @@
+#include "EngineRun.hpp"
+
+#include "../ort/SdLoader.hpp"
+#include "../ort/SdRunOutput.hpp"
+#include "../ort/SdRunSources.hpp"
+#include "../ort/SdTiming.hpp"
+#include "../../engine/EngineJob.hpp"
+#include "../../failure/Failure.hpp"
+#include "../../gallery/OutputGallery.hpp"
+#include "../../managers/Logger.hpp"
+#include "../../prompt/PromptChunks.hpp"
+#include "../../sheet/ContactSheet.hpp"
+
+#include <atomic>
+#include <exception>
+#include <fstream>
+#include <opencv2/imgproc.hpp>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace sd {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// The files of one run, the noise in and the pixels out: a folder of its own
+// under the system's temporary folder, gone with the run whatever its ending.
+class RunFolder {
+public:
+    RunFolder() {
+        static std::atomic<int> runs{0};
+#ifdef _WIN32
+        const int pid = _getpid();
+#else
+        const int pid = static_cast<int>(getpid());
+#endif
+        dir_ = fs::temp_directory_path()
+               / ("image_generator_run_" + std::to_string(pid) + "_" + std::to_string(++runs));
+        fs::create_directories(dir_);
+    }
+    ~RunFolder() {
+        std::error_code ec;
+        fs::remove_all(dir_, ec);
+    }
+    RunFolder(const RunFolder&)            = delete;
+    RunFolder& operator=(const RunFolder&) = delete;
+
+    const fs::path& dir() const { return dir_; }
+
+private:
+    fs::path dir_;
+};
+
+void writeNoise(const fs::path& file, const std::vector<float>& noise) {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    // float32 as the processor holds it: little-endian on every system the app runs on.
+    out.write(reinterpret_cast<const char*>(noise.data()),
+              static_cast<std::streamsize>(noise.size() * sizeof(float)));
+    out.close();
+    if (!out) throw failure::Error(failure::other("The run's temporary files could not be written.", file.string()));
+}
+
+// The engine's pixels (8-bit RGB, row by row) as the image the app saves.
+cv::Mat readPixels(const fs::path& file, int width, int height) {
+    const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3;
+    std::vector<char> bytes(count);
+    std::ifstream     in(file, std::ios::binary);
+    in.read(bytes.data(), static_cast<std::streamsize>(count));
+    if (!in || in.gcount() != static_cast<std::streamsize>(count) || in.peek() != std::ifstream::traits_type::eof())
+        throw failure::Error(failure::other("The image engine's image could not be read.",
+                                            file.string() + ": not " + std::to_string(width) + "x"
+                                                + std::to_string(height) + " pixels"));
+    const cv::Mat rgb(height, width, CV_8UC3, bytes.data());
+    cv::Mat       bgr;
+    cv::cvtColor(rgb, bgr, cv::COLOR_RGB2BGR);
+    return bgr;
+}
+
+std::optional<GenerationStage> stageOf(const std::string& stage) {
+    if (stage == engine::kStageLoading) return GenerationStage::LoadingModel;
+    if (stage == engine::kStageEncodingText) return GenerationStage::EncodingText;
+    if (stage == engine::kStageDenoising) return GenerationStage::Denoising;
+    if (stage == engine::kStageDecoding) return GenerationStage::DecodingImage;
+    return std::nullopt;   // one this app does not know: the bar stays where it is
+}
+
+void reportCut(const char* which, const prompt_chunks::Plan& p) {
+    if (p.dropped > 0)
+        Logger::info(std::string(which) + " is " + std::to_string(p.tokens) + " tokens: "
+                     + std::to_string(p.chunks.size()) + " chunks are read, the last " + std::to_string(p.dropped)
+                     + " are ignored");
+    else if (p.chunks.size() > 1)
+        Logger::info(std::string(which) + " is " + std::to_string(p.tokens) + " tokens: "
+                     + std::to_string(p.chunks.size()) + " chunks");
+}
+
+} // namespace
+
+bool EngineSide::holdsModel() const {
+    return client && mayHoldModel && client->state() != engine::State::Stopped
+           && client->state() != engine::State::Unusable;
+}
+
+void EngineSide::releaseModel() {
+    if (!holdsModel()) {
+        mayHoldModel = false;
+        return;
+    }
+    const auto released = client->release();
+    mayHoldModel = false;
+    if (released)
+        Logger::info("Engine: model released; the card has " + std::to_string(released.value().freeMb) + " of "
+                     + std::to_string(released.value().totalMb) + " MB free, the engine keeps "
+                     + std::to_string(released.value().reservedMb) + " MB");
+    else
+        Logger::warn("Engine: the model could not be released: " + released.failure().userText);
+}
+
+bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHooks& hooks, ModelConfig cfg) {
+    const GenerationParams& params = request.params;
+    const auto              tTotal = Clock::now();
+
+    if (!side.client)
+        throw failure::Error(failure::input("This model is run by the image engine, which this program does not start."));
+    // What the engine does not make yet, before anything is started or loaded.
+    if (const std::string why = engine::whyNotYet(params); !why.empty()) throw failure::Error(failure::input(why));
+
+    applyRequestedSize(cfg, params, cv::Mat(), false);
+    const int steps  = std::max(params.numSteps, 1);
+    const int images = std::max(params.numImages, 1);
+    Logger::info("Steps: " + std::to_string(steps) + "  guidance: " + std::to_string(params.guidanceScale)
+                 + "  images: " + std::to_string(images) + "  latent: " + std::to_string(cfg.image_w / 8) + "x"
+                 + std::to_string(cfg.image_h / 8));
+    Logger::info("Prompt: " + request.prompt);
+    Logger::info("Neg:    " + request.negativePrompt);
+
+    // The two prompts cut as the ONNX path cuts them, with the same number of chunks.
+    prompt_chunks::Plan prompt   = prompt_chunks::plan(clipTokenizer(), request.prompt);
+    prompt_chunks::Plan negative = prompt_chunks::plan(clipTokenizer(), request.negativePrompt);
+    reportCut("Prompt", prompt);
+    reportCut("Negative prompt", negative);
+    const std::size_t chunks = std::max(prompt.chunks.size(), negative.chunks.size());
+    prompt_chunks::padTo(prompt, chunks);
+    prompt_chunks::padTo(negative, chunks);
+    if (const std::string why = engine::whyNotYet(prompt, negative); !why.empty())
+        throw failure::Error(failure::input(why));
+
+    {
+        std::error_code ec;
+        if (!side.python.empty() && !fs::exists(side.python, ec))
+            throw failure::Error(failure::input(
+                "The image engine needs the app's Python packages, which are not installed. Importing a model "
+                "installs them.",
+                side.python.string() + " is not there"));
+    }
+    if (hooks.cancelled()) {
+        Logger::info("=== Pipeline cancelled before the engine was asked ===");
+        return false;
+    }
+
+    // Each image: its seed (as the ONNX path resolves it), its noise in a
+    // file, where its pixels come back, where it is saved.
+    const RunFolder           folder;
+    std::vector<std::int64_t> seeds;
+    std::vector<std::string>  outPaths;
+    engine::Job job = engine::jobOf(request.modelDir, params, cfg.image_w, cfg.image_h, steps, prompt, negative,
+                                    cfg.type == ModelType::SDXL);
+    for (int i = 0; i < images; ++i) {
+        const std::int64_t seed = params.seed >= 0 ? params.seed + i : randomSeed();
+        seeds.push_back(seed);
+        outPaths.push_back(gallery::batchImagePath(request.outputPath, i + 1, images));
+        const fs::path noise = folder.dir() / (std::to_string(i + 1) + ".noise");
+        writeNoise(noise, engine::noiseOf(seed, cfg.image_w, cfg.image_h));
+        job.images.push_back({seed, noise.string(), (folder.dir() / (std::to_string(i + 1) + ".rgb")).string()});
+        Logger::info("Image " + std::to_string(i + 1) + "/" + std::to_string(images) + ": seed " + std::to_string(seed));
+    }
+
+    // The engine's messages, on this thread. A failure of the app's own while
+    // one is dealt with (an image that cannot be saved) stops the job and is
+    // thrown once the engine has answered: nothing is thrown through the client.
+    std::stop_source                stop;
+    const std::stop_callback        onStop(hooks.stopToken, [&stop] { stop.request_stop(); });
+    std::exception_ptr              ownFailure;
+    std::vector<SkippedImage>       skipped;
+    std::vector<std::string>        saved;
+    int                             imageInHand = 0;
+    const auto validImage = [&](int image) { return image >= 1 && image <= images; };
+
+    engine::Events events;
+    events.stage = [&](const engine::Stage& s) {
+        if (const auto stage = stageOf(s.stage)) hooks.setStage(*stage);
+    };
+    events.step = [&](const engine::Step& s) {
+        if (s.image != imageInHand) {
+            imageInHand = s.image;
+            hooks.startImage(s.image);
+        }
+        hooks.stepDone();
+    };
+    events.image = [&](const engine::ImageWritten& written) {
+        if (ownFailure || !validImage(written.image)) return;
+        const std::size_t i = static_cast<std::size_t>(written.image - 1);
+        try {
+            const cv::Mat img = readPixels(fs::path(job.images[i].output), cfg.image_w, cfg.image_h);
+            const auto record = buildRecord(params, cfg, request.prompt, request.negativePrompt, seeds[i], steps,
+                                            HiresPlan{}, cfg.vaeEncoderAvailable, false, false, params.control.image,
+                                            outpaint::Sides{}, {}, 0.0f);
+            saveImage(img, outPaths[i], record ? &*record : nullptr, hooks.notes);
+            saved.push_back(outPaths[i]);
+            std::error_code ec;
+            fs::remove(job.images[i].output, ec);
+            fs::remove(job.images[i].noise, ec);
+        } catch (...) {
+            ownFailure = std::current_exception();
+            stop.request_stop();
+        }
+    };
+    events.skipped = [&](const engine::Skipped& s) {
+        if (!validImage(s.image)) return;
+        const std::int64_t seed = seeds[static_cast<std::size_t>(s.image - 1)];
+        Logger::error("Image " + std::to_string(s.image) + "/" + std::to_string(images) + " (seed "
+                      + std::to_string(seed) + ") skipped: " + s.message);
+        skipped.push_back({s.image, seed, s.message, s.part == "unet"});
+    };
+
+    // Until the engine says where it is: its start, then the model.
+    hooks.setStage(GenerationStage::LoadingModel);
+    hooks.startImage(1);
+    imageInHand       = 1;
+    side.mayHoldModel = true;
+    const failure::Result<engine::Done> done = side.client->run(job, events, stop.get_token());
+
+    if (ownFailure) std::rethrow_exception(ownFailure);
+    if (!done) {
+        // The engine let its model go itself when the card was full; one that
+        // ended holds nothing (holdsModel reads its state).
+        if (done.failure().kind == failure::Kind::CardFull) side.mayHoldModel = false;
+        throw failure::Error(done.failure());
+    }
+
+    const int  through      = static_cast<int>(saved.size() + skipped.size());
+    const bool stoppedShort = done.value().stopped && through < images;
+    // The images of a batch side by side in one more file. Never a reason to
+    // fail a run whose images are saved.
+    if (params.contactSheet && saved.size() >= 2 && !stoppedShort) {
+        const std::string sheetPath = sheet::batchSheetPath(request.outputPath);
+        try {
+            sheet::writeSheet(saved, sheetPath);
+            Logger::info("Contact sheet: " + sheetPath);
+        } catch (const std::exception& e) {
+            Logger::error(std::string("Contact sheet not written: ") + e.what());
+        }
+    }
+    Logger::info(stoppedShort ? "=== Pipeline cancelled after " + fmtMs(tTotal) + " ==="
+                              : "=== Pipeline complete in " + fmtMs(tTotal) + " ===");
+    // The conversion checked every weight of this model: an image that is not
+    // numbers is the image's, never an import to make again.
+    if (!skipped.empty() && !stoppedShort) throwForSkipped(skipped, images, /*unetChecked=*/true);
+    return through == images;
+}
+
+} // namespace sd

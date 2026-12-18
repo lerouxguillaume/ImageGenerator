@@ -1,0 +1,289 @@
+// A run of the pipeline on a model of the engine's format: sd::Pipeline goes
+// to the engine (sd/engine/EngineRun), here a fake one that computes nothing
+// (tests/engine/fake_engine.py: its pixels are all 128). What is checked is
+// the app's side: what is refused before the engine is asked, the progress,
+// the PNG and its generation data, a stop, a failure, the model let go.
+#include "RunSupport.hpp"
+
+#include "engine/EngineClient.hpp"
+#include "failure/Failure.hpp"
+#include "gallery/ImageMetadata.hpp"
+#include "gallery/OutputGallery.hpp"
+#include "platform/Subprocess.hpp"
+#include "sd/ort/SdPipelineImage.hpp"
+#include "sheet/ContactSheet.hpp"
+
+#include <chrono>
+#include <opencv2/core.hpp>
+#include <optional>
+#include <fstream>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
+
+namespace {
+
+using namespace std::chrono_literals;
+
+const std::string kPython = ENGINE_TEST_PYTHON;
+const fs::path    kRoot   = ENGINE_SOURCE_DIR;
+
+// A model folder as this version's import leaves it, as far as the app reads it.
+fs::path engineModel(const fs::path& dir, const char* type = "sd15") {
+    fs::create_directories(dir);
+    std::ofstream(dir / "model.json")
+        << R"({"format": 2, "type": ")" << type << R"(", "capabilities": {"vae_encoder_available": true, )"
+        << R"("lora_compatible": true, "hires_capable": true, "pixel_hires_capable": true}})";
+    return dir;
+}
+
+// The pipeline's engine is the fake one, with one scenario; its starts counted.
+struct Starts {
+    std::mutex mutex;
+    int        count = 0;
+    int        get() {
+        std::lock_guard lock(mutex);
+        return count;
+    }
+};
+
+void useFake(sd::Pipeline& pipeline, const std::string& scenario, Starts& starts) {
+    engine::Times times;
+    times.ready   = 10s;
+    times.silence = 2s;
+    times.cancel  = 2s;
+    times.end     = 2s;
+    pipeline.useEngine(engine::Launch{{kPython, (kRoot / "tests" / "engine" / "fake_engine.py").string(), scenario,
+                                       engine::channelFlag(), std::string(Subprocess::kChannelArg)},
+                                      kRoot,
+                                      [&starts](const std::string& line) {
+                                          std::lock_guard lock(starts.mutex);
+                                          if (line.starts_with("fake engine: ")) ++starts.count;
+                                      }},
+                       times);
+}
+
+// What a run throws, as a failure; nothing when it does not throw.
+std::optional<failure::Failure> failureOf(sd::Pipeline& pipeline, const fs::path& model, const std::string& prompt,
+                                          const GenerationParams& p, const fs::path& out) {
+    try {
+        pipeline.run({prompt, "", out.string(), p, model.string()});
+    } catch (const failure::Error& e) {
+        return e.failure();
+    } catch (const std::exception& e) {
+        return failure::other(e.what());
+    }
+    return std::nullopt;
+}
+
+bool allGrey(const cv::Mat& img) {
+    if (img.empty()) return false;
+    double low = 0, high = 0;
+    cv::minMaxLoc(img.reshape(1), &low, &high);
+    return low == 128 && high == 128;
+}
+
+} // namespace
+
+void testEngineRun(const Given& in) {
+    if (kPython.empty()) {
+        std::cerr << "runtime engine tests: no python3 was found at the configure; not run\n";
+        return;
+    }
+    const fs::path model = engineModel(in.tmp / "model");
+
+    // ── Without an engine such a model is refused, in words ─────────────────
+    {
+        sd::Pipeline pipeline;
+        const auto refused = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "none.png");
+        CHECK(refused && refused->kind == failure::Kind::Input
+              && refused->userText.find("image engine") != std::string::npos);
+        CHECK(!fs::exists(in.tmp / "none.png"));
+    }
+
+    // ── A run ────────────────────────────────────────────────────────────────
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        CHECK(pipeline.noModelLoaded() && starts.get() == 0);   // nothing is started before a run needs it
+
+        jobs::Reported<int>             step{0}, image{0};
+        jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
+        GenerationParams p = smallRun(7);
+        p.width  = 320;
+        p.source = gallery::GenerationSource{};
+        const fs::path out = in.tmp / "a.png";
+        CHECK(pipeline.run({"a cat", "blurry", out.string(), p, model.string()},
+                           {.progressStep = &step, .currentImage = &image, .stage = &stage}));
+        const cv::Mat a = pixels(out);
+        // The engine's pixels, at the size asked, as the PNG the app writes.
+        CHECK(a.cols == 320 && a.rows == 256 && allGrey(a));
+        CHECK(step.load() == 3 && image.load() == 1 && stage.load() == GenerationStage::DecodingImage);
+        // With its generation data, as an image of the ONNX path has it.
+        const auto record = gallery::readRecord(out);
+        CHECK(record && record->seed == 7 && record->steps == 3 && record->width == 320 && record->height == 256
+              && record->compiledPrompt == "a cat" && record->compiledNegative == "blurry" && record->modelType == "sd15"
+              && record->sampler == "dpmpp_2m" && !record->hires.enabled);
+        // The engine keeps the model: the app knows, and can have it let go.
+        CHECK(!pipeline.noModelLoaded());
+        pipeline.releaseModels();
+        CHECK(pipeline.noModelLoaded());
+
+        // Several images: a file each, the seed of each in its data, and the
+        // sheet when asked; one the engine skipped fails the run after the others.
+        GenerationParams many = smallRun(664);
+        many.numImages    = 4;
+        many.contactSheet = true;
+        many.source       = gallery::GenerationSource{};
+        const fs::path batch = in.tmp / "b.png";
+        const auto     partly = failureOf(pipeline, model, "a cat", many, batch);
+        CHECK(partly && partly->userText.find("Saved 3 of 4 images") != std::string::npos
+              && partly->userText.find("seed 666") != std::string::npos);
+        for (const int i : {1, 2, 4}) {
+            const fs::path file  = gallery::batchImagePath(batch.string(), i, 4);
+            const auto     data  = gallery::readRecord(file);
+            CHECK(allGrey(pixels(file)) && data && data->seed == 663 + i);
+        }
+        CHECK(!fs::exists(gallery::batchImagePath(batch.string(), 3, 4)));
+        CHECK(fs::exists(sheet::batchSheetPath(batch.string())));
+        // No generation data without a source, as on the ONNX path.
+        generate(pipeline, model, "a cat", smallRun(3), in.tmp / "plain.png");
+        CHECK(!gallery::readRecord(in.tmp / "plain.png"));
+        // The model's own size when none is asked; an SDXL model has its own.
+        GenerationParams own;
+        own.numSteps = 2;
+        own.seed     = 1;
+        CHECK(generate(pipeline, model, "a cat", own, in.tmp / "own.png").size() == cv::Size(512, 512));
+        CHECK(generate(pipeline, engineModel(in.tmp / "xl", "sdxl"), "a cat", own, in.tmp / "xl.png").size()
+              == cv::Size(1024, 1024));
+        // One engine for all of it, and none of the run's temporary files left.
+        CHECK(starts.get() == 1);
+        bool left = false;
+        for (const auto& entry : fs::directory_iterator(fs::temp_directory_path()))
+            left = left || entry.path().filename().string().starts_with(
+                               "image_generator_run_" + std::to_string(static_cast<int>(getpid())) + "_");
+        CHECK(!left);
+    }
+
+    // ── Refused before the engine is asked: nothing is started ──────────────
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        const auto refused = [&](const GenerationParams& p, const std::string& named, const std::string& prompt = "a cat") {
+            const auto f = failureOf(pipeline, model, prompt, p, in.tmp / "refused.png");
+            const bool ok = f && f->kind == failure::Kind::Input && f->userText.find(named) != std::string::npos
+                            && f->userText.find("not built yet") != std::string::npos;
+            if (!ok) std::cerr << "  for " << named << ": " << (f ? f->userText : "no failure") << "\n";
+            return ok;
+        };
+        { GenerationParams p = smallRun(1); p.loras.push_back({"a.safetensors", 1.0f}); CHECK(refused(p, "LoRA")); }
+        { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
+        { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
+        { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
+        { GenerationParams p = smallRun(1); p.sampler = Sampler::Euler; CHECK(refused(p, "Euler")); }
+        CHECK(refused(smallRun(1), "weight", "a (cat:1.3)"));
+        // A run on an image in memory (the faces fixed, an image sharpened).
+        {
+            GenerationParams p = smallRun(1);
+            p.initImagePath = "a.png";
+            std::string said;
+            try {
+                sd::runPipelineOnImage(pipeline, {"a cat", "", "", p, model.string()},
+                                       cv::Mat(256, 256, CV_8UC3, cv::Scalar(9, 9, 9)), cv::Mat());
+            } catch (const std::exception& e) {
+                said = e.what();
+            }
+            CHECK(said.find("not built yet") != std::string::npos);
+        }
+        CHECK(!fs::exists(in.tmp / "refused.png") && starts.get() == 0 && pipeline.noModelLoaded());
+    }
+
+    // ── The Python that is not there ─────────────────────────────────────────
+    {
+        sd::Pipeline pipeline;
+        pipeline.useEngine(engine::Launch{{(in.tmp / "python_env" / "bin" / "python").string(), "-m", "engine"},
+                                          in.tmp, [](const std::string&) {}});
+        const auto refused = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "nopython.png");
+        CHECK(refused && refused->kind == failure::Kind::Input
+              && refused->userText.find("Python packages, which are not installed") != std::string::npos);
+    }
+
+    // ── A stop ───────────────────────────────────────────────────────────────
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        jobs::Reported<int> step{0};
+        std::stop_source    stop;
+        GenerationParams    p = smallRun(1);
+        p.numSteps  = 1000;
+        p.numImages = 2;
+        const fs::path out = in.tmp / "stopped.png";
+        bool made = true;
+        {
+            const auto watcher = stopWhen(stop, [&step] { return step.load() >= 2; });
+            made = pipeline.run({"a cat", "", out.string(), p, model.string()},
+                                {.progressStep = &step, .stopToken = stop.get_token()});
+        }
+        CHECK(!made && step.load() < 500);
+        CHECK(!fs::exists(gallery::batchImagePath(out.string(), 1, 2)));
+        // Asked before the run: the engine is not asked.
+        CHECK(!pipeline.run({"a cat", "", out.string(), smallRun(1), model.string()}, {.stopToken = stop.get_token()}));
+        // The engine is well: the next run is made, by the same one.
+        CHECK(allGrey(generate(pipeline, model, "a cat", smallRun(2), in.tmp / "after.png")));
+        CHECK(starts.get() == 1);
+    }
+
+    // ── The engine's failures, as the commands report them ──────────────────
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "fail:out_of_memory", starts);
+        const auto full = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "full.png");
+        CHECK(full && full->kind == failure::Kind::CardFull);
+        // The engine let its model go by itself; the app's own exit after a
+        // GPU error of ONNX Runtime is not for this.
+        CHECK(pipeline.noModelLoaded() && !pipeline.inferenceFailureSeen());
+    }
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "crash_on_job", starts);
+        const auto crashed = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "crashed.png");
+        CHECK(crashed && crashed->userText.find("stopped unexpectedly") != std::string::npos);
+        CHECK(pipeline.noModelLoaded());   // an engine that ended holds nothing
+        CHECK(!fs::exists(in.tmp / "crashed.png"));
+    }
+    {
+        // Pixels that are not the image's size: a failure, never a wrong image saved.
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "short_image", starts);
+        const auto unread = failureOf(pipeline, model, "a cat", smallRun(1), in.tmp / "short.png");
+        CHECK(unread && unread->userText.find("could not be read") != std::string::npos);
+        CHECK(!fs::exists(in.tmp / "short.png"));
+    }
+
+    // ── The engine's model and the cache's: one at a time ───────────────────
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        generate(pipeline, model, "a cat", smallRun(1), in.tmp / "e.png");
+        const cv::Mat toy = generate(pipeline, in, "a cat", smallRun(1), in.tmp / "t.png");
+        CHECK(toy.cols == 256 && !allGrey(toy) && !pipeline.noModelLoaded());
+        CHECK(allGrey(generate(pipeline, model, "a cat", smallRun(1), in.tmp / "e2.png")));
+        bool ran = false;
+        pipeline.withModelsReleased([&] { ran = pipeline.noModelLoaded() || true; });
+        CHECK(ran && pipeline.noModelLoaded());
+    }
+}

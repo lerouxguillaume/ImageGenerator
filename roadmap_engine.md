@@ -11,9 +11,9 @@ the Qt window was merged there: the window is built, and the engine comes under 
 
 **The branch between two steps** (Guillaume, 2026-12-18: the import switches to the
 engine's format at once, not both formats until the ONNX path goes). Since step 1 the
-app imports and lists models of the engine's format only, and nothing runs them until
-step 2's point C: Generate on one ends with "This model cannot be run yet". A feature is back
-when its step is built. The ONNX path is still whole behind `--model-dir` (the
+app imports and lists models of the engine's format only. Since step 2's point C the
+engine makes an image from a prompt on them, and anything else asked of one is refused
+by its name ("... not built yet"). A feature is back when its step is built. The ONNX path is still whole behind `--model-dir` (the
 commands, the golden harness, the runtime tests), with the ONNX imports of
 `~/sd_models/`: the side-by-side checks run the old path that way.
 
@@ -250,29 +250,40 @@ was still estimated is measured at the step it decides, on the engine's own code
    handshake, one request at a time, a cancel through the run's stop token, and what
    follows a crash, a hang, a cancel not answered, three crashes in a row), tested
    against a fake engine (`domain.engine`). Its Windows half is compiled and has never
-   run: step 3. Nothing in the app starts the engine yet.
+   run: step 3.
+   **C, built on 2026-12-18**: `sd::Pipeline` routes a model of the engine's format to
+   the engine (`src/sd/engine/EngineRun`, `src/engine/EngineJob`) and an ONNX folder
+   given with `--model-dir` to the old path; `main()` gives it the command line (the
+   environment's Python, `--pins` with the two files of `scripts/`, `cuda` when the
+   build uses the card). Real images of SD 1.5 and SDXL on the card from `generate`.
+   What the engine does not make is refused by name before it is asked (a LoRA, an
+   Edit, a mask, an extension, hires, a ControlNet, regions, another sampler or
+   schedule, a prompt with weights, the faces fixed or an image sharpened).
+   Settled by what was measured that day (the card was in use by other programs, so
+   no time is kept as a figure):
+   - cuDNN's autotune stays off: about 5% per step, against 4 s at each new size and
+     another image for the same seed.
+   - SD 1.5's text encoder stays fp32 (fp16: up to 123 of 255 on a pixel); its VAE in
+     fp16 is the fp32 image to 1 of 255, with 500 MB less of the card.
+   - SDXL's text encoders wait in the computer's memory and are on the card only
+     while they encode (`model.text_rests_off_device`): left there, a 1024 x 1024
+     run filled a 12 GB card (3.5 s a step, a decode of 43 s).
+   - At rest the engine takes 822 MB of RAM and 180 MB of the card; after a release
+     it keeps about 240 MB of the card and does not give its RAM back.
+   Left of C, for step 3 or a day the card is free:
+   - the time of a step against the ONNX path (the bare SD 1.5 UNet call took 75 ms
+     that day, 44 in the benchmark of 2026-12-14), and `engine::Times`, which keep
+     their starting values;
+   - what the crossing of SDXL's text encoders costs at each run (30 s the first
+     time, with the first read of their files in it; not read for a second run of
+     the same engine), and with it whether the encoded text is kept between runs;
+   - the card's memory at a large SDXL size; SDXL's VAE and text encoders in fp16;
+   - SD 1.5 at 512 x 768, seed 42: the engine's image and the ONNX path's are the
+     same composition and differ in details (mean 7 of 255): step 4's parity tests;
+   - no image forms in the window during a run (the engine sends no latent yet);
+   - `engine/` and `scripts/` are copied beside the binary when it is linked: after
+     a change of a Python file alone, `cmake --build` copies nothing.
    Left:
-   - **C, `generate` through the engine**: `sd::Pipeline` keeps its face and routes by
-     the model's format (the engine's folders to the client, an ONNX folder given with
-     `--model-dir` to the old path until step 8). C++ draws the starting noise and
-     sends it as a file; the engine sends the pixels back and C++ writes the PNG and
-     its record. What the engine does not do yet is refused by name before it is
-     asked, never ignored (a LoRA, an Edit, hires, ControlNet, regions, another
-     sampler, a prompt with weights). The chunks of an SDXL prompt carry the second
-     encoder's ids (`ids_2`). Real images of both families on the card, side by side
-     with the ONNX path. Which Python and which device the engine is started with
-     is decided here (`PythonEnvManager`, the pins files given with `--pins`): the
-     client is handed its command line. The client's three times (120 s to `ready`,
-     10 s of silence for a hang, 20 s for a cancel: `engine::Times`) are set from
-     what is measured here and at step 3.
-     Measured there: torch's import in a fresh process, the engine's RAM at rest, the
-     first image with cuDNN's autotune on and off (which sets it); the load of an SDXL
-     model from its folder (51 s + 9 s from the single file); SD 1.5's text encoder in
-     fp16 against fp32 on the same image (fp32 was needed on the ONNX route), and the
-     VAE in fp16 on each model at hand: `model.json` says fp32 for the text encoders
-     and fp16 for the VAE, both stored in fp32 so that the answer needs no new import.
-     The two UNet runs of a guided step are one call of two latents in the engine (one
-     after the other in C++): its memory at a large size is read there too.
    - **D, the window and what step 1 left open**: the engine started with the window,
      its state in the frame, what the first start says when there is no environment.
      Decided (Guillaume, 2026-12-18): the check of an import by a run is not made, and

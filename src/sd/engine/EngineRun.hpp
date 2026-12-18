@@ -1,0 +1,34 @@
+#pragma once
+// A run made by the engine (engine/protocol.md) in the place of the ONNX path:
+// Pipeline::run goes here for a model folder of the engine's format. C++ keeps
+// what it had: the size of the run, the cut of the prompts, the noise each
+// image starts from, the PNG and its generation data. The engine loads the
+// model, encodes the text, denoises and decodes.
+#include "../core/SdModelConfig.hpp"
+#include "../ort/SdPipeline.hpp"
+#include "../../engine/EngineClient.hpp"
+
+#include <filesystem>
+#include <memory>
+
+namespace sd {
+
+// The pipeline's engine: none until Pipeline::useEngine.
+struct EngineSide {
+    std::unique_ptr<engine::Client> client;
+    std::filesystem::path           python;   // what starts it, to say when it is not there
+    // A job was given to it since its last release: it may keep a model on
+    // the card.
+    bool                            mayHoldModel = false;
+
+    bool holdsModel() const;
+    // Asks the engine to let its model go. Nothing with no engine running.
+    void releaseModel();
+};
+
+// The run. `cfg`: the model's, as read from its folder. True when every image
+// asked for was made, false when a stop ended the run before; a failure is
+// thrown as the ONNX path throws it.
+bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHooks& hooks, ModelConfig cfg);
+
+} // namespace sd

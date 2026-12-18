@@ -58,6 +58,8 @@ const std::vector<Test>& tests() {
         {"job", "testJobStopped", testJobStopped},
         {"job", "testJobFailed", testJobFailed},
         {"job", "testSheetAndRecolour", testSheetAndRecolour},
+        // engine_tests.cpp
+        {"engine", "testEngineRun", testEngineRun},
     };
     return all;
 }

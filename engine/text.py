@@ -9,10 +9,14 @@ apart (`ids_2`).
 """
 from __future__ import annotations
 
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import torch
 
+from . import device as devices
 from .failures import BadInput
 from .messages import Chunk
 from .model import Model
@@ -40,6 +44,26 @@ def check_chunks(chunks: tuple[Chunk, ...]) -> None:
 def _final_norm(encoder):
     # transformers 5.6 and later: the text model is no longer nested.
     return getattr(encoder, "text_model", encoder).final_layer_norm
+
+
+@contextmanager
+def encoders_ready(model: Model) -> Iterator[None]:
+    """The text encoders on the device for the texts of one run, then back
+    where they wait (model.text_rests_off_device). Nothing to do for a model
+    whose encoders stay."""
+    if not model.text_rests_off_device:
+        yield
+        return
+    t0 = time.perf_counter()
+    try:
+        for encoder in model.text_encoders:
+            encoder.to(model.device)
+        yield
+    finally:
+        for encoder in model.text_encoders:
+            encoder.to("cpu")
+        devices.empty_cache(model.device)
+        print(f"Text encoders on the {model.device.type} and back in {time.perf_counter() - t0:.1f}s", flush=True)
 
 
 def encode(model: Model, chunks: tuple[Chunk, ...]) -> Text:

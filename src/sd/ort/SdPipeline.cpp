@@ -5,6 +5,7 @@
 #include "../../gallery/RecordNote.hpp"
 #include "SdPipeline.hpp"
 #include "SdPipelineImage.hpp"
+#include "../engine/EngineRun.hpp"
 #include "SdControlNet.hpp"
 #include "ControlImage.hpp"
 #include "SdDenoise.hpp"
@@ -63,16 +64,11 @@ namespace {
 // (ImagePostProcessor: SdRunSources.hpp.)
 using RefinementPass = std::function<Latent(Latent, GenerationContext&, NoiseRng&)>;
 
-// ── Failures ─────────────────────────────────────────────────────────────────
-
-// Images skipped because their own output was non-finite (see
-// NonFiniteOutputError). Reported once the rest of the batch has run.
-struct SkippedImage { int index; int64_t seed; std::string reason; bool unet; };
+} // namespace
 
 // Skipped images still make the run a failure for the caller (error banner,
 // non-zero headless exit) — after the rest of the batch was generated.
-[[noreturn]] void throwForSkipped(const std::vector<SkippedImage>& skipped,
-                                  int num_images, bool unetChecked) {
+[[noreturn]] void throwForSkipped(const std::vector<SkippedImage>& skipped, int num_images, bool unetChecked) {
     // Every image failed in the UNet and the import never ran that UNet: the
     // export is the likely culprit, not the seeds. Say so instead of leaving
     // the user to retry seeds on a model that cannot work.
@@ -102,8 +98,6 @@ struct SkippedImage { int index; int64_t seed; std::string reason; bool unet; };
         + ") failed: " + skipped.front().reason);
 }
 
-} // namespace
-
 struct PipelineState {
     // The model cache (ModelManager keeps a single model resident), with the
     // LoRA injectors of its files.
@@ -112,6 +106,9 @@ struct PipelineState {
     // model cache, so nothing may free or replace the model meanwhile.
     std::mutex        mutex;
     std::atomic<bool> inferenceFailureSeen{false};
+    // The engine, which runs the models of this version's import (EngineRun.hpp).
+    // Under the same mutex: one model on the card, the engine's or the cache's.
+    EngineSide        engine;
 };
 
 Pipeline::Pipeline() : state_(std::make_unique<PipelineState>()) {}
@@ -121,20 +118,29 @@ bool Pipeline::inferenceFailureSeen() const { return state_->inferenceFailureSee
 void Pipeline::markInferenceFailureSeen() { state_->inferenceFailureSeen.store(true); }
 void Pipeline::profileSessions(const std::string& prefix) { state_->models.profileSessions(prefix); }
 
+void Pipeline::useEngine(engine::Launch launch, engine::Times times) {
+    std::lock_guard lk(state_->mutex);
+    state_->engine.python = launch.command.empty() ? std::filesystem::path() : std::filesystem::path(launch.command.front());
+    state_->engine.client = std::make_unique<engine::Client>(std::move(launch), times);
+    state_->engine.mayHoldModel = false;
+}
+
 void Pipeline::releaseModels() {
     std::lock_guard lk(state_->mutex);
     state_->models.clear();
+    state_->engine.releaseModel();
 }
 
 bool Pipeline::noModelLoaded() {
     std::unique_lock lk(state_->mutex, std::try_to_lock);
-    return lk.owns_lock() && state_->models.empty();
+    return lk.owns_lock() && state_->models.empty() && !state_->engine.holdsModel();
 }
 
 void Pipeline::withModelsReleased(const std::function<void()>& action) {
     std::lock_guard lk(state_->mutex);
     state_->models.clear();
     state_->models.forgetFiles();   // their ONNX metadata describes the files being replaced
+    state_->engine.releaseModel();  // on Windows a folder with an open file cannot be renamed
     action();
 }
 
@@ -277,13 +283,15 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     }
 
     cfg = loadModelConfig(modelDir).orThrow();
-    // A model the import of this version made: the engine's files, which
-    // nothing runs until the engine is built (roadmap_engine.md, step 2). Said
-    // here: the loader would fail on a text_encoder.onnx that is not there.
-    if (cfg.format != model_format::kOnnx)
+    // The engine's folders went their own way before this (runPipelineImpl).
+    // Said here: the loader would fail on a text_encoder.onnx that is not there.
+    if (cfg.format == model_format::kEngine)
         throw failure::Error(failure::input(
-            "This model cannot be run yet: this build imports models for the new engine, "
-            "which is not built. Nothing is wrong with the model."));
+            "This is not built yet for a model of this version's import: the new image engine makes an image "
+            "from a prompt only, for now."));
+    if (cfg.format != model_format::kOnnx)
+        throw failure::Error(failure::input("This model's folder is of a format this version of the app does not know ("
+                                            + std::to_string(cfg.format) + ")."));
     // An edit on a model that cannot encode an image: said before the load,
     // which can take a minute (the same test as the loader's).
     if (!sources.init.empty()
@@ -535,6 +543,18 @@ static bool runPipelineImpl(PipelineState&     state,
         Logger::info("Output base: " + outputPath);
         std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
     }
+
+    // A model of this version's import is the engine's (EngineRun.hpp); an
+    // ONNX folder goes on below. A model.json that cannot be read is said by
+    // prepareRun, as before. A run on an image in memory (the faces fixed, an
+    // image sharpened) is not the engine's yet: prepareRun refuses it.
+    if (!memory) {
+        if (const auto peek = readModelConfig(request.modelDir); peek && peek.value().format == model_format::kEngine) {
+            state.models.clear();   // one model on the card
+            return runThroughEngine(state.engine, request, hooks, loadModelConfig(request.modelDir).orThrow());
+        }
+    }
+    state.engine.releaseModel();
 
     std::optional<PreparedRun> prepared = prepareRun(state, request, hooks, memory, tTotal);
     if (!prepared) return false;   // stopped before the denoising

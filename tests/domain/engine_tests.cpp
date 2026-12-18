@@ -4,6 +4,8 @@
 #include "TestSupport.hpp"
 
 #include "engine/EngineClient.hpp"
+#include "engine/EngineJob.hpp"
+#include "sd/core/SdNoise.hpp"
 #include "engine/EngineMessages.hpp"
 #include "platform/Subprocess.hpp"
 
@@ -11,6 +13,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <stop_token>
 #include <string>
@@ -197,6 +200,125 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(failureOf(Failed{3, "internal", "KeyError: x"}).kind == failure::Kind::Other);
     CHECK(failureOf(Failed{3, "something new", "?"}).kind == failure::Kind::Other);
     CHECK(failureOf(Failed{3, "model_load", "No model."}).userText == "No model.");
+}
+
+// A run of the app as a job of the engine.
+void testEngineJob(const fs::path& tmp) {
+    using namespace engine;
+
+    // ── What the engine does not make yet is refused by its name ─────────────
+    const GenerationParams plain;
+    CHECK(whyNotYet(plain).empty());
+    const auto refused = [](const GenerationParams& p, const std::string& named) {
+        const std::string why = whyNotYet(p);
+        const bool ok = why.find(named) != std::string::npos && why.find("not built yet") != std::string::npos;
+        if (!ok) std::cerr << "  for " << named << ": " << why << "\n";
+        return ok;
+    };
+    { GenerationParams p; p.loras.push_back({"a.safetensors", 0.8f}); CHECK(refused(p, "LoRA")); }
+    { GenerationParams p; p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
+    { GenerationParams p; p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
+    { GenerationParams p; p.initImagePath = "a.png"; p.maskGrey = {255}; CHECK(refused(p, "Redrawing")); }
+    { GenerationParams p; p.initImagePath = "a.png"; p.extend.left = 64; CHECK(refused(p, "Extending")); }
+    { GenerationParams p; p.hires.enabled = true; CHECK(refused(p, "hires")); }
+    { GenerationParams p; p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
+    { GenerationParams p; p.regions.push_back({0.0f, 0.0f, 0.5f, 1.0f, "a cat"}); CHECK(refused(p, "Regions")); }
+    { GenerationParams p; p.sampler = Sampler::Euler; CHECK(refused(p, "Euler")); }
+    { GenerationParams p; p.schedule = NoiseSchedule::Normal; CHECK(refused(p, "sampler")); }
+    { GenerationParams p; p.debug.latentPath = "l.npy"; CHECK(refused(p, "debug")); }
+    // What it does make: every setting of a plain run.
+    {
+        GenerationParams p;
+        p.numSteps = 30; p.guidanceScale = 5.0f; p.negativeGuidanceScale = 3.0f; p.cfgRescale = 0.7f;
+        p.numImages = 4; p.contactSheet = true; p.width = 768; p.height = 512; p.seed = 9; p.cropTop = 8;
+        CHECK(whyNotYet(p).empty());
+    }
+    prompt_chunks::Plan one;
+    one.chunks = {prompt_chunks::emptyChunk()};
+    prompt_chunks::Plan weighted = one;
+    weighted.weighted = true;
+    CHECK(whyNotYet(one, one).empty());
+    CHECK(whyNotYet(weighted, one).find("word of the prompt") != std::string::npos);
+    CHECK(whyNotYet(one, weighted).find("negative prompt") != std::string::npos);
+
+    // ── A chunk for each encoder ─────────────────────────────────────────────
+    prompt_chunks::Chunk cut = prompt_chunks::emptyChunk();
+    cut.ids[1] = 320;
+    cut.ids[2] = 1125;
+    const Chunk single = chunkOf(cut, false);
+    CHECK(single.ids == cut.ids && single.weights == cut.weights && single.ids2.empty());
+    const Chunk both = chunkOf(cut, true);
+    // The first encoder's padding is end-of-text; the second's is 0 after the
+    // first end-of-text token, which stays.
+    CHECK(both.ids == cut.ids && both.ids[3] == 49407 && both.ids[76] == 49407);
+    CHECK(both.ids2.size() == 77 && both.ids2[0] == 49406 && both.ids2[1] == 320 && both.ids2[2] == 1125
+          && both.ids2[3] == 49407 && both.ids2[4] == 0 && both.ids2[76] == 0);
+    // A chunk that is full has no padding to change.
+    prompt_chunks::Chunk full = prompt_chunks::emptyChunk();
+    for (std::size_t i = 1; i < 76; ++i) full.ids[i] = 320;
+    CHECK(chunkOf(full, true).ids2 == full.ids);
+
+    // ── The job ──────────────────────────────────────────────────────────────
+    GenerationParams p;
+    p.guidanceScale = 6.0f;
+    p.cfgRescale    = 0.5f;
+    p.cropTop       = 16;
+    p.cropLeft      = 8;
+    prompt_chunks::Plan two;
+    two.chunks = {cut, prompt_chunks::emptyChunk()};
+    prompt_chunks::Plan neg;
+    neg.chunks = {prompt_chunks::emptyChunk(), prompt_chunks::emptyChunk()};
+    const Job made = jobOf("/m", p, 832, 1216, 25, two, neg, true);
+    CHECK(made.modelDir == "/m" && made.width == 832 && made.height == 1216 && made.steps == 25);
+    CHECK(made.sampler == "dpmpp_2m" && made.schedule == "karras");
+    // No negative guidance set means the guidance itself.
+    CHECK(made.guidance == 6.0f && made.negativeGuidance == 6.0f && made.cfgRescale == 0.5f);
+    CHECK(made.cropTop == 16 && made.cropLeft == 8);
+    CHECK(made.prompt.size() == 2 && made.negative.size() == 2 && made.prompt[0].ids2[4] == 0 && made.images.empty());
+    p.negativeGuidanceScale = 2.0f;
+    CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).negativeGuidance == 2.0f);
+    CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).prompt[0].ids2.empty());
+    // The engine's own reader takes it (with its images).
+    if (havePython()) {
+        Job sent = made;
+        sent.images.push_back({4, "/run/1.noise", "/run/1.rgb"});
+        const fs::path lines = tmp / "job.txt";
+        { std::ofstream f(lines); f << jobLine(1, sent) << "\n"; }
+        const std::string code =
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from engine import messages\n"
+            "r = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline())\n"
+            "print(type(r).__name__, r.width, r.height, r.steps, len(r.prompt), len(r.images))\n";
+        std::vector<std::string> out;
+        CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
+                              [&](const std::string& l) { out.push_back(l); }) == 0);
+        CHECK(out == std::vector<std::string>{"Job 832 1216 25 2 1"});
+        if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
+    }
+
+    // ── The noise of an image: the ONNX path's for the same seed ────────────
+    const std::vector<float> noise = noiseOf(42, 512, 768);
+    CHECK(noise.size() == 4u * 96u * 64u);
+    sd::NoiseRng rng(42);
+    bool same = true;
+    for (const float v : noise) same = same && v == rng.normal();
+    CHECK(same);
+    CHECK(noiseOf(42, 512, 768) == noise && noiseOf(43, 512, 768) != noise);
+    double sum = 0.0, squares = 0.0;
+    for (const float v : noise) { sum += v; squares += static_cast<double>(v) * v; }
+    const double mean = sum / static_cast<double>(noise.size());
+    CHECK(std::abs(mean) < 0.03 && std::abs(squares / static_cast<double>(noise.size()) - 1.0) < 0.05);
+
+    // ── The command the app starts it with ──────────────────────────────────
+    const Launch launch = appLaunch("/app/python_env/bin/python", "/app", true);
+    const std::vector<std::string> expected = {"/app/python_env/bin/python", "-X", "utf8", "-m", "engine", "--device", "cuda",
+                                               channelFlag(), std::string(Subprocess::kChannelArg), "--pins",
+                                               (fs::path("/app") / "scripts" / "requirements_import.txt").string(),
+                                               "--pins", (fs::path("/app") / "scripts" / "constraints_import.txt").string()};
+    CHECK(launch.command == expected);
+    CHECK(launch.workDir == fs::path("/app") && !launch.log);
+    CHECK(appLaunch("/p", "/app", false).command[6] == "cpu");
 }
 
 // A child that is written to and that answers on a pipe of its own.

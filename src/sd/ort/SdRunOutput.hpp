@@ -44,6 +44,14 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                                      const std::vector<region::Region>& regions,
                                                      float                   regionBase);
 
+// An image skipped because its own output was not numbers (NonFiniteOutputError,
+// or the engine's `skipped`). Reported once the rest of the batch has run.
+struct SkippedImage { int index; int64_t seed; std::string reason; bool unet; };
+
+// Skipped images still make the run a failure for the caller (error banner,
+// non-zero headless exit), after the rest of the batch was generated.
+[[noreturn]] void throwForSkipped(const std::vector<SkippedImage>& skipped, int num_images, bool unetChecked);
+
 // The image as a PNG at `outPath`, with `record` in it when there is one. A
 // failed save throws: an image that is not on disk is never a success. A
 // record that could not be written is noted for the user, not thrown.

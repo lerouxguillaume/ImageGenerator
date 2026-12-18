@@ -36,3 +36,5 @@ void testJobDone(const Given& in);
 void testJobStopped(const Given& in);
 void testJobFailed(const Given& in);
 void testSheetAndRecolour(const Given& in);
+// engine_tests.cpp
+void testEngineRun(const Given& in);

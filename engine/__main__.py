@@ -56,6 +56,13 @@ def main() -> int:
         from . import device as devices
         from .server import Server
 
+        # The log is a file: no progress bar drawn over itself in it, and no
+        # advice about how a model could have been loaded.
+        diffusers.utils.logging.disable_progress_bar()
+        diffusers.utils.logging.set_verbosity_error()
+        transformers.utils.logging.disable_progress_bar()
+        transformers.utils.logging.set_verbosity_error()
+
         try:
             device = devices.find(args.device)
         except devices.DeviceMissing as e:

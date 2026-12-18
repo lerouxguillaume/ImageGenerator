@@ -1,0 +1,46 @@
+#pragma once
+// A run of the app as a job of the engine: what the engine cannot make yet,
+// said by name before it is asked, the chunks of the prompts as it reads them,
+// the noise an image starts from, and the command line the app starts it with.
+// No process and no file here: the run itself is sd/engine/EngineRun.
+#include "EngineClient.hpp"
+#include "EngineMessages.hpp"
+#include "../prompt/PromptChunks.hpp"
+#include "../sd/core/GenerationParams.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace engine {
+
+// Why the engine cannot make this run yet: one sentence that names what was
+// asked. Empty when it can. Never left out without a word: a run with a LoRA
+// made without it would be another image under the same settings.
+std::string whyNotYet(const GenerationParams& params);
+// The same for the two prompts once cut: a weight on a word.
+std::string whyNotYet(const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative);
+
+// A chunk as the engine reads it. `secondEncoder` (SDXL): the same tokens for
+// the second text encoder, padded with id 0 after the first end-of-text token
+// as its reference tokenizer does; CLIP-L pads with end-of-text (CLAUDE.md).
+Chunk chunkOf(const prompt_chunks::Chunk& chunk, bool secondEncoder);
+
+// The job of a run, its images apart (their files are the run's). `width`,
+// `height`, `steps`: as the run settled them. The two plans have the same
+// number of chunks.
+Job jobOf(const std::string& modelDir, const GenerationParams& params, int width, int height, int steps,
+          const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative, bool secondEncoder);
+
+// The noise an image of this seed starts from: N(0,1), 4 planes of
+// (height / 8) x (width / 8), in the order and with the values the ONNX path
+// draws for the same seed (sd::NoiseRng seeded with it, nothing drawn before).
+std::vector<float> noiseOf(std::int64_t seed, int width, int height);
+
+// How the app starts its engine: the environment's Python, the package from
+// the app's folder, the pins files of the app's scripts, and the card when
+// the build uses one.
+Launch appLaunch(const std::filesystem::path& python, const std::filesystem::path& appDir, bool card);
+
+} // namespace engine

@@ -849,10 +849,17 @@ files) is not in Create's list: the Models screen shows it, faint, as "Imported 
 earlier version". Importing its `.safetensors` file again replaces it under the same
 name; until then nothing of it is removed. `list` names it under `notListed`.
 
-**For now a model cannot be run**: this version imports models for the new engine,
-which is being built, and Generate (and every tool that redraws) on such a model ends
-with "This model cannot be run yet". The command line still runs an ONNX model of an
-earlier import given with `--model-dir`.
+**For now an imported model makes an image from a prompt only**: this version imports
+models for the new image engine, which is being built. Generate works with the size,
+the steps, the guidance, the seed, several images and their sheet, with the sampler
+DPM++ 2M and the Karras schedule. Anything else on such a model is refused with a
+sentence that names it and says it is not built yet: a LoRA, an Edit or a redrawn
+part, an extension, "Sharpen during the run", a ControlNet, regions, another sampler
+or schedule, a weight on a word as in `(word:1.2)`, the faces fixed, an image
+sharpened. No image forms in Create during the run. The engine is a second process,
+started by the first run; it needs the app's Python packages, which an import
+installs, and on Windows the CUDA ones for the card. The command line still runs an
+ONNX model of an earlier import given with `--model-dir`.
 
 A model of the list whose family is not SD 1.5 or SDXL (a list written by a newer
 version of the app, or by hand) is not in Create's list: the Models screen shows it,

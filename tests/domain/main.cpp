@@ -188,6 +188,7 @@ const std::vector<Test>& tests() {
         {"job", "testVaryRequest", [](const Given& in) { (void)in; testVaryRequest(); }},
         // engine_tests.cpp
         {"engine", "testEngineMessages", [](const Given& in) { testEngineMessages(in.tmp); }},
+        {"engine", "testEngineJob", [](const Given& in) { testEngineJob(in.tmp); }},
         {"engine", "testSubprocessTalking", [](const Given&) { testSubprocessTalking(); }},
         {"engine", "testEngineClient", [](const Given& in) { testEngineClient(in.tmp); }},
     };

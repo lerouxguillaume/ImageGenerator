@@ -6,7 +6,10 @@ standard library only: any python3 runs it.
 
 Scenarios:
     normal             answers every request; a job sends its stages, a step
-                       every 20 ms and an image per entry of "images"
+                       every 20 ms and an image per entry of "images", whose
+                       pixels (all 128) it writes when the output's folder can
+                       be written in; an image of seed 666, or below 0, is skipped
+    short_image        as normal, the pixels' file too short
     version            ready with a protocol version nobody speaks
     fatal              the packages refused: fatal "environment", exit 3
     fatal_internal     fatal "internal", exit 5
@@ -140,10 +143,14 @@ def main() -> int:
                         time.sleep(1)
                 if stopped:
                     break
-                if image["seed"] < 0:
+                if image["seed"] < 0 or image["seed"] == 666:
                     send({"type": "skipped", "id": id, "image": index, "part": "unet", "message": "not numbers"})
                     continue
                 send({"type": "stage", "id": id, "stage": "decoding_image"})
+                if os.access(os.path.dirname(image["output"]), os.W_OK):
+                    size = request["width"] * request["height"] * 3
+                    with open(image["output"], "wb") as f:
+                        f.write(bytes([128]) * (size - 5 if scenario == "short_image" else size))
                 send({"type": "image", "id": id, "image": index, "path": image["output"],
                       "width": request["width"], "height": request["height"]})
                 made += 1

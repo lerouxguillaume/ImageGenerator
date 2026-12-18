@@ -1,9 +1,12 @@
+#include "engine/EngineJob.hpp"
 #include "headless/CommandLineMain.hpp"
+#include "import/PythonEnvManager.hpp"
 #include "llm/OrtLlmEnhancer.hpp"
 #include "managers/Logger.hpp"
 #include "platform/CrashTrace.hpp"
 #include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
+#include "sd/ort/SdLoader.hpp"
 #include "sd/ort/SdPipeline.hpp"
 #include "window/WindowMain.hpp"
 
@@ -189,6 +192,12 @@ int main(int argc, char** argv) {
     // The one pipeline of the process, and the one image model it keeps
     // loaded: the command's, or the window's.
     sd::Pipeline pipeline;
+    // Its engine, for the models of this version's import: started by the
+    // first run that needs it, with the Python of the app's environment.
+    pipeline.useEngine(engine::appLaunch(
+        PythonEnvManager(platform::localDataDir(), platform::executableDir() / "scripts" / "requirements_import.txt")
+            .pythonPath(),
+        platform::executableDir(), sd::buildUsesCard()));
     headless::WindowRun asked;
     if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline, asked)) {
         releaseModelBeforeExit(pipeline, *code, true);

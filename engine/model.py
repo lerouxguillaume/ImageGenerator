@@ -99,6 +99,26 @@ class Model:
     def family(self) -> str:
         return self.info.family
 
+    @property
+    def text_encoders(self) -> list[Any]:
+        return [e for e in (self.text_encoder, self.text_encoder_2) if e is not None]
+
+    @property
+    def text_rests_off_device(self) -> bool:
+        return text_rests_off_device(self.info, self.device)
+
+
+def text_rests_off_device(info: ModelInfo, device: torch.device) -> bool:
+    """Whether the text encoders are on the card only while they encode.
+
+    SDXL's two take 3.3 GB in fp32 and work for a fraction of a second per
+    run: left there, the UNet's steps at 1024 x 1024 no longer fit in 12 GB
+    beside them (measured 2026-12-18: the card full, 3.5 s a step and a decode
+    of 43 s in the system's memory). They wait in the computer's memory and
+    cross for each text. SD 1.5's one is 0.5 GB and stays.
+    """
+    return device.type != "cpu" and info.family == "sdxl"
+
 
 def _same_dir(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
@@ -138,8 +158,10 @@ def load(model_dir: str, device: torch.device, check_stop: Callable[[], None]) -
         module.requires_grad_(False)
         module.eval()
         dtype = run_dtype(part, device)
-        loaded[name] = module.to(device=device, dtype=dtype)
-        print(f"  {name}: {str(dtype).removeprefix('torch.')} on {device.type}, "
+        rests = name.startswith("text_encoder") and text_rests_off_device(info, device)
+        loaded[name] = module.to(dtype=dtype) if rests else module.to(device=device, dtype=dtype)
+        print(f"  {name}: {str(dtype).removeprefix('torch.')} "
+              f"{'in memory, on ' + device.type + ' while it encodes' if rests else 'on ' + device.type}, "
               f"{time.perf_counter() - t0:.1f}s", flush=True)
     print(f"Model loaded in {time.perf_counter() - t_all:.1f}s: {model_dir}", flush=True)
     return Model(dir=model_dir, info=info, device=device, unet=loaded["unet"], vae=loaded["vae"],

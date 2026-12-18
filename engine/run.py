@@ -8,6 +8,7 @@ from collections.abc import Callable
 import numpy as np
 import torch
 
+from . import device as devices
 from . import messages, sampling, text, vae
 from .denoise import Guidance, denoise, sdxl_time_ids
 from .failures import BadInput, NonFinite
@@ -53,10 +54,12 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
     sigmas = sampling.schedule(job.schedule, alphas, job.steps)
     guidance = Guidance(job.guidance, job.negative_guidance, job.cfg_rescale)
 
+    devices.start_peak(model.device)
     send(messages.stage(job.id, messages.STAGE_ENCODING_TEXT))
     t0 = time.perf_counter()
-    prompt = text.encode(model, job.prompt)
-    negative = prompt if guidance.prompt_only else text.encode(model, job.negative)
+    with text.encoders_ready(model):
+        prompt = text.encode(model, job.prompt)
+        negative = prompt if guidance.prompt_only else text.encode(model, job.negative)
     print(f"Text encoded in {(time.perf_counter() - t0) * 1000:.0f} ms", flush=True)
     time_ids = None
     if model.family == "sdxl":
@@ -84,8 +87,10 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
             skipped += 1
             continue
         write_image(spec.output, pixels)
+        held = devices.memory(model.device)
         print(f"Denoised in {t1 - t0:.2f}s ({(t1 - t0) * 1000 / job.steps:.0f} ms a step), "
-              f"decoded in {(time.perf_counter() - t1) * 1000:.0f} ms", flush=True)
+              f"decoded in {(time.perf_counter() - t1) * 1000:.0f} ms; the engine took up to "
+              f"{devices.peak_mb(model.device)} MB of the card, which has {held['free_mb']} MB free", flush=True)
         send(messages.image(job.id, index, spec.output, job.width, job.height))
         made += 1
     return messages.done(job.id, images=made, skipped=skipped)
