@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import torch
@@ -94,6 +95,9 @@ class Model:
     vae: Any                # diffusers.AutoencoderKL
     text_encoder: Any       # transformers.CLIPTextModel
     text_encoder_2: Any     # transformers.CLIPTextModelWithProjection (SDXL), else None
+    # The texts encoded last, by their chunks (text.encode_all, which alone
+    # reads and writes it). They are this model's encoders' and go with it.
+    texts: OrderedDict[Any, Any] = field(default_factory=OrderedDict)
 
     @property
     def family(self) -> str:

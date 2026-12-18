@@ -57,10 +57,11 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
     devices.start_peak(model.device)
     send(messages.stage(job.id, messages.STAGE_ENCODING_TEXT))
     t0 = time.perf_counter()
-    with text.encoders_ready(model):
-        prompt = text.encode(model, job.prompt)
-        negative = prompt if guidance.prompt_only else text.encode(model, job.negative)
-    print(f"Text encoded in {(time.perf_counter() - t0) * 1000:.0f} ms", flush=True)
+    asked = [job.prompt] if guidance.prompt_only else [job.prompt, job.negative]
+    encoded, new = text.encode_all(model, asked)
+    prompt, negative = encoded[0], encoded[-1]
+    print(f"Text ready in {(time.perf_counter() - t0) * 1000:.0f} ms: {new} encoded, "
+          f"{len(set(asked)) - new} kept from an earlier run", flush=True)
     time_ids = None
     if model.family == "sdxl":
         time_ids = torch.tensor([sdxl_time_ids(job.width, job.height, job.crop_top, job.crop_left)],

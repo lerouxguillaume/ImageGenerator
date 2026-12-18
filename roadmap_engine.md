@@ -294,9 +294,7 @@ was still estimated is measured at the step it decides, on the engine's own code
    - `engine::Times` keep their starting values: ready came in 3 to 5 s, and nothing
      measured here asks for another.
    Left of C:
-   - whether the encoded text is kept between two runs of one engine (`generate` is
-     one engine per command: seen from the window, point D), and with it whether 3 s
-     of crossing at each run is accepted;
+   - the encoded text kept between two runs of one engine: built in point D;
    - the card's memory at a size above 1216, with hires (step 4); SDXL's VAE and text
      encoders in fp16;
    - SD 1.5 at 512 x 768, seed 42: the engine's image and the ONNX path's are the
@@ -323,9 +321,6 @@ was still estimated is measured at the step it decides, on the engine's own code
    - a window closed while the packages change starts an engine for nothing before
      it ends (a few seconds);
    - the training leaves the engine alive with its model released, until step 7;
-   - whether the encoded text is kept between two runs: in the window SDXL's
-     crossing took 0.8 to 2 s at each Generate of an engine already warm, 5 s at its
-     first;
    Removed (Guillaume, 2026-12-18: the check of an import by a run is not made; the
    conversion checks every weight, the engine refuses an output that is not a number
    at each run and names the part): the importer's `Verifying` state and its checks,
@@ -338,6 +333,15 @@ was still estimated is measured at the step it decides, on the engine's own code
    back to light (`pyenv::wantedFor`). The Settings row is a status line with one
    button, only when the packages are missing or not the app's; `python-env` takes no
    state. Never run on Windows, where it matters: step 3.
+   The encoded text kept between two runs (Guillaume, 2026-12-18): a loaded model
+   keeps the 16 texts it encoded last, known by their chunks as the app sent them
+   (`text.encode_all`, `Model.texts`), and SDXL's encoders cross to the card only when
+   a text of the run is missing: the same prompt again crosses nothing, another prompt
+   with the same negative encodes one text. They go with the model. In the window the
+   crossing took 0.8 to 2 s at each Generate of a warm engine; what is saved on a real
+   model is not measured yet. `generate`, one engine per command, gains nothing. For
+   step 4: a LoRA that changes the text encoders changes the encoding, so the LoRAs
+   belong in the key then (the comment of `encode_all`).
    Later than this step: `scripts/train_lora.py` moves into the package at step 7; the
    ONNX export scripts stay in `scripts/` until they go at step 8. Until then they take
    what they share with the conversion from `engine/convert/loading.py`.

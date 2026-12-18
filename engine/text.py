@@ -10,7 +10,7 @@ apart (`ids_2`).
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -20,6 +20,11 @@ from . import device as devices
 from .failures import BadInput
 from .messages import Chunk
 from .model import Model
+
+
+# How many encoded texts a model keeps: the ones used last. One chunk of SDXL
+# is 0.3 MB on the card in fp16, so this is a few MB.
+KEPT = 16
 
 
 @dataclass
@@ -64,6 +69,35 @@ def encoders_ready(model: Model) -> Iterator[None]:
             encoder.to("cpu")
         devices.empty_cache(model.device)
         print(f"Text encoders on the {model.device.type} and back in {time.perf_counter() - t0:.1f}s", flush=True)
+
+
+def encode_all(model: Model, texts: Sequence[tuple[Chunk, ...]]) -> tuple[list[Text], int]:
+    """The texts of one run, encoded, and how many of them had to be: one the
+    model encoded before is taken as it was (model.texts), and the encoders
+    come to the device only when a text is missing. For SDXL on a card that
+    crossing is seconds, the encoding a fraction of one.
+
+    A text is known by its chunks as the app sent them: the same ids through
+    the same weights are the same numbers, so a kept text is the encoded one
+    bit for bit. The day the engine applies a LoRA (roadmap_engine.md, step
+    4), one that changes the text encoders changes the result: the LoRAs and
+    their strengths then belong in the key, or model.texts is emptied when
+    they change.
+    """
+    for chunks in texts:
+        check_chunks(chunks)
+    missing = [chunks for chunks in dict.fromkeys(texts) if chunks not in model.texts]
+    if missing:
+        with encoders_ready(model):
+            for chunks in missing:
+                model.texts[chunks] = encode(model, chunks)
+    for chunks in texts:
+        model.texts.move_to_end(chunks)
+    out = [model.texts[chunks] for chunks in texts]
+    # After the run's own are read: a run of more texts than are kept has them all.
+    while len(model.texts) > KEPT:
+        model.texts.popitem(last=False)
+    return out, len(missing)
 
 
 def encode(model: Model, chunks: tuple[Chunk, ...]) -> Text:
