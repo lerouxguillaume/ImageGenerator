@@ -57,13 +57,16 @@ std::string torchCudaIndexUrl() {
     return "https://download.pytorch.org/whl/" + std::string(kTorchCudaIndex);
 }
 
-bool cudaStateOffered(bool nvidiaCardDetected) {
-#ifdef _WIN32
-    return nvidiaCardDetected;
-#else
-    (void)nvidiaCardDetected;
-    return false;
-#endif
+State stateOf(bool nvidiaCardDetected, bool windows) {
+    return windows && nvidiaCardDetected ? State::Cuda : State::Light;
+}
+
+State wantedFor(State computer, std::optional<State> installed) {
+    return computer == State::Cuda || installed == State::Cuda ? State::Cuda : State::Light;
+}
+
+bool forTheCard(State installed, bool windows) {
+    return !windows || installed == State::Cuda;
 }
 
 std::optional<Pins> parsePins(std::string_view requirementsText) {
@@ -130,10 +133,6 @@ bool signatureCurrent(std::string_view recorded, std::string_view requirementsTe
     return recorded == pinsSignature(requirementsText) || recorded == wholeFileSignature(requirementsText);
 }
 
-State wantedFromText(std::string_view text) {
-    return stateFromId(trimmed(text)).value_or(State::Light);
-}
-
 bool upToDate(const Situation& s) {
     return s.installed && s.pinsCurrent && *s.installed == s.wanted;
 }
@@ -157,9 +156,9 @@ std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins
 
     const std::vector<std::string> plainInstall =
         constrained({"install", "-r", requirementsFile}, constraintsFile);
-    // The CUDA packages are there, or may be: the sentinel says so, or the
-    // switch was used and no sentinel says what the last setup left.
-    const bool mayHoldCuda = s.installed == State::Cuda || (!s.installed && s.switchUsed);
+    // The CUDA packages are there, or may be: the sentinel says so, or no
+    // sentinel says what a setup that did not finish left.
+    const bool mayHoldCuda = s.installed == State::Cuda || (!s.installed && s.unfinished);
 
     if (s.wanted == State::Light) {
         if (mayHoldCuda) commands.push_back({"uninstall", "-y", "torch", "onnxruntime", "onnxruntime-gpu"});
@@ -199,11 +198,6 @@ std::vector<std::vector<std::string>> checkCommands(const Situation& s,
 
 bool isPipLeftover(std::string_view folderName) {
     return folderName.size() > 1 && folderName.front() == '~';
-}
-
-std::optional<State> wantedAfterFailedCheck(const Situation& s) {
-    if (s.installed && *s.installed != s.wanted) return s.installed;
-    return std::nullopt;
 }
 
 } // namespace pyenv

@@ -4,15 +4,19 @@
 #include <string_view>
 #include <vector>
 
-// The two states of the import's Python environment, and the pip commands that
-// bring it to the one that is wanted. No process, no file: covered by
-// domain_tests. PythonEnvManager reads the files and runs the commands.
+// The packages of the app's Python environment (the import, the image engine,
+// the training), and the pip commands that install them. No process, no file:
+// covered by domain_tests. PythonEnvManager reads the files and runs the
+// commands.
 //
+// Which packages is the computer's, never a choice (wantedFor): until
+// 2026-12-18 it was one, a switch of the Settings page and the .state file of
+// the environment's folder, which nothing reads any more.
 // Light: the packages of requirements_import.txt as pip installs them (a torch
-// for the processor on Windows, onnxruntime). The state of every environment
-// made before the switch existed, and the default.
-// Cuda: the same environment with the CUDA build of the same torch version and
-// onnxruntime-gpu in place of onnxruntime. pip does not swap either by itself:
+// for the processor on Windows, the CUDA one on Linux; onnxruntime).
+// Cuda: on Windows with an NVIDIA card, the same environment with the CUDA
+// build of the same torch version and onnxruntime-gpu in place of
+// onnxruntime. pip does not swap either by itself:
 // "2.15.0+cpu" satisfies "torch==2.15.0", and onnxruntime and onnxruntime-gpu
 // install into the same folder, so each is uninstalled before the other goes in
 // (roadmap.md at f79a66f, "Training a LoRA", step 2: the trial of 2026-12-09 on Windows).
@@ -29,15 +33,29 @@ std::optional<State> stateFromId(std::string_view id);
 inline constexpr std::string_view kTorchCudaIndex = "cu132";
 std::string torchCudaIndexUrl();
 
-// What the CUDA state costs, for the window: the torch file to download and
-// what the environment takes more on disk (3.7 GB where the light state takes
-// 1.1). Measured on Windows on 2026-12-09; they go with the torch pin too.
-inline constexpr std::string_view kCudaDownloadGb  = "2.1";
-inline constexpr std::string_view kCudaExtraDiskGb = "2.6";
+// What the CUDA packages cost, for the window: the torch file to download (the
+// environment then takes 3.7 GB on disk where the light packages take 1.1).
+// Measured on Windows on 2026-12-09; it goes with the torch pin too.
+inline constexpr std::string_view kCudaDownloadGb = "2.1";
 
-// Where the CUDA state is offered: Windows with an NVIDIA card. Nothing else
-// was tried.
-bool cudaStateOffered(bool nvidiaCardDetected);
+// Whether this build is the one whose packages depend on the card (Windows).
+#ifdef _WIN32
+inline constexpr bool kWindows = true;
+#else
+inline constexpr bool kWindows = false;
+#endif
+
+// The packages of a computer: the CUDA ones on Windows with an NVIDIA card,
+// the light ones everywhere else (on Linux they hold the CUDA torch already).
+State stateOf(bool nvidiaCardDetected, bool windows = kWindows);
+
+// The packages a setup installs: the computer's, and the CUDA ones for as
+// long as the environment holds them. Nothing goes back to light: a card that
+// one start does not detect (its library not read) must not take 2 GB away.
+State wantedFor(State computer, std::optional<State> installed);
+
+// Whether these packages run on the graphics card, which a training needs.
+bool forTheCard(State installed, bool windows = kWindows);
 
 // The two versions the swap needs, read from the pins file ("torch==2.15.0",
 // "onnxruntime==1.32.0"), so that both states hold the same versions. Absent
@@ -51,8 +69,7 @@ std::optional<Pins> parsePins(std::string_view requirementsText);
 
 // The sentinel (.setup_complete). First line: the signature of the pins file
 // the packages were installed from. Second line: the state that was installed
-// ("state:cuda"); none means light, which is what the sentinels written before
-// the switch say. Absent when there is no first line or the second is unknown.
+// ("state:cuda"); none means light, which is what the first sentinels say. Absent when there is no first line or the second is unknown.
 struct Sentinel {
     std::string signature;
     State       installed = State::Light;
@@ -73,21 +90,17 @@ std::string wholeFileSignature(std::string_view requirementsText);
 // so that the change of form asks nobody for an install.
 bool signatureCurrent(std::string_view recorded, std::string_view requirementsText);
 
-// The wanted state (.state in the environment's folder): "light" or "cuda".
-// Anything else, or no file, is light.
-State wantedFromText(std::string_view text);
-
 // What is known of the environment before a setup.
 struct Situation {
-    State wanted = State::Light;
+    State wanted = State::Light;   // wantedFor()
     // From the sentinel. None: no sentinel, so never set up, or a setup or a
     // swap that did not finish (the sentinel is removed before a swap starts).
     std::optional<State> installed;
     // The sentinel's signature is the pins file's.
     bool pinsCurrent = false;
-    // A wanted-state file is there: the switch was used once, so without a
-    // sentinel the packages may be those of either state, or half of each.
-    bool switchUsed = false;
+    // The environment is there without a sentinel: a setup or a swap did not
+    // finish, so the packages may be those of either state, or half of each.
+    bool unfinished = false;
 };
 
 // Nothing to install: the sentinel says the wanted state, from these pins.
@@ -98,7 +111,7 @@ bool upToDate(const Situation& s);
 // "python -m pip". Empty when upToDate().
 //
 // - light wanted, the CUDA packages cannot be there: the plain install of the
-//   pins file, as before the switch.
+//   pins file.
 // - light wanted, they may be there: torch and both ONNX Runtime packages
 //   uninstalled, then the plain install.
 // - cuda wanted, a light state from these pins: the swap alone (torch and
@@ -141,11 +154,6 @@ bool swapsPackages(const std::vector<std::vector<std::string>>& commands);
 // nothing is known to work, so there is nothing to keep.
 std::vector<std::vector<std::string>> checkCommands(const Situation& s,
                                                     const std::vector<std::vector<std::string>>& commands);
-
-// The wanted state to write back when a check has failed: the installed one,
-// when another was asked. The packages are untouched, so the environment is
-// again the one of before the change. None: nothing to write.
-std::optional<State> wantedAfterFailedCheck(const Situation& s);
 
 // A folder of site-packages that pip left behind. To uninstall a package pip
 // first moves its folder aside under a name that starts with `~` ("torch" to

@@ -5,27 +5,27 @@
 
 #include <utility>
 
-PythonEnvSwitch::PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile)
-    : venvBaseDir_(std::move(venvBaseDir)), requirementsFile_(std::move(requirementsFile)) {}
+PythonEnvSwitch::PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile,
+                                 std::optional<pyenv::State> computer)
+    : venvBaseDir_(std::move(venvBaseDir)), requirementsFile_(std::move(requirementsFile)), computer_(computer) {}
 
-// The change is cancelled and waited for by task_, the last member.
+// The install is cancelled and waited for by task_, the last member.
 PythonEnvSwitch::~PythonEnvSwitch() = default;
 
-bool PythonEnvSwitch::start(pyenv::State wanted) {
+bool PythonEnvSwitch::start() {
     if (isRunning()) return false;
     task_.wait();   // the run before has ended: its thread, before the lock is asked for
 
     std::optional<PythonEnvUse> use = PythonEnvUse::tryAcquire();
     if (!use) {
-        setLine("An import is running: change the packages when it has ended.");
+        setLine("An import is running: it installs the packages itself.");
         state_ = State::Refused;
         return false;
     }
-    target_ = wanted;
     setLine("Starting...");
     state_ = State::Running;
     // run() catches what it throws itself.
-    task_.start([this, wanted, held = std::move(*use)](std::stop_token) mutable { run(wanted, std::move(held)); },
+    task_.start([this, held = std::move(*use)](std::stop_token) mutable { run(std::move(held)); },
                 [this](const failure::Failure& f) { setLine(f.userText); state_ = State::Failed; });
     return true;
 }
@@ -34,14 +34,12 @@ void PythonEnvSwitch::cancel() {
     task_.cancel();
 }
 
-void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
+void PythonEnvSwitch::run(PythonEnvUse use) {
     State       end = State::Failed;
     std::string error;
     try {
-        PythonEnvManager env(venvBaseDir_, requirementsFile_);
-        if (!env.setWantedState(wanted)) {
-            error = "Could not write the wanted state in the environment's folder.";
-        } else {
+        PythonEnvManager env(venvBaseDir_, requirementsFile_, computer_);
+        {
             const RunControl control = task_.control();
             bool ok = false;
             const auto change = [&] {
@@ -61,7 +59,7 @@ void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
         error = "unknown error";
     }
     if (end == State::Cancelled) setLine("Cancelled.");
-    else if (end == State::Failed) setLine(error.empty() ? "The change failed: see python_env_setup.log." : error);
+    else if (end == State::Failed) setLine(error.empty() ? "The install failed: see python_env_setup.log." : error);
     refresh();
     use = PythonEnvUse();   // given back before the state says the run is over
     state_ = end;
@@ -83,79 +81,52 @@ pyenv::Situation PythonEnvSwitch::situation() const {
 }
 
 void PythonEnvSwitch::refresh() {
-    const pyenv::Situation read = PythonEnvManager(venvBaseDir_, requirementsFile_).situation();
+    const pyenv::Situation read = PythonEnvManager(venvBaseDir_, requirementsFile_, computer_).situation();
     std::lock_guard lock(mutex_);
     situation_ = read;
 }
 
 namespace pyenv {
 
-SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::string& lastLine,
-                    const Situation& files, Asking asking) {
+PackagesRow packagesRow(PythonEnvSwitch::State state, const std::string& lastLine, const Situation& files) {
     using S = PythonEnvSwitch::State;
-    const std::string install = "Install CUDA packages (" + std::string(kCudaDownloadGb) + " GB)";
-    SwitchRow row;
+    PackagesRow row;
 
     if (state == S::Running) {
-        row.text    = target == State::Cuda ? "changing to CUDA..." : "changing back to light...";
-        row.note    = lastLine;
-        row.primary = "Cancel";
-        row.primaryAction = RowAction::Cancel;
+        row.text   = "installing...";
+        row.note   = lastLine;
+        row.button = "Cancel";
+        row.action = RowAction::Cancel;
         return row;
     }
-    if (asking == Asking::Light) {
-        row.text = "go back to the light packages?";
-        row.note = "The CUDA packages are removed: coming back to them downloads "
-                 + std::string(kCudaDownloadGb) + " GB again.";
-        row.primary   = "Confirm, back to light";
-        row.secondary = "Not now";
-        row.primaryAction   = RowAction::ToLight;
-        row.secondaryAction = RowAction::Dismiss;
-        return row;
-    }
-    if (asking == Asking::Cuda) {
-        row.text = "install the CUDA packages?";
-        row.note = std::string(kCudaDownloadGb) + " GB to download, " + std::string(kCudaExtraDiskGb)
-                 + " GB more on disk. A few minutes.";
-        row.primary   = "Confirm install";
-        row.secondary = "Not now";
-        row.primaryAction   = RowAction::ToCuda;
-        row.secondaryAction = RowAction::Dismiss;
-        return row;
-    }
-
-    // What ended the last change, when it did not end well.
+    // What ended the last install, when it did not end well.
     const std::string ended = (state == S::Failed || state == S::Cancelled || state == S::Refused)
                             ? lastLine : std::string();
+    const std::string forCard = files.wanted == State::Cuda
+        ? " With the CUDA packages for the graphics card: " + std::string(kCudaDownloadGb) + " GB to download."
+        : std::string();
 
     if (upToDate(files)) {
-        if (files.wanted == State::Cuda) {
-            row.text    = "CUDA (a LoRA can be trained)";
-            row.primary = "Back to light";
-            row.primaryAction = RowAction::AskLight;
-        } else {
-            row.text    = "light";
-            row.primary = install;
-            row.primaryAction = RowAction::AskCuda;
-        }
+        row.text = files.wanted == State::Cuda ? "installed, with CUDA for the graphics card" : "installed";
         row.note = ended;
         return row;
     }
-    if (!files.installed && !files.switchUsed) {
-        // Never set up, or a first setup that did not finish.
-        row.text    = "not installed yet";
-        row.note    = ended.empty() ? "The light packages are installed at the first import." : ended;
-        row.primary = install;
-        row.primaryAction = RowAction::AskCuda;
-        return row;
+    row.action = RowAction::Install;
+    if (!files.installed && !files.unfinished) {
+        row.text   = "not installed yet";
+        row.note   = ended.empty() ? "The first import installs them." + forCard : ended;
+        row.button = "Install";
+    } else if (!files.installed) {
+        row.text   = "install not finished";
+        row.note   = ended.empty() ? "The next import finishes it." : ended + " The next import finishes it.";
+        row.button = "Install";
+    } else {
+        // Other versions than the app's, or the light packages where the
+        // card's are due.
+        row.text   = "to update";
+        row.note   = ended.empty() ? "The next import updates them." + forCard : ended;
+        row.button = "Update";
     }
-    // A change that did not finish, or packages installed from other pins.
-    row.text = "change to " + std::string(files.wanted == State::Cuda ? "CUDA" : "light") + " not finished";
-    row.note = ended.empty() ? "The next import finishes it." : ended + " The next import finishes it.";
-    row.primary   = install;
-    row.secondary = "Back to light";
-    row.primaryAction   = RowAction::AskCuda;
-    row.secondaryAction = RowAction::AskLight;
     return row;
 }
 

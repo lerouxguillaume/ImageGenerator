@@ -438,7 +438,7 @@ own, beside the CUDA build (5.8 GB; on Linux the plain install already brings th
 build of torch):
 
 ```bash
-cd build-cuda && ./image_generator python-env light        # the app's setup
+cd build-cuda && ./image_generator python-env              # the app's setup
 cd .. && build-cuda/python_env/bin/python -m pip install \
     -c scripts/constraints_import.txt -r engine/requirements_dev.txt
 build-cuda/python_env/bin/python -m pytest                  # the tests alone, from the repo's root

@@ -21,32 +21,15 @@ int runGpuInfo(int, char**) {
     return m.detected ? 0 : 1;
 }
 
-int runPythonEnv(int argc, char** argv) {
-    const pyenv::State wanted = pythonEnvStateOf(operandOf(argc, argv));
-    if (wanted == pyenv::State::Cuda) {
-        if (!pyenv::cudaStateOffered(true)) {
-            std::cerr << "python-env: the CUDA state is for Windows only\n";
-            return 1;
-        }
-        if (!pyenv::cudaStateOffered(gpu::readGpuMemory().detected)) {
-            std::cerr << "python-env: the CUDA state needs an NVIDIA card, and none is detected\n";
-            return 1;
-        }
-    }
-
+int runPythonEnv(int, char**) {
     PythonEnvManager env(platform::localDataDir(),
                          platform::executableDir() / "scripts" / "requirements_import.txt");
     const auto name = [](const std::optional<pyenv::State>& s) {
         return s ? std::string(pyenv::stateId(*s)) : std::string("none");
     };
-    std::cout << "Python environment: " << name(env.installedState()) << " installed, "
-              << name(env.wantedState()) << " wanted\n";
-    if (!env.setWantedState(wanted)) {
-        std::cerr << "python-env: could not write the wanted state\n";
-        return 1;
-    }
+    std::cout << "Python packages: " << name(env.installedState()) << " installed, "
+              << name(env.wantedState()) << " for this computer\n";
     const bool ok = env.setup([](const std::string& line) { std::cout << line << "\n" << std::flush; });
-    std::cout << "python-env " << (ok ? "OK: " : "FAILED: ") << name(env.installedState())
-              << " installed, " << name(env.wantedState()) << " wanted\n";
+    std::cout << "python-env " << (ok ? "OK: " : "FAILED: ") << name(env.installedState()) << " installed\n";
     return ok ? 0 : 1;
 }

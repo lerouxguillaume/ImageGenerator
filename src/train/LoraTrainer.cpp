@@ -134,12 +134,14 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     }
     setStatus("Checking the Python environment...");
     PythonEnvManager env(venvBaseDir_, scriptsDir_ / "requirements_import.txt");
-    if (env.wantedState() != pyenv::State::Cuda)
-        return fail("The training needs the CUDA Python packages (Settings, \"Python packages\").");
+    // The packages of a computer without an NVIDIA card (Windows): no setup
+    // would bring those for the card.
+    if (!pyenv::forTheCard(env.wantedState()))
+        return fail("The training needs the Python packages for the graphics card, and no NVIDIA card is detected.");
     if (!env.isReady()) {
-        // The CUDA state was asked for and is not whole (a change left half-way,
-        // new pins): finished here, as an import would.
-        setStatus("Finishing the change of the Python packages...");
+        // Not installed, not whole (an install left half-way) or of other
+        // pins: finished here, as an import would.
+        setStatus("Installing the Python packages...");
         const bool ok = env.setup([this](const std::string& line) {
             if (!line.empty()) appendLog(line);
         }, control);

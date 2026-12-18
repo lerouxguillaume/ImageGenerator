@@ -52,7 +52,8 @@ CheckInput gatherCheckInput(const SetupRequest& request) {
     }
 
     const PythonEnvManager env(request.venvBaseDir, request.scriptsDir / "requirements_import.txt");
-    input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
+    const std::optional<pyenv::State> installed = env.installedState();
+    input.cudaPackages          = installed && pyenv::forTheCard(*installed) && env.isReady();
     input.datasetIsOutputFolder = sameFolder(request.dataset, request.outputDir);
     input.loraExists            = fs::exists(loraFile(request.loraDir, request.settings.name), ec);
     input.runFilesExist         = !epochFiles(request.loraDir, request.settings.name).empty();

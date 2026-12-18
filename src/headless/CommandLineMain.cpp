@@ -181,6 +181,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         std::vector<char*> args{argv[0]};
         args.insert(args.end(), argv + asked.first, argv + argc);
         const int n = static_cast<int>(args.size());
+        if (command->name == "python-env" && n > 1) refusePythonEnvState(args[1]);
         // A flag the command does not have stops the run here, before anything is loaded.
         requireKnownFlags(*command, n, args.data());
         // Its paths, counted from the folder the command was typed in.

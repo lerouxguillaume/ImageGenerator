@@ -569,11 +569,11 @@ void testTrainStep() {
     CHECK(rows.size() == 5 && rows[0].mark == CheckMark::Warning && rows[0].detail == "c.png");
     CHECK(rows[1].mark == CheckMark::Fine && rows[1].line == usedLine(report, 3));
     CHECK(rows[2].line == "The model's original file is there" && rows[2].detail == "/m/animagine.safetensors");
-    CHECK(rows[3].line == "The CUDA Python packages are installed");
+    CHECK(rows[3].line == "The Python packages for the graphics card are installed");
     CHECK(rows[4].line == "The graphics card is free" && rows[4].detail == "11.0 GB of 12.0 GB free");
     // A job holds the card: it is not said to be free.
     rows = checkRows(in, report, true);
-    CHECK(rows.size() == 4 && rows[3].line == "The CUDA Python packages are installed");
+    CHECK(rows.size() == 4 && rows[3].line == "The Python packages for the graphics card are installed");
     // What was said of a thing has no tick of its own.
     report.blockers.push_back({Finding::LightPackages, "The training needs the CUDA Python packages."});
     report.warnings.push_back({Finding::CardBusy, "Only 1 GB of the card is free."});
@@ -1755,11 +1755,8 @@ void testLoraTrainer(const fs::path& tmp) {
         "echo 'PROGRESS:done'\n");
     fs::permissions(venv / "bin" / "python3", fs::perms::owner_all);
     const PythonEnvManager env(dir / "venv", scripts / "requirements_import.txt");
-    const auto envState = [&](pyenv::State wanted, pyenv::State installed) {
-        put(venv / ".state", std::string(pyenv::stateId(wanted)) + "\n");
-        put(venv / ".setup_complete", pyenv::sentinelText(env.requirementsSignature(), installed));
-    };
-    envState(pyenv::State::Cuda, pyenv::State::Cuda);
+    // The packages for the card, installed.
+    put(venv / ".setup_complete", pyenv::sentinelText(env.requirementsSignature(), pyenv::State::Cuda));
     CHECK(env.isReady());
 
     train::TrainRequest request;
@@ -1880,17 +1877,6 @@ void testLoraTrainer(const fs::path& tmp) {
     CHECK(fs::exists(folder / "mira-000001.safetensors"));     // the epochs written stay
     CHECK(recordNow().outcome == train::RunOutcome::Stopped && recordNow().stepsMade == 150);
     CHECK(PythonEnvUse::tryAcquire().has_value());
-
-    // The light state: refused before anything is started or written.
-    envState(pyenv::State::Light, pyenv::State::Light);
-    fs::remove(calls);
-    request.settings.name = "other";
-    CHECK(trainer.start(request));
-    CHECK(wait(trainer) == State::Failed);
-    CHECK(trainer.status().find("CUDA Python packages") != std::string::npos);
-    CHECK(!fs::exists(calls) && !fs::exists(loras / "other_epochs"));
-    request.settings.name = "mira";
-    envState(pyenv::State::Cuda, pyenv::State::Cuda);
 
     // The environment is held (an import, a change of the packages): the
     // training waits, and goes on by itself; a cancel while it waits ends it.

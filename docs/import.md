@@ -78,24 +78,29 @@ refused on every platform: newer dependency resolution can leave CLIP weights on
   app)" is there (its absence means diffusers no longer names the family from the
   header alone).
 
-## The two states: light and CUDA
+## The packages: the computer's, light or CUDA
 
-One environment, two states. The rules and the pip commands are the headless
-`src/import/PythonEnvPlan.{hpp,cpp}` (namespace `pyenv`, tested in `domain_tests`);
-write no pip command anywhere else.
+One environment, whose packages are the computer's and never a choice. The rules and
+the pip commands are the headless `src/import/PythonEnvPlan.{hpp,cpp}` (namespace
+`pyenv`, tested in `domain_tests`); write no pip command anywhere else.
 
-- **light** (the default): the pins file as pip installs it. 1.1 GB.
-- **cuda**: the same versions with the CUDA build of torch (index `cu132`,
-  `pyenv::kTorchCudaIndex`, to change with the torch pin) and `onnxruntime-gpu` in place
-  of `onnxruntime`. 2.1 GB to download, 3.7 GB on disk. In this state a LoRA can be
-  trained. (It was also what let an import check a model on the card; no import runs a
-  model since the conversion.) Offered on Windows with an NVIDIA card only
-  (`pyenv::cudaStateOffered`); nothing else was tried.
+- **light**: the pins file as pip installs it. 1.1 GB. Everywhere but on Windows with
+  an NVIDIA card; on Linux this install holds the CUDA torch already.
+- **cuda**: on Windows with an NVIDIA card (`pyenv::stateOf`), the same versions with
+  the CUDA build of torch (index `cu132`, `pyenv::kTorchCudaIndex`, to change with the
+  torch pin) and `onnxruntime-gpu` in place of `onnxruntime`. 2.1 GB to download,
+  3.7 GB on disk. The image engine and a training run on the card with these.
 
-`.state` in the venv folder is the state **wanted**; the second line of the sentinel is
-the state **installed**. Asking for a state writes `.state` only; the packages change at
-the next `setup()`, which an import runs by itself and `python-env
-light|cuda` runs at once.
+Until 2026-12-18 the state was chosen: a switch in Settings, `python-env light|cuda`,
+and a `.state` file in the venv folder that held the one wanted. Nothing reads that
+file any more. The second line of the sentinel is still the state **installed**.
+
+- **Nothing goes back to light** (`pyenv::wantedFor`): an environment that holds the
+  CUDA packages keeps them wanted. The card is "not detected" too when its library
+  cannot be read at one start, and that must not take 2 GB away.
+- **An environment with no sentinel may hold anything** (`Situation::unfinished`): a
+  setup or a swap did not finish. The light install then takes torch and both ONNX
+  Runtime packages out first.
 
 The packages the pins file does not name (numpy, huggingface_hub, tokenizers, protobuf
 and about fifty others) are held to the versions of the validated environment by
@@ -111,12 +116,12 @@ Why the commands are what they are (`pyenv::pipCommands`):
   `onnxruntime` and `onnxruntime-gpu` install into the same folder), so each is
   uninstalled first. The two must never sit side by side: a changed pins file in the
   CUDA state is the plain install, then the swap again.
-- Both states read their versions from the pins file (`pyenv::parsePins`); the CUDA
-  state is refused when either is not an exact pin.
+- Both read their versions from the pins file (`pyenv::parsePins`); the CUDA
+  install is refused when either is not an exact pin.
 - **Nothing is uninstalled before the installs are known to work.** When a setup would
   uninstall and a sentinel is there, each install first runs as a check
   (`pyenv::checkCommands`: `--dry-run --ignore-installed --no-cache-dir`, 5 to 25 s). A
-  failed check changes nothing and writes `.state` back. The reason is QA pass 28: pip
+  failed check changes nothing. The reason is QA pass 28: pip
   could reach nothing, the uninstall went through and the install could not.
 - Once the checks pass, the sentinel is removed before the first command: a swap that
   is interrupted leaves no finished-looking environment, and the next setup repairs it.
@@ -125,20 +130,27 @@ Why the commands are what they are (`pyenv::pipCommands`):
   (`removePipLeftovers`): only direct children of this environment's `site-packages`,
   only real folders, never after a failure or a cancel (pip rolls back from that copy).
 
-**In the window**: the "Python packages" row of Settings. `PythonEnvSwitch` runs the
-change on a thread of its own and keeps what the files said at its last `refresh()`
-(`situation()`), so the window never reads a file or starts a process while drawing;
-what the row says and does is `pyenv::switchRow()`. The install is confirmed by a second
-click that shows the sizes.
+**In the window**: the "Python packages" row of Settings, a status line
+(`pyenv::packagesRow()`). It has a button only when the packages are missing, not
+finished or of other versions (**Install**, **Update**): an import would install them,
+but an image needs them too, and after an update of the app nothing else would.
+`PythonEnvSwitch` runs the install on a thread of its own and keeps what the files said
+at its last `refresh()` (`situation()`), so the window never reads a file or starts a
+process while drawing.
+
+**The image engine is stopped while the packages change** (`sd::Pipeline::
+withEngineStopped`, given to the importer and to `PythonEnvSwitch` as a guard): on
+Windows a running Python holds their files, and anywhere it would go on with the old
+ones.
 
 **One user of the environment at a time** (`PythonEnvUse`, a process-wide token): an
-import holds it from its Python step on, a change or a training for its whole run. A
-change asked during an import is refused; an import started during a change waits, and
+import holds it from its Python step on, an install or a training for its whole run. An
+install asked during an import is refused; an import started during one waits, and
 its Cancel works meanwhile. Another process is not seen: do not run
 `python-env` while the window imports.
 
-The Train screen has no button of its own: its checks refuse a training in the light
-state.
+The Train screen has no button of its own: its checks refuse a training when the
+packages for the card are not installed (`pyenv::forTheCard`).
 
 ---
 

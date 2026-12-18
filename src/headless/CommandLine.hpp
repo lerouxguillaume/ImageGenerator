@@ -322,7 +322,7 @@ inline constexpr Command kCommands[] = {
     {"detect", "", "runs a pose or depth detector on a photo", {{kDetectFlags, kSettingsFlags}}},
     {"canny", "", "makes the edge image of a photo", {{kCannyFlags}}},
     {"gpu-info", "", "prints what the app reads of the graphics card's memory", {}},
-    {"python-env", "STATE", "brings the Python packages of the import to a state: light or cuda", {}},
+    {"python-env", "", "installs the app's Python packages, or brings them to the app's versions", {}},
     {"import", "FILE", "imports a checkpoint or a ControlNet: converts it and adds it to the model list",
      {{kImportFlags, kSettingsFlags}}},
     {"enhance", "", "rewrites a prompt with the language model, as Enhance in the window",

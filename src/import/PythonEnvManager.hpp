@@ -17,18 +17,21 @@
 // venv still works: a venv outlives the Python it was built from (distro upgrade,
 // uninstall), and a sentinel alone would then skip setup forever.
 //
-// The environment has two states (PythonEnvPlan.hpp): light, the default, and
-// cuda. The one that is wanted is kept in a file of the venv folder (.state),
-// the one that was installed on the second line of the sentinel. setup() brings
-// the environment to the wanted one, whatever an earlier setup left.
+// Which packages it holds is the computer's (PythonEnvPlan.hpp): the light
+// ones, or the CUDA ones on Windows with an NVIDIA card. The ones that were
+// installed are on the second line of the sentinel. setup() brings the
+// environment to the computer's, whatever an earlier setup left.
 class PythonEnvUse;
 
 class PythonEnvManager {
 public:
     using LogFn = std::function<void(const std::string&)>;
 
+    // `computer`: the packages of this computer (pyenv::stateOf). None: read
+    // from the card when first needed; the tests give it.
     explicit PythonEnvManager(const std::filesystem::path& baseDir,
-                               std::filesystem::path requirementsFile);
+                               std::filesystem::path requirementsFile,
+                               std::optional<pyenv::State> computer = {});
 
     // The system Pythons a venv may be built from: 3.11, 3.12.
     static bool supportedVersion(int major, int minor);
@@ -38,11 +41,9 @@ public:
     // can locate its packages (one short subprocess).
     bool isReady() const;
 
-    // The state setup() brings the environment to: light unless asked otherwise.
+    // The state setup() brings the environment to: the computer's, and CUDA
+    // for as long as the environment holds it (pyenv::wantedFor).
     pyenv::State wantedState() const;
-    // Ask for a state. Only the file is written (false when it cannot be): the
-    // packages change at the next setup(), which an import runs by itself.
-    [[nodiscard]] bool setWantedState(pyenv::State state);
     // The state the last finished setup installed; none when no setup finished.
     std::optional<pyenv::State> installedState() const;
     // What the files say: the wanted state, the sentinel against the pins file.
@@ -94,7 +95,7 @@ private:
     std::filesystem::path venvDir_;
     std::filesystem::path requirementsFile_;
     std::filesystem::path sentinelPath_;
-    std::filesystem::path statePath_;   // the wanted state
+    mutable std::optional<pyenv::State> computer_;   // read once, when first needed
     std::filesystem::path logPath_; // full log written here for post-mortem inspection
 };
 

@@ -100,7 +100,7 @@ struct CheckInput {
     // never gives to Python either.
     CheckpointKind           checkpointKind = CheckpointKind::Checkpoint;
     std::optional<ModelType> checkpointFamily;   // nothing: the header does not say
-    bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state
+    bool        cudaPackages    = false;   // the Python packages are ready, and those for the card
     bool        datasetIsOutputFolder = false;
     bool        loraExists      = false;   // a file of that name is in the LoRA folder
     bool        runFilesExist   = false;   // files of a training of that name are there (train::epochFiles): the training removes them

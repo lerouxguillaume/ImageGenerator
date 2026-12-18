@@ -1,5 +1,5 @@
 #include "PythonEnvManager.hpp"
-#include "../platform/AtomicFile.hpp"
+#include "../gpu/GpuMemoryMonitor.hpp"
 #include "../platform/Subprocess.hpp"
 
 #include <algorithm>
@@ -48,11 +48,12 @@ std::optional<PythonEnvUse> PythonEnvUse::acquire(const std::atomic<bool>& cance
 }
 
 PythonEnvManager::PythonEnvManager(const std::filesystem::path& baseDir,
-                                   std::filesystem::path requirementsFile)
+                                   std::filesystem::path requirementsFile,
+                                   std::optional<pyenv::State> computer)
     : venvDir_(baseDir / "python_env")
     , requirementsFile_(std::move(requirementsFile))
     , sentinelPath_(venvDir_ / ".setup_complete")
-    , statePath_(venvDir_ / ".state")
+    , computer_(computer)
     , logPath_(baseDir / "python_env_setup.log")
 {}
 
@@ -62,14 +63,9 @@ static std::string readAll(const std::filesystem::path& path) {
 }
 
 pyenv::State PythonEnvManager::wantedState() const {
-    return pyenv::wantedFromText(readAll(statePath_));
-}
-
-bool PythonEnvManager::setWantedState(pyenv::State state) {
-    std::error_code ec;
-    std::filesystem::create_directories(venvDir_, ec);
-    // Never cut: an empty file is read as "no state" (C3).
-    return platform::writeFileAtomic(statePath_, std::string(pyenv::stateId(state)) + "\n");
+    // The card is read on Windows only: nowhere else does it change the packages.
+    if (!computer_) computer_ = pyenv::stateOf(pyenv::kWindows && gpu::readGpuMemory().detected);
+    return pyenv::wantedFor(*computer_, installedState());
 }
 
 std::optional<pyenv::State> PythonEnvManager::installedState() const {
@@ -81,12 +77,13 @@ std::optional<pyenv::State> PythonEnvManager::installedState() const {
 pyenv::Situation PythonEnvManager::situation() const {
     std::error_code ec;
     pyenv::Situation s;
-    s.wanted     = wantedState();
-    s.switchUsed = std::filesystem::exists(statePath_, ec);
+    s.wanted = wantedState();
     if (const auto sentinel = pyenv::parseSentinel(readAll(sentinelPath_))) {
         s.installed   = sentinel->installed;
         s.pinsCurrent = std::filesystem::is_regular_file(requirementsFile_, ec)
                      && pyenv::signatureCurrent(sentinel->signature, readAll(requirementsFile_));
+    } else {
+        s.unfinished = std::filesystem::exists(venvDir_ / "pyvenv.cfg", ec);
     }
     return s;
 }
@@ -388,8 +385,7 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     // (requirements changed) or half-installed (no sentinel yet, Python fine) is
     // updated in place so pip can reuse what is there.
     std::error_code ec;
-    // pyvenv.cfg, not the folder: asking for a state before the first setup
-    // makes the folder, with the wanted-state file alone in it.
+    // pyvenv.cfg, not the folder, which can be there empty.
     const bool venvExists = std::filesystem::exists(venvDir_ / "pyvenv.cfg", ec);
     const bool broken = venvExists
         && (!pythonStarts()
@@ -413,16 +409,13 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
         return false;
     }
 
-    // `venv --clear` took the wanted state with the rest: write it back. What
-    // was installed is gone too, so the setup is a first one.
+    // `venv --clear` took what was installed: the setup is a first one, of
+    // the computer's packages.
     if (broken) {
-        if (sit.switchUsed && !setWantedState(sit.wanted)) {
-            log("ERROR:Could not write " + statePath_.string());
-            return false;
-        }
         sit.installed.reset();
         sit.pinsCurrent = false;
-        sit.switchUsed  = false;
+        sit.unfinished  = false;
+        sit.wanted      = pyenv::wantedFor(*computer_, std::nullopt);
     }
 
     // The CUDA state installs the versions of the pins file: without them
@@ -455,8 +448,7 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     if (control.cancelled()) return false;
 
     // Before anything is removed: can pip get what it will install? If not,
-    // the packages stay as they are and the wanted state goes back to the
-    // installed one, so the environment is the one of before the change.
+    // the packages stay as they are.
     const std::vector<std::vector<std::string>> checks = pyenv::checkCommands(sit, commands);
     if (!checks.empty())
         log("Checking that pip can get the packages, before anything is removed...");
@@ -466,8 +458,6 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
         const int code = runCommand(args, logFn, &logFile, control);
         if (control.cancelled()) return false;
         if (code == 0) continue;
-        if (const auto back = pyenv::wantedAfterFailedCheck(sit); back && !setWantedState(*back))
-            log("Could not write " + statePath_.string());
         log("ERROR:Nothing was changed: pip could not get the packages (see "
             + logPath_.filename().string() + ").");
         return false;
@@ -478,8 +468,8 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     if (pyenv::swapsPackages(commands)) {
         std::filesystem::remove(sentinelPath_, ec);
         log(sit.wanted == pyenv::State::Cuda
-                ? "Changing to the CUDA packages (about 2.1 GB to download the first time)..."
-                : "Changing back to the light packages...");
+                ? "Installing the CUDA packages for the graphics card (about 2.1 GB to download the first time)..."
+                : "Installing the packages again, over what a setup that did not finish left...");
     } else {
         log("Installing packages (first run — may take several minutes)...");
     }

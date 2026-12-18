@@ -291,12 +291,11 @@ inline constexpr Spec kCommands[] = {
      .control = false},
     {.id = "settings.open", .title = "Open a folder", .screen = Screen::Settings, .takes = Takes::Value,
      .control = false},
-    // The two buttons of the row of the import's Python packages
-    // (pyenv::switchRow): a download of 2 GB, or its removal.
-    {.id = "settings.python", .title = "Change the import's Python packages", .screen = Screen::Settings,
+    // The button of the row of the Python packages (pyenv::packagesRow), there
+    // only when they are missing or not the app's: a download of gigabytes,
+    // or its cancel.
+    {.id = "settings.python", .title = "Install the Python packages", .screen = Screen::Settings,
      .kind = Kind::Asks},
-    {.id = "settings.pythonother", .title = "Change the import's Python packages, the other way",
-     .screen = Screen::Settings, .kind = Kind::Asks},
     // The Models page (window::ModelsPage): a tab by its id (checkpoints,
     // loras, guides, upscalers); a card of the tab shown by its id (a model's,
     // a LoRA's file name, an upscaler's); a part's folder (checkpoints, loras,

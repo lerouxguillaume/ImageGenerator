@@ -195,12 +195,14 @@ Nothing here removes or renames a model.
   chosen with **Choose…**, and **Open** shows it in the file manager. A folder that is
   not there is refused with its reason and the one in use stays (Escape puts it back in
   the field). A change is made at once, there is no Save, and the lists are read again.
-- **Python packages** (Windows with an NVIDIA card): what a training runs on.
-  **Install CUDA packages** (2.1 GB to download) lets a LoRA be trained, **Back to
-  light** removes them again; each asks first (**Confirm
-  install** / **Confirm, back to light**, or **Not now**). The same as the `python-env`
-  command. The change shows in Activity, with Cancel. Neither is offered while an
-  import or a training runs.
+- **Python packages**: what an import, an image and a training run on, as a status
+  line: installed, not installed yet, an install not finished, or to update. Which
+  packages is the computer's: on Windows with an NVIDIA card the ones for the card
+  (2.1 GB more to download), which the first import installs with the rest. Nothing
+  is chosen. A button is there only when they are missing or not the app's any more
+  (**Install**, **Update**; the same as the `python-env` command). The install shows
+  in Activity, with Cancel, and the image engine is stopped meanwhile. Not offered
+  while an import or a training runs.
 - **This computer**: the graphics card and the build.
 
 Not in Settings: the steps and the guidance a model starts from (`modelConfigs` of
@@ -295,7 +297,7 @@ Such a command line is refused with a message that says so. What changed with th
 | `canny` | makes the edge image of a photo |
 | `window` | opens the window, as the program without a command does. For testing, `--debug-crash-after MS` crashes it on purpose that long after its first frame, to see what a crash leaves |
 | `gpu-info` | prints what the app reads of the graphics card's memory |
-| `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets a LoRA be trained, `light` goes back |
+| `python-env` | installs the app's Python packages, or brings them to the app's versions, and says what was installed and what is: on Windows with an NVIDIA card the ones for the card (about 2.1 GB more to download). It takes nothing: `python-env light` and `cuda` are refused with the reason |
 | `import FILE` | imports a checkpoint (SD 1.5, SDXL) or a ControlNet as **Import a model…** of the Models screen does: the Python environment set up when needed, the conversion, and the model added to Create's list of models (an open window shows it by itself). It prints each phase, the status line and the conversion's steps, then `import OK: <id> in <folder>` or `import FAILED: <why>`. `--controlnets-dir DIR` is where a ControlNet goes (the folder of the settings without it). Ctrl+C cancels it; the same file imported again resumes a first import, and starts a re-import over. A LoRA is refused, as in the window. One import at a time for an app folder: while another Image Generator (a window or a command) imports, it ends at once with `import FAILED: Another import is running in another Image Generator (a window or a command): wait for it to end.`; and no process started meanwhile removes what that import has written (its `.staging` folder) |
 | `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--loras-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START` and a line that says what `--replace` would take (`The name "..." is taken: --replace replaces the LoRA and removes the files of its training.`); with `--replace` the earlier training's files go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--loras-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not, except a card that other programs use, which needs `--allow-busy-card`), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
 | `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--loras-dir` and `--config` as for `train start` |
@@ -459,7 +461,7 @@ dataset and four steps: **Images**, **Captions**, **Train**, **Pick the best**.
   in steps (2,300 unless changed). The trigger word and It learns start as the last
   training of the dataset had them.
 - **The checks** run by themselves, again after a pause in the typing and on **Check
-  again**, and show as rows: what stops the training (the CUDA Python packages missing,
+  again**, and show as rows: what stops the training (the Python packages for the graphics card missing,
   no usable image, the original file not found, or one that is not a `.safetensors`
   model of the model's family: a `.ckpt`, a LoRA, an SD 1.5 file for an SDXL model...),
   what is only to know (images without a caption, a caption too long, the card or the

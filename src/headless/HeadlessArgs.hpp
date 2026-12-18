@@ -168,11 +168,13 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
     return *recordSeed + value;
 }
 
-// The operand of python-env: the state the import's Python
-// environment is brought to. Throws on anything else.
-inline pyenv::State pythonEnvStateOf(std::string_view arg) {
-    if (const auto s = pyenv::stateFromId(arg)) return *s;
-    throw BadCommandLine("python-env: light or cuda, not " + std::string(arg));
+// python-env takes no operand: which packages is the computer's. A state, as
+// it took until 2026-12-18, is refused with the reason; any other word is
+// refused as for every command (requireKnownFlags).
+inline void refusePythonEnvState(std::string_view arg) {
+    if (pyenv::stateFromId(arg))
+        throw BadCommandLine("python-env: no state is chosen any more (the packages are those of this computer: "
+                             "the CUDA ones on Windows with an NVIDIA card); type python-env alone");
 }
 
 // The values of --sampler and --schedule: the ids of sampling/SdSampler.hpp. Throw

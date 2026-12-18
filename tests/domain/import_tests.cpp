@@ -890,8 +890,20 @@ void testPythonEnvPlan() {
     CHECK(signatureCurrent(wholeFileSignature(reqA), reqA) && !signatureCurrent(wholeFileSignature(reqB), reqA));
     CHECK(!signatureCurrent("sig", reqA) && !signatureCurrent("", reqA));
 
-    CHECK(wantedFromText("cuda\n") == State::Cuda && wantedFromText(" light \r\n") == State::Light);
-    CHECK(wantedFromText("") == State::Light && wantedFromText("gpu") == State::Light);
+    // The packages are the computer's: the CUDA ones on Windows with an NVIDIA
+    // card, the light ones anywhere else.
+    CHECK(stateOf(true, true) == State::Cuda && stateOf(false, true) == State::Light);
+    CHECK(stateOf(true, false) == State::Light && stateOf(false, false) == State::Light);
+    CHECK(stateOf(true) == (kWindows ? State::Cuda : State::Light));
+    // The CUDA ones stay wanted for as long as the environment holds them: a
+    // card that one start does not detect takes nothing away.
+    CHECK(wantedFor(State::Light, std::nullopt) == State::Light && wantedFor(State::Light, State::Light) == State::Light);
+    CHECK(wantedFor(State::Cuda, std::nullopt) == State::Cuda && wantedFor(State::Cuda, State::Light) == State::Cuda);
+    CHECK(wantedFor(State::Light, State::Cuda) == State::Cuda && wantedFor(State::Cuda, State::Cuda) == State::Cuda);
+    // What a training runs on: on Windows the CUDA packages; elsewhere the
+    // light ones hold the CUDA torch.
+    CHECK(forTheCard(State::Cuda, true) && !forTheCard(State::Light, true));
+    CHECK(forTheCard(State::Light, false) && forTheCard(State::Cuda, false));
 
     const Pins        p{"2.15.0", "1.32.0"};
     const std::string req = "scripts/requirements_import.txt";
@@ -907,7 +919,7 @@ void testPythonEnvPlan() {
     CHECK(pipSelfCommand("") == (std::vector<std::string>{"install", "--upgrade", "pip"}));
     {
         // Without a constraints file: the commands of before it existed.
-        const Situation first{State::Cuda, std::nullopt, false, true};
+        const Situation first{State::Cuda, std::nullopt, false, false};
         const Commands bare = pipCommands(first, p, req, "");
         CHECK(bare == (Commands{{"uninstall", "-y", "onnxruntime-gpu"},
                                 {"install", "-r", req},
@@ -915,8 +927,8 @@ void testPythonEnvPlan() {
                                 swap[1],
                                 {"install", "onnxruntime-gpu==1.32.0"}}));
     }
-    const auto plan = [&](State wanted, std::optional<State> installed, bool pinsCurrent, bool switchUsed) {
-        const Situation s{wanted, installed, pinsCurrent, switchUsed};
+    const auto plan = [&](State wanted, std::optional<State> installed, bool pinsCurrent, bool unfinished) {
+        const Situation s{wanted, installed, pinsCurrent, unfinished};
         const Commands commands = pipCommands(s, p, req, cons);
         CHECK(commands.empty() == upToDate(s));
         return commands;
@@ -932,12 +944,10 @@ void testPythonEnvPlan() {
     CHECK(plan(State::Light, State::Light, true, true).empty());
     CHECK(plan(State::Cuda, State::Cuda, true, true).empty());
 
-    // Light, the switch never used: the one command of before, in every case.
+    // Light, a first setup or changed pins: the one command.
     CHECK(plan(State::Light, std::nullopt, false, false) == Commands{plain});   // first setup
     CHECK(plan(State::Light, State::Light, false, false) == Commands{plain});   // changed pins
     CHECK(!swapsPackages(Commands{plain}));
-    // Light with the switch used, the last setup finished in the light state.
-    CHECK(plan(State::Light, State::Light, false, true) == Commands{plain});
 
     // To the CUDA state from a light one of these pins: the swap alone.
     CHECK(plan(State::Cuda, State::Light, true, true) == swap);
@@ -948,10 +958,11 @@ void testPythonEnvPlan() {
     CHECK(plan(State::Cuda, State::Light, false, true) == fullCuda);
     CHECK(plan(State::Cuda, State::Cuda, false, true) == fullCuda);
 
-    // Back to the light state: the three packages out, then the plain install.
-    CHECK(plan(State::Light, State::Cuda, true, true) == (Commands{clean, plain}));
-    CHECK(plan(State::Light, State::Cuda, false, true) == (Commands{clean, plain}));
-    // Light after a swap that did not finish: the packages may be of either state.
+    // Light over the CUDA packages, which wantedFor never asks: the three
+    // packages out, then the plain install.
+    CHECK(plan(State::Light, State::Cuda, true, false) == (Commands{clean, plain}));
+    CHECK(plan(State::Light, State::Cuda, false, false) == (Commands{clean, plain}));
+    // Light after a setup that did not finish: the packages may be of either state.
     CHECK(plan(State::Light, std::nullopt, false, true) == (Commands{clean, plain}));
 
     // The checks before the first uninstall: the installs of the setup as dry
@@ -977,12 +988,6 @@ void testPythonEnvPlan() {
     CHECK(isPipLeftover("~orch") && isPipLeftover("~-rch") && isPipLeftover("~orch-2.15.0.dist-info"));
     CHECK(!isPipLeftover("torch") && !isPipLeftover("~") && !isPipLeftover("") && !isPipLeftover("a~b"));
     CHECK(!isPipLeftover(".~orch") && !isPipLeftover("_distutils_hack"));
-
-    // A failed check: the wanted state goes back to the installed one.
-    CHECK(wantedAfterFailedCheck({State::Light, State::Cuda, true, true}) == State::Cuda);
-    CHECK(wantedAfterFailedCheck({State::Cuda, State::Light, true, true}) == State::Light);
-    CHECK(!wantedAfterFailedCheck({State::Cuda, State::Cuda, false, true}));
-    CHECK(!wantedAfterFailedCheck({State::Light, std::nullopt, false, true}));
 }
 
 // ── Python venv readiness ─────────────────────────────────────────────────────
@@ -996,7 +1001,9 @@ void testPythonEnvReady(const fs::path& tmp) {
     const fs::path req  = base / "requirements.txt";
     fs::create_directories(bin);
     { std::ofstream(req) << "torch>=2.0.0\n"; }
-    const PythonEnvManager env(base, req);
+    // On a computer without a card, and on one with it.
+    const PythonEnvManager env(base, req, pyenv::State::Light);
+    const PythonEnvManager card(base, req, pyenv::State::Cuda);
     CHECK(env.pythonPath() == py);
 
     // The system Pythons a venv is built from: the same on every platform.
@@ -1021,23 +1028,26 @@ void testPythonEnvReady(const fs::path& tmp) {
     sentinel(env.requirementsSignature());
     CHECK(env.isReady());                        // healthy
 
-    // The state: none asked is light, and a sentinel of one line says light.
+    // The packages are the computer's, and a sentinel of one line says light.
     CHECK(env.wantedState() == pyenv::State::Light && env.installedState() == pyenv::State::Light);
-    PythonEnvManager change(base, req);
-    CHECK(change.setWantedState(pyenv::State::Cuda));
-    CHECK(env.wantedState() == pyenv::State::Cuda);
-    CHECK(!env.isReady());                       // light installed, cuda wanted
+    CHECK(card.wantedState() == pyenv::State::Cuda && !card.isReady());   // light installed, a card: CUDA is due
+    // The choice an earlier version kept in the folder is read by nothing.
+    { std::ofstream(base / "python_env" / ".state") << "cuda\n"; }
+    CHECK(env.wantedState() == pyenv::State::Light && env.isReady());
     sentinel(env.requirementsSignature() + "\nstate:cuda");
-    CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+    CHECK(card.isReady() && card.installedState() == pyenv::State::Cuda);
+    // The CUDA packages, the card not detected: they stay, nothing is due.
+    CHECK(env.wantedState() == pyenv::State::Cuda && env.isReady());
     sentinel("requirements-fnv1a:0\nstate:cuda");
-    CHECK(!env.isReady());                       // cuda, from other requirements
-    CHECK(change.setWantedState(pyenv::State::Light));
-    sentinel(env.requirementsSignature() + "\nstate:cuda");
-    CHECK(!env.isReady());                       // cuda installed, light wanted again
+    CHECK(!card.isReady() && !env.isReady());    // cuda, from other requirements
     sentinel(env.requirementsSignature() + "\nstate:light");
-    CHECK(env.isReady());
+    CHECK(env.isReady() && !card.isReady());
+    CHECK(!env.situation().unfinished);
     fs::remove(base / "python_env" / ".setup_complete");
     CHECK(!env.isReady() && !env.installedState());   // a swap removed the sentinel
+    CHECK(!env.situation().unfinished);          // no pyvenv.cfg: no environment yet
+    { std::ofstream(base / "python_env" / "pyvenv.cfg") << ""; }
+    CHECK(env.situation().unfinished);           // an environment, and nothing says what it holds
     sentinel(env.requirementsSignature());
     CHECK(env.isReady());
 
@@ -1091,7 +1101,9 @@ void testPythonEnvSetup(const fs::path& tmp) {
     const std::string oldPath = ::getenv("PATH") ? ::getenv("PATH") : "";
     ::setenv("PATH", (fakeBin.string() + ":" + oldPath).c_str(), 1);
 
-    PythonEnvManager env(base, req);
+    // The same environment on a computer without a card, and on one with it.
+    PythonEnvManager env(base, req, pyenv::State::Light);
+    PythonEnvManager card(base, req, pyenv::State::Cuda);
     const std::string sig = env.requirementsSignature();
     const auto pipCalls = [&] {
         std::vector<std::string> lines;
@@ -1120,37 +1132,40 @@ void testPythonEnvSetup(const fs::path& tmp) {
         return first;
     };
 
-    // First setup, nothing asked: the one command of before, a light sentinel.
+    // First setup, no card: the one command, a light sentinel.
     CHECK(env.setup(nullptr));
     CHECK(pipCalls() == Lines{plain});
     CHECK(sentinelText() == sig + "\nstate:light\n");
     CHECK(env.isReady() && env.installedState() == pyenv::State::Light);
     CHECK(env.setup(nullptr) && pipCalls().empty());          // ready: nothing runs
 
-    // To the CUDA state: the swap alone.
-    CHECK(env.setWantedState(pyenv::State::Cuda) && !env.isReady());
-    CHECK(env.setup(nullptr));
+    // The same environment with a card: the CUDA packages are due, the swap alone.
+    CHECK(!card.isReady());
+    CHECK(card.setup(nullptr));
     CHECK(pipCalls() == joined({dry(swap[1]), dry(swap[2])}, swap));
-    CHECK(sentinelText() == sig + "\nstate:cuda\n" && env.isReady());
+    CHECK(sentinelText() == sig + "\nstate:cuda\n" && card.isReady());
+    // The card not detected at a later start: nothing is due, nothing goes back.
+    CHECK(env.isReady() && env.setup(nullptr) && pipCalls().empty());
 
-    // Back, and pip cannot get the packages (QA pass 28): the check fails,
-    // nothing is uninstalled, and the environment is the CUDA one of before.
-    CHECK(env.setWantedState(pyenv::State::Light) && !env.isReady());
+    // The pins file changes, and pip cannot get the packages (QA pass 28): the
+    // check fails, nothing is uninstalled, the packages are those of before.
+    { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }
+    const Lines changed{"uninstall -y onnxruntime-gpu", plain, "uninstall -y torch onnxruntime",
+                        "install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132",
+                        "install onnxruntime-gpu==1.33.0"};
+    CHECK(!card.isReady());
     { std::ofstream(failOn) << dry(plain) << "\n"; }
     {
         std::vector<std::string> log;
-        CHECK(!env.setup([&](const std::string& l) { log.push_back(l); }));
+        CHECK(!card.setup([&](const std::string& l) { log.push_back(l); }));
         CHECK(pipCalls() == Lines{dry(plain)});
         CHECK(std::count(log.begin(), log.end(),
                          "ERROR:Nothing was changed: pip could not get the packages (see python_env_setup.log).") == 1);
     }
-    CHECK(sentinelText() == sig + "\nstate:cuda\n");
-    CHECK(env.wantedState() == pyenv::State::Cuda && env.isReady());
-    fs::remove(failOn);
+    CHECK(sentinelText() == sig + "\nstate:cuda\n" && card.installedState() == pyenv::State::Cuda);
 
-    // Back, with an install that fails after its check passed: no sentinel is
-    // left, and the next setup starts the change again.
-    CHECK(env.setWantedState(pyenv::State::Light));
+    // An install that fails after its check passed: no sentinel is left, and
+    // the next setup starts again.
     { std::ofstream(failOn) << plain << "\n"; }
     // What pip left behind (QA pass 29) is there meanwhile, with things that
     // only look like it: a file, a link to a folder, a folder one level down.
@@ -1165,68 +1180,63 @@ void testPythonEnvSetup(const fs::path& tmp) {
     { std::ofstream(site / "~file.txt") << "x"; }
     { std::ofstream(outside / "kept.txt") << "x"; }
     fs::create_directory_symlink(outside, site / "~link");
-    CHECK(!env.setup(nullptr));
-    CHECK(pipCalls() == (Lines{dry(plain), "uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
-    CHECK(!fs::exists(venv / ".setup_complete") && !env.isReady() && !env.installedState());
+    CHECK(!card.setup(nullptr));
+    CHECK(pipCalls() == (Lines{dry(plain), dry(changed[3]), dry(changed[4]), changed[0], plain}));
+    CHECK(!fs::exists(venv / ".setup_complete") && !card.isReady() && !card.installedState());
+    CHECK(card.situation().unfinished);
     // A setup that failed deletes nothing: pip may not be done with its copy.
     CHECK(fs::exists(site / "~orch" / "nn" / "functional.py"));
     fs::remove(failOn);
-    // ...also when the state asked for has changed meanwhile.
-    CHECK(env.setWantedState(pyenv::State::Cuda));
-    CHECK(env.setup(nullptr));
-    Lines full{"uninstall -y onnxruntime-gpu", plain};
-    full.insert(full.end(), swap.begin(), swap.end());
-    CHECK(pipCalls() == full);
-    CHECK(sentinelText() == sig + "\nstate:cuda\n");
+    // The next one: nothing is known to work, so no check; every command again.
+    CHECK(card.setup(nullptr));
+    CHECK(pipCalls() == changed);
+    CHECK(sentinelText() == card.requirementsSignature() + "\nstate:cuda\n" && card.isReady());
     // The setup ended well: the two folders pip left are gone, the rest stays.
     CHECK(!fs::exists(site / "~orch") && !fs::exists(site / "~-rch-2.15.0.dist-info"));
     CHECK(fs::exists(site / "torch" / "__init__.py") && fs::exists(site / "torch" / "~inner"));
     CHECK(fs::exists(site / "~file.txt"));
     CHECK(fs::is_symlink(site / "~link") && fs::exists(outside / "kept.txt"));
-    CHECK(env.removePipLeftovers().empty());
+    CHECK(card.removePipLeftovers().empty());
     // Without pyvenv.cfg the folder is no environment: nothing is looked at.
     fs::create_directories(site / "~orch");
     fs::rename(venv / "pyvenv.cfg", venv / "pyvenv.cfg.away");
-    CHECK(env.removePipLeftovers().empty() && fs::exists(site / "~orch"));
+    CHECK(card.removePipLeftovers().empty() && fs::exists(site / "~orch"));
     fs::rename(venv / "pyvenv.cfg.away", venv / "pyvenv.cfg");
-    CHECK(env.removePipLeftovers() == Lines{"~orch"} && !fs::exists(site / "~orch"));
+    CHECK(card.removePipLeftovers() == Lines{"~orch"} && !fs::exists(site / "~orch"));
 
-    // The pins file changes in the CUDA state: the plain install, then the swap.
-    { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }
-    CHECK(!env.isReady());
-    CHECK(env.setup(nullptr));
-    const Lines changed{"uninstall -y onnxruntime-gpu", plain, "uninstall -y torch onnxruntime",
-                        "install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132",
-                        "install onnxruntime-gpu==1.33.0"};
-    CHECK(pipCalls() == joined({dry(plain), dry(changed[3]), dry(changed[4])}, changed));
-    CHECK(sentinelText() == env.requirementsSignature() + "\nstate:cuda\n" && env.isReady());
-
-    // The CUDA state without exact pins: refused before anything is touched.
+    // The CUDA packages without exact pins: refused before anything is touched.
     { std::ofstream(req) << "torch>=2.16.0\nonnxruntime==1.33.0\n"; }
-    CHECK(!env.setup(nullptr) && pipCalls().empty());
+    CHECK(!card.setup(nullptr) && pipCalls().empty());
     CHECK(fs::exists(venv / ".setup_complete"));
     { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }
-    CHECK(env.isReady());
+    CHECK(card.isReady());
 
-    // A broken environment is rebuilt from an empty folder: the wanted state
-    // is kept, and the setup is a first one.
+    // A broken environment is rebuilt from an empty folder, and the setup is
+    // a first one, of the computer's packages.
     { std::ofstream(venv / "bin" / "python3") << "not an executable"; }
-    CHECK(!env.isReady());
-    CHECK(env.setup(nullptr));
-    CHECK(env.wantedState() == pyenv::State::Cuda);
+    CHECK(!card.isReady());
+    CHECK(card.setup(nullptr));
     CHECK(pipCalls() == changed);
-    CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+    CHECK(card.isReady() && card.installedState() == pyenv::State::Cuda);
+    // ...the light ones where no card is detected: what was installed went
+    // with the folder.
+    { std::ofstream(venv / "bin" / "python3") << "not an executable"; }
+    CHECK(env.setup(nullptr));
+    CHECK(pipCalls() == Lines{plain});
+    CHECK(env.isReady() && env.installedState() == pyenv::State::Light);
 
-    // A state asked before the first setup: the folder holds the wanted-state
-    // file alone, and that is no broken environment.
-    fs::remove_all(venv);
-    CHECK(env.setWantedState(pyenv::State::Light));
+    // A setup that did not finish, no card: the packages may be of either
+    // kind, so the three are taken out first. That is no broken environment.
+    fs::remove(venv / ".setup_complete");
     std::vector<std::string> log;
     CHECK(env.setup([&](const std::string& l) { log.push_back(l); }));
     CHECK(pipCalls() == (Lines{"uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
     CHECK(std::none_of(log.begin(), log.end(),
                        [](const std::string& l) { return l.find("broken") != std::string::npos; }));
     CHECK(env.wantedState() == pyenv::State::Light && env.isReady());
+    // No folder at all: a first setup.
+    fs::remove_all(venv);
+    CHECK(env.setup(nullptr) && pipCalls() == Lines{plain});
 
     ::setenv("PATH", oldPath.c_str(), 1);
     fs::remove(base / "python_env_setup.log");
@@ -1425,76 +1435,76 @@ void testPythonEnvSwitch(const fs::path& tmp) {
         fs::remove(calls);
         return lines;
     };
-    const PythonEnvManager env(base, req);
+    // A computer with a card: its packages are the CUDA ones.
+    const PythonEnvManager env(base, req, pyenv::State::Cuda);
     {
-        PythonEnvSwitch sw(base, req);
+        PythonEnvSwitch sw(base, req, pyenv::State::Cuda);
         CHECK(sw.state() == S::Idle && !sw.isRunning());
         sw.refresh();
-        CHECK(!sw.situation().installed && !sw.situation().switchUsed);
+        CHECK(!sw.situation().installed && !sw.situation().unfinished && sw.situation().wanted == pyenv::State::Cuda);
 
-        // To the CUDA state, from nothing: the whole setup, then what the files say.
-        CHECK(sw.start(pyenv::State::Cuda));
-        CHECK(wait(sw) == S::Done && sw.target() == pyenv::State::Cuda);
+        // From nothing: the whole setup, then what the files say.
+        CHECK(sw.start());
+        CHECK(wait(sw) == S::Done);
         CHECK(pipCalls().size() == 5);
         CHECK(sw.situation().installed == pyenv::State::Cuda && pyenv::upToDate(sw.situation()));
         CHECK(env.isReady());
         CHECK(PythonEnvUse::tryAcquire().has_value());          // the environment was given back
 
-        // Back to light, stopped on the way: pip is killed, the wanted state
-        // stays, no sentinel says the environment is whole.
-        CHECK(sw.start(pyenv::State::Light));
-        CHECK(wait(sw) == S::Done && sw.situation().installed == pyenv::State::Light);
-        pipCalls();
+        // Other pins, and the install stopped on the way: pip is killed, and
+        // no sentinel says the environment is whole.
+        { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.32.0\n"; }
         { std::ofstream(hang) << "x"; }
-        CHECK(sw.start(pyenv::State::Cuda));
-        for (int i = 0; i < 500 && sw.lastLine() != "pip says: install torch==2.15.0"; ++i)
+        CHECK(sw.start());
+        for (int i = 0; i < 500 && sw.lastLine() != "pip says: install torch==2.16.0"; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        CHECK(sw.isRunning() && sw.lastLine() == "pip says: install torch==2.15.0");
-        CHECK(!sw.start(pyenv::State::Light) && sw.isRunning());   // one change at a time
+        CHECK(sw.isRunning() && sw.lastLine() == "pip says: install torch==2.16.0");
+        CHECK(!sw.start() && sw.isRunning());   // one install at a time
         const auto t0 = std::chrono::steady_clock::now();
         sw.cancel();
         CHECK(wait(sw) == S::Cancelled && sw.lastLine() == "Cancelled.");
         CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
-        CHECK(!fs::exists(venv / ".setup_complete") && env.wantedState() == pyenv::State::Cuda);
-        CHECK(!sw.situation().installed && sw.situation().switchUsed);
+        CHECK(!fs::exists(venv / ".setup_complete"));
+        CHECK(!sw.situation().installed && sw.situation().unfinished);
         fs::remove(hang);
         pipCalls();
 
-        // An import has the environment: refused, nothing written or run.
+        // An import has the environment: refused, nothing run.
         {
             std::optional<PythonEnvUse> import = PythonEnvUse::tryAcquire();
-            CHECK(!sw.start(pyenv::State::Light) && sw.state() == S::Refused);
+            CHECK(!sw.start() && sw.state() == S::Refused);
             CHECK(sw.lastLine().find("An import is running") != std::string::npos);
-            CHECK(env.wantedState() == pyenv::State::Cuda && pipCalls().empty());
+            CHECK(pipCalls().empty());
         }
 
-        // The same change again finishes it.
-        CHECK(sw.start(pyenv::State::Cuda));
+        // Started again, it finishes.
+        CHECK(sw.start());
         CHECK(wait(sw) == S::Done && env.isReady() && env.installedState() == pyenv::State::Cuda);
 
-        // pip cannot get the packages (QA pass 28): Failed with the reason,
-        // nothing uninstalled, and the files say the CUDA state of before.
+        // Other pins again, and pip cannot get the packages (QA pass 28):
+        // Failed with the reason, nothing uninstalled, the packages of before.
         pipCalls();
+        { std::ofstream(req) << "torch==2.17.0\nonnxruntime==1.32.0\n"; }
         { std::ofstream(noNetwork) << "x"; }
-        CHECK(sw.start(pyenv::State::Light));
+        CHECK(sw.start());
         CHECK(wait(sw) == S::Failed);
         CHECK(sw.lastLine() == "Nothing was changed: pip could not get the packages (see python_env_setup.log).");
         CHECK(pipCalls().size() == 1);
-        CHECK(sw.situation().wanted == pyenv::State::Cuda && pyenv::upToDate(sw.situation()));
-        CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+        CHECK(sw.situation().installed == pyenv::State::Cuda && !sw.situation().pinsCurrent);
+        CHECK(fs::exists(venv / ".setup_complete"));
         fs::remove(noNetwork);
 
         // A command that fails: Failed, with the error line.
-        { std::ofstream(req) << "torch==2.15.0\nonnxruntime==0\n"; }
-        CHECK(sw.start(pyenv::State::Cuda));
+        { std::ofstream(req) << "torch==2.17.0\nonnxruntime==0\n"; }
+        CHECK(sw.start());
         CHECK(wait(sw) == S::Failed);
         CHECK(sw.lastLine() == "Package installation failed (see python_env_setup.log).");
         CHECK(!sw.situation().installed);
 
-        // Destroyed while a change runs: it is cancelled and waited for.
+        // Destroyed while an install runs: it is cancelled and waited for.
         { std::ofstream(req) << "torch==2.15.0\nonnxruntime==1.32.0\n"; }
         { std::ofstream(hang) << "x"; }
-        CHECK(sw.start(pyenv::State::Cuda));
+        CHECK(sw.start());
         for (int i = 0; i < 500 && sw.lastLine() != "pip says: install torch==2.15.0"; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -1510,56 +1520,50 @@ void testPythonEnvRow() {
     using namespace pyenv;
     using S = PythonEnvSwitch::State;
     const Situation light{State::Light, State::Light, true, false};
-    const Situation cuda{State::Cuda, State::Cuda, true, true};
+    const Situation cuda{State::Cuda, State::Cuda, true, false};
     const Situation fresh{};
+    const Situation freshCard{State::Cuda, std::nullopt, false, false};
     const Situation unfinished{State::Cuda, std::nullopt, false, true};
-    const std::string install = "Install CUDA packages (2.1 GB)";
+    const Situation lightWithCard{State::Cuda, State::Light, true, false};
+    const Situation otherPins{State::Light, State::Light, false, false};
 
-    // Light: the install button asks first, the second click starts.
-    SwitchRow row = switchRow(S::Idle, State::Light, "", light, Asking::None);
-    CHECK(row.text == "light" && row.note.empty() && row.primary == install && row.secondary.empty());
-    CHECK(row.primaryAction == RowAction::AskCuda);
-    row = switchRow(S::Idle, State::Light, "", light, Asking::Cuda);
-    CHECK(row.note.find("2.1 GB to download, 2.6 GB more on disk") == 0);
-    CHECK(row.primaryAction == RowAction::ToCuda && row.secondaryAction == RowAction::Dismiss);
+    // The packages are the app's: a status line, no button.
+    PackagesRow row = packagesRow(S::Idle, "", light);
+    CHECK(row.text == "installed" && row.note.empty() && row.button.empty() && row.action == RowAction::None);
+    row = packagesRow(S::Done, "Python environment ready (cuda state).", cuda);
+    CHECK(row.text == "installed, with CUDA for the graphics card" && row.note.empty() && row.button.empty());
 
-    // CUDA: one button, back.
-    row = switchRow(S::Done, State::Cuda, "Python environment ready (cuda state).", cuda, Asking::None);
-    CHECK(row.text.find("CUDA") == 0 && row.note.empty());
-    CHECK(row.primary == "Back to light" && row.primaryAction == RowAction::AskLight && row.secondary.empty());
-    // Back to light asks first too: the packages are shared (QA pass 44).
-    row = switchRow(S::Idle, State::Cuda, "", cuda, Asking::Light);
-    CHECK(row.text == "go back to the light packages?" && row.note.find("2.1 GB again") != std::string::npos);
-    CHECK(row.primaryAction == RowAction::ToLight && row.secondaryAction == RowAction::Dismiss);
+    // An install that runs: pip's last line and Cancel, whatever else is true.
+    row = packagesRow(S::Running, "Downloading torch (2108.4 MB)", light);
+    CHECK(row.text == "installing..." && row.note == "Downloading torch (2108.4 MB)");
+    CHECK(row.button == "Cancel" && row.action == RowAction::Cancel);
 
-    // A change that runs: pip's last line and Cancel, whatever else is true.
-    row = switchRow(S::Running, State::Cuda, "Downloading torch (2108.4 MB)", light, Asking::Cuda);
-    CHECK(row.text == "changing to CUDA..." && row.note == "Downloading torch (2108.4 MB)");
-    CHECK(row.primary == "Cancel" && row.primaryAction == RowAction::Cancel && row.secondary.empty());
-    CHECK(switchRow(S::Running, State::Light, "", cuda, Asking::None).text == "changing back to light...");
+    // Never set up: the first import installs them, or the button; a card's
+    // download is said.
+    row = packagesRow(S::Idle, "", fresh);
+    CHECK(row.text == "not installed yet" && row.note == "The first import installs them.");
+    CHECK(row.button == "Install" && row.action == RowAction::Install);
+    row = packagesRow(S::Idle, "", freshCard);
+    CHECK(row.note.find("The first import installs them.") == 0 && row.note.find("2.1 GB to download") != std::string::npos);
 
-    // Never set up.
-    row = switchRow(S::Idle, State::Light, "", fresh, Asking::None);
-    CHECK(row.text == "not installed yet" && row.primaryAction == RowAction::AskCuda);
-    CHECK(row.note.find("first import") != std::string::npos);
+    // Stopped on the way, or failed: what happened, and the button again.
+    row = packagesRow(S::Cancelled, "Cancelled.", unfinished);
+    CHECK(row.text == "install not finished" && row.note == "Cancelled. The next import finishes it.");
+    CHECK(row.button == "Install" && row.action == RowAction::Install);
+    CHECK(packagesRow(S::Idle, "", unfinished).note == "The next import finishes it.");
 
-    // Stopped on the way, or failed: what happened, and both ways out.
-    row = switchRow(S::Cancelled, State::Cuda, "Cancelled.", unfinished, Asking::None);
-    CHECK(row.text == "change to CUDA not finished");
-    CHECK(row.note == "Cancelled. The next import finishes it.");
-    CHECK(row.primaryAction == RowAction::AskCuda && row.secondaryAction == RowAction::AskLight);
-    CHECK(switchRow(S::Idle, State::Cuda, "", unfinished, Asking::None).note == "The next import finishes it.");
+    // Other versions than the app's, or the light packages where a card is.
+    row = packagesRow(S::Idle, "", otherPins);
+    CHECK(row.text == "to update" && row.note == "The next import updates them.");
+    CHECK(row.button == "Update" && row.action == RowAction::Install);
+    row = packagesRow(S::Idle, "", lightWithCard);
+    CHECK(row.text == "to update" && row.note.find("2.1 GB to download") != std::string::npos && row.button == "Update");
+    row = packagesRow(S::Failed, "Nothing was changed: pip could not get the packages.", otherPins);
+    CHECK(row.text == "to update" && row.note == "Nothing was changed: pip could not get the packages.");
 
-    // Refused during an import: the state is whole, the reason is shown.
-    row = switchRow(S::Refused, State::Light, "An import is running: change the packages when it has ended.", cuda, Asking::None);
-    CHECK(row.text.find("CUDA") == 0 && row.note.find("An import is running") == 0);
-
-    // Where the CUDA state is offered.
-#ifdef _WIN32
-    CHECK(cudaStateOffered(true) && !cudaStateOffered(false));
-#else
-    CHECK(!cudaStateOffered(true) && !cudaStateOffered(false));
-#endif
+    // Refused during an import: the packages are whole, the reason is shown.
+    row = packagesRow(S::Refused, "An import is running: it installs the packages itself.", cuda);
+    CHECK(row.text.find("installed") == 0 && row.note.find("An import is running") == 0 && row.button.empty());
 }
 
 // ── Imported-model registry ───────────────────────────────────────────────────

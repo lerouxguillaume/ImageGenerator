@@ -23,11 +23,12 @@ Windows. "Windows" means it has to be seen there.
 ## For the next pass
 
 1. After QA pass 44, what was changed:
-   - Settings, `Python packages` on CUDA: `Back to light` asks first (`go back to the
-     light packages?`, `Confirm, back to light` / `Not now`); `Not now` leaves it. An
-     import started from Models, then Settings at once (while it reads the file):
-     both buttons faint, `An import is running.` Do not confirm a change: the
-     packages are the everyday app's too.
+   - Settings, `Python packages`: a status line (`installed, with CUDA for the
+     graphics card` on a box with an NVIDIA card), no button once the packages are
+     the app's. On a new install: `not installed yet`, with `Install`; the first
+     import installs the CUDA packages with the rest. An import started from Models,
+     then Settings at once (while it reads the file): the button, when there is one,
+     faint, `An import is running.`
    - Train, the Train step: a name typed, nothing else touched: the checks run again
      after a pause (the field keeps the keyboard). Escape puts the name back, the
      checks again. A short training done: the name proposed is the next free one
@@ -63,9 +64,9 @@ Windows. "Windows" means it has to be seen there.
      result does nothing; `Show the source`, before any stroke, shows the area again.
    - The same model imported again while it is the model of Create, after a
      generation with it: the next generation runs on the new files.
-   - Settings, `Install CUDA packages` started: Activity shows it with pip's last
-     line, `Cancel` stops it (no `python.exe` of the change left), a notice at the
-     end. Only on a box where the change is wanted.
+   - Settings, `Install` (or `Update`) started: Activity shows `Python packages`
+     with pip's last line, `Cancel` stops it (no `python.exe` of the install left), a
+     notice at the end. Only on a box whose packages are missing or to update.
    - Train: a dataset with more trainings than fit: the rows scroll. An earlier
      training whose LoRA is in the list: `Remove its files` asks in place, removes on
      the second click (notice, the list).

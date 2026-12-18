@@ -1,8 +1,8 @@
 #pragma once
 // The Settings page: the five folders of the app (settings::kFolders), the
-// Python packages of the import (light or CUDA, pyenv::switchRow), and what
+// Python packages (their state, pyenv::packagesRow), and what
 // this computer is. A thin adapter: whether a folder can be taken is
-// settings::whyNotFolder's, the row of the packages pyenv::switchRow's, and a
+// settings::whyNotFolder's, the row of the packages pyenv::packagesRow's, and a
 // change is written by settings::Store. A folder takes effect at once, with
 // no Save: the lists are read again (folderChanged) and the Library reads the
 // new image folder when it is shown.
@@ -42,14 +42,11 @@ class SettingsPage : public QObject {
     Q_PROPERTY(QString choosing READ choosing NOTIFY choosingChanged)
     Q_PROPERTY(QUrl chooserStart READ chooserStart NOTIFY choosingChanged)
 
-    // The row of the Python packages: shown on Windows with an NVIDIA card
-    // only (pyenv::cudaStateOffered); its state, a second line, and the
-    // labels of its two buttons ("" for none).
-    Q_PROPERTY(bool pythonShown READ pythonShown NOTIFY pythonChanged)
+    // The row of the Python packages: its state, a second line, and the
+    // label of its button ("" for none: the packages are the app's).
     Q_PROPERTY(QString pythonText READ pythonText NOTIFY pythonChanged)
     Q_PROPERTY(QString pythonNote READ pythonNote NOTIFY pythonChanged)
-    Q_PROPERTY(QString pythonPrimary READ pythonPrimary NOTIFY pythonChanged)
-    Q_PROPERTY(QString pythonSecondary READ pythonSecondary NOTIFY pythonChanged)
+    Q_PROPERTY(QString pythonButton READ pythonButtonText NOTIFY pythonChanged)
 
     // This computer: the graphics card, and the build (as --version says it).
     Q_PROPERTY(QString card READ card NOTIFY cardChanged)
@@ -81,21 +78,19 @@ public:
     // A folder opened in the system's file manager (Explorer); a notice when
     // it is not there or the system did not open it. The Models page's too.
     static bool openFolder(const std::string& where, const Raise& raise);
-    // settings.python, settings.pythonother: the row's first or second button.
-    bool pythonButton(bool first);
-    QString whyNotPython(bool first) const;
-    // A change of the packages is running.
+    // settings.python: the row's button (Install, Update or Cancel).
+    bool pressPython();
+    QString whyNotPython() const;
+    // An install of the packages is running.
     bool pythonRunning() const { return python_.isRunning(); }
 
     QVariantList folders() const;
     int          folderCount() const { return static_cast<int>(std::size(settings::kFolders)); }
     QString      choosing() const { return choosing_; }
     QUrl         chooserStart() const;
-    bool         pythonShown() const { return pythonShown_; }
     QString      pythonText() const { return QString::fromStdString(row_.text); }
     QString      pythonNote() const { return QString::fromStdString(row_.note); }
-    QString      pythonPrimary() const { return QString::fromStdString(row_.primary); }
-    QString      pythonSecondary() const { return QString::fromStdString(row_.secondary); }
+    QString      pythonButtonText() const { return QString::fromStdString(row_.button); }
     QString      card() const { return card_; }
     QString      build() const { return build_; }
 
@@ -112,10 +107,9 @@ private:
         std::string typed;
         std::string why;
     };
-    // The row of the packages as the switch and the files say it now; the
-    // switch's end is told.
+    // The row of the packages as the install and the files say it now; the
+    // install's end is told.
     void syncPython();
-    void startPython(pyenv::State wanted);
 
     Session& session_;
     Raise    raise_;
@@ -127,12 +121,10 @@ private:
     QString  card_;
     QString  build_;
 
-    bool             pythonShown_ = false;
-    pyenv::Asking    asking_      = pyenv::Asking::None;   // the change a first click asked about
-    pyenv::SwitchRow row_;
+    pyenv::PackagesRow row_;
     PythonEnvSwitch::State wasState_ = PythonEnvSwitch::State::Idle;
-    QTimer           pythonTimer_;           // while a change runs: pip's line and its end
-    // Last: its thread is stopped (a change cancelled) before the rest goes.
+    QTimer           pythonTimer_;           // while an install runs: pip's line and its end
+    // Last: its thread is stopped (an install cancelled) before the rest goes.
     PythonEnvSwitch  python_;
 };
 

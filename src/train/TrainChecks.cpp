@@ -163,7 +163,8 @@ CheckReport checkTraining(const CheckInput& in) {
                   + modelfamily::of(*in.modelType).name + "): " + in.checkpointPath);
     if (!in.cudaPackages)
         block(Finding::LightPackages,
-              "The training needs the CUDA Python packages (Settings, \"Python packages\").");
+              "The training needs the Python packages for the graphics card, which are not installed (Settings, "
+              "\"Python packages\").");
     if (in.datasetIsOutputFolder)
         block(Finding::DatasetIsOutputFolder,
               "The dataset is the output folder: every image made would be trained on. Choose a folder made for it.");

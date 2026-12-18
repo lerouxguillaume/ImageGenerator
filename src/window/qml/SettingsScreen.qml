@@ -107,14 +107,10 @@ Item {
                 }
             }
 
-            Part {
-                visible: page.settings.pythonShown
-                text: "Import"
-            }
+            Part { text: "Python" }
             SettingRow {
-                visible: page.settings.pythonShown
                 label: "Python packages"
-                note: "What a training runs on"
+                note: "What an import, an image and a training run on"
                 Item {
                     width: parent.width
                     height: Math.max(state.height, buttons.height)
@@ -152,14 +148,8 @@ Item {
                         spacing: Theme.space8
 
                         PushButton {
-                            visible: page.settings.pythonSecondary.length > 0
-                            look: PushButton.Look.Ghost
-                            text: page.settings.pythonSecondary
-                            command: "settings.pythonother"
-                        }
-                        PushButton {
-                            visible: page.settings.pythonPrimary.length > 0
-                            text: page.settings.pythonPrimary
+                            visible: page.settings.pythonButton.length > 0
+                            text: page.settings.pythonButton
                             command: "settings.python"
                         }
                     }

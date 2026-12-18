@@ -766,7 +766,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("settings.open",
                   {[&settings](const QString& id) { return settings.open(id) ? Ran::Done : Ran::Failed; }, {}});
     commands.give("settings.python", {[&settings](const QString&) {
-                                          return settings.pythonButton(true) ? Ran::Done : Ran::Failed;
+                                          return settings.pressPython() ? Ran::Done : Ran::Failed;
                                       },
                                       [&settings, &training, &importer] {
                                           if (training.running()) return QStringLiteral("A training is running.");
@@ -774,17 +774,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                           // refused from its start (QA pass 44). Cancel stays.
                                           if (importer.running() && !settings.pythonRunning())
                                               return QStringLiteral("An import is running.");
-                                          return settings.whyNotPython(true);
+                                          return settings.whyNotPython();
                                       }});
-    commands.give("settings.pythonother", {[&settings](const QString&) {
-                                               return settings.pythonButton(false) ? Ran::Done : Ran::Failed;
-                                           },
-                                           [&settings, &training, &importer] {
-                                               if (training.running()) return QStringLiteral("A training is running.");
-                                               if (importer.running() && !settings.pythonRunning())
-                                                   return QStringLiteral("An import is running.");
-                                               return settings.whyNotPython(false);
-                                           }});
     QObject::connect(&settings, &SettingsPage::pythonChanged, &commands, &Commands::refresh);
     commands.give("models.tab",
                   {[&models](const QString& id) { return models.showTab(id) ? Ran::Done : Ran::Failed; }, {}});

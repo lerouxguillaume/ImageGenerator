@@ -14,10 +14,11 @@
 // Subprocess.hpp) and its macros into every file that owns a switch.
 class PythonEnvUse;
 
-// The change of the Python environment's state (light / cuda) asked from the
-// window: PythonEnvManager::setup() on a thread of its own, with pip's last
-// line for the Settings row and a cancel. No Qt: covered by domain_tests
-// with stand-in Pythons. The states and the commands are in PythonEnvPlan.hpp.
+// The install of the Python packages asked from the window (the Settings
+// page, when they are missing or not the app's any more):
+// PythonEnvManager::setup() on a thread of its own, with pip's last line for
+// the Settings row and a cancel. No Qt: covered by domain_tests with stand-in
+// Pythons. Which packages, and the commands, are in PythonEnvPlan.hpp.
 class PythonEnvSwitch {
 public:
     enum class State {
@@ -29,7 +30,9 @@ public:
         Refused,   // an import had the environment: nothing was started or written
     };
 
-    PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile);
+    // `computer`: PythonEnvManager's, for the tests.
+    PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile,
+                    std::optional<pyenv::State> computer = {});
     // Cancels a change that is running and waits for it: the sentinel is
     // already gone by then, so the next setup starts it again.
     ~PythonEnvSwitch();
@@ -45,34 +48,34 @@ public:
     using ChangeGuard = std::function<void(const std::function<void()>&)>;
     void setChangeGuard(ChangeGuard guard) { changeGuard_ = std::move(guard); }
 
-    // Starts the change to `wanted`. false, and nothing started: a change is
-    // running, or an import has the environment (state() is then Refused).
-    bool start(pyenv::State wanted);
-    // Kills pip at once. The wanted state stays written: the next setup (an
-    // import, or another click) finishes the change.
+    // Starts the install. false, and nothing started: one is running, or an
+    // import has the environment (state() is then Refused).
+    bool start();
+    // Kills pip at once. The next setup (an import, or another click)
+    // finishes the install.
     void cancel();
 
     State        state() const { return state_.load(); }
     bool         isRunning() const { return state_.load() == State::Running; }
-    pyenv::State target() const { return target_.load(); }
     // pip's last line while it runs; afterwards what ended the run.
     std::string  lastLine() const;
 
-    // What the environment's files said at the last refresh(): the wanted
-    // state, the sentinel. refresh() reads them (no process is started); it
+    // What the environment's files said at the last refresh(): the sentinel,
+    // against the computer's packages. refresh() reads them (no process is started); it
     // is also done when a change ends.
     pyenv::Situation situation() const;
     void             refresh();
 
 private:
-    void run(pyenv::State wanted, PythonEnvUse use);
+    void run(PythonEnvUse use);
     void setLine(const std::string& line);
 
     std::filesystem::path venvBaseDir_;
     std::filesystem::path requirementsFile_;
 
+    std::optional<pyenv::State> computer_;
+
     std::atomic<State>       state_{State::Idle};
-    std::atomic<pyenv::State> target_{pyenv::State::Light};
 
     ChangeGuard                 changeGuard_;
     mutable std::mutex          mutex_;
@@ -83,35 +86,26 @@ private:
     jobs::Task task_{"python"};
 };
 
-// The row of the Settings window: what it says and what its buttons do.
+// The row of the Settings page: what it says, and its one button.
 namespace pyenv {
 
 enum class RowAction {
     None,
-    AskCuda,   // first click: show the sizes, start nothing
-    ToCuda,    // the confirming click
-    AskLight,  // first click: say what goes, start nothing
-    ToLight,   // the confirming click
-    Cancel,    // stop the change that is running
-    Dismiss,   // leave the confirmation
+    Install,   // installs, or brings to the app's versions
+    Cancel,    // stops the install that is running
 };
 
-struct SwitchRow {
-    std::string text;              // the state
-    std::string note;              // a second line; may be empty
-    std::string primary;           // button labels; empty: no button
-    std::string secondary;
-    RowAction   primaryAction   = RowAction::None;
-    RowAction   secondaryAction = RowAction::None;
-    bool operator==(const SwitchRow&) const = default;
+struct PackagesRow {
+    std::string text;     // the state
+    std::string note;     // a second line; may be empty
+    std::string button;   // its label; empty: no button
+    RowAction   action = RowAction::None;
+    bool operator==(const PackagesRow&) const = default;
 };
 
-// The change a first click asked about: each way asks before it starts, since
-// the packages are shared with every build of the app in that folder (QA pass 44
-// saw "Back to light" uninstall at once).
-enum class Asking { None, Cuda, Light };
-
-SwitchRow switchRow(PythonEnvSwitch::State state, State target, const std::string& lastLine,
-                    const Situation& files, Asking asking);
+// A status line: no button while the packages are the app's. One is offered
+// only when they are missing, not finished or of other versions, since
+// nothing else than an import would install them, and an image needs them.
+PackagesRow packagesRow(PythonEnvSwitch::State state, const std::string& lastLine, const Situation& files);
 
 } // namespace pyenv

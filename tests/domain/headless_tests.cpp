@@ -146,8 +146,10 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "info"}) == "info needs FILE after it");
     CHECK(refusal({"image_generator", "info", "a.png", "b.png"}) != "");
     CHECK(refusal({"image_generator", "info", "--in", "a.png"}) != "");
-    CHECK(refusal({"image_generator", "python-env", "cuda"}) == "");
-    CHECK(refusal({"image_generator", "python-env"}) == "python-env needs STATE after it");
+    // python-env has none: a word after it is refused as for any command (a
+    // state, as it took before, with a reason of its own: refusePythonEnvState).
+    CHECK(refusal({"image_generator", "python-env"}) == "");
+    CHECK(refusal({"image_generator", "python-env", "gpu"}) != "");
     // import: the file, and where a ControlNet goes; nothing of generate.
     CHECK(refusal({"image_generator", "import", "m.safetensors", "--controlnets-dir", "cn", "--no-config"}) == "");
     CHECK(refusal({"image_generator", "import"}) == "import needs FILE after it");
@@ -472,9 +474,11 @@ void testHeadlessArgs() {
         CHECK(std::string(argValue(n, v.data(), "--seed")) == "5");
     }
 
-    // python-env takes one of the two states.
-    CHECK(pythonEnvStateOf("light") == pyenv::State::Light && pythonEnvStateOf("cuda") == pyenv::State::Cuda);
-    CHECK(throws([] { pythonEnvStateOf("gpu"); }));
+    // python-env takes no state any more: one is refused with the reason, and
+    // any other word is left to the refusal of every command.
+    CHECK(throws([] { refusePythonEnvState("light"); }) && throws([] { refusePythonEnvState("cuda"); }));
+    refusePythonEnvState("gpu");
+    refusePythonEnvState("");
 
     testCommandLine();
     testCommandSettings();

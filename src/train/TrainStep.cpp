@@ -122,7 +122,7 @@ std::vector<CheckRow> checkRows(const CheckInput& in, const CheckReport& report,
     if (!said({Finding::CheckpointMissing, Finding::CheckpointNotAModel, Finding::CheckpointOtherFamily}))
         rows.push_back({CheckMark::Fine, "The model's original file is there", in.checkpointPath});
     if (!said({Finding::LightPackages}))
-        rows.push_back({CheckMark::Fine, "The CUDA Python packages are installed", {}});
+        rows.push_back({CheckMark::Fine, "The Python packages for the graphics card are installed", {}});
     if (in.card.detected && !cardHeld && !said({Finding::CardSmall, Finding::CardBusy}))
         rows.push_back({CheckMark::Fine, "The graphics card is free",
                         gbOf(in.card.freeMb()) + " of " + gbOf(in.card.totalMb) + " free"});

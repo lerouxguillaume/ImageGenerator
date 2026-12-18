@@ -39,7 +39,7 @@ SettingsPage::SettingsPage(Session& session, Raise raise, Reading reading, Task 
     std::string build = Logger::buildLine();
     while (!build.empty() && build.back() == '\n') build.pop_back();
     build_ = QString::fromStdString(build);
-    // pip's last line, and the end of the change.
+    // pip's last line, and the end of the install.
     pythonTimer_.setInterval(std::chrono::milliseconds(250));
     connect(&pythonTimer_, &QTimer::timeout, this, &SettingsPage::syncPython);
 }
@@ -58,14 +58,9 @@ void SettingsPage::setShown(bool shown) {
 void SettingsPage::readCard() {
     const gpu::GpuMemory now = reading_();
     const QString        line = QString::fromStdString(gpu::cardLine(now));
-    const bool           shown = pyenv::cudaStateOffered(now.detected);
     if (line != card_) {
         card_ = line;
         emit cardChanged();
-    }
-    if (shown != pythonShown_) {
-        pythonShown_ = shown;
-        emit pythonChanged();
     }
 }
 
@@ -161,30 +156,21 @@ bool SettingsPage::openFolder(const std::string& where, const Raise& raise) {
     return true;
 }
 
-QString SettingsPage::whyNotPython(bool first) const {
-    if (!pythonShown_) return QStringLiteral("Only on Windows with an NVIDIA card.");
-    const std::string& label = first ? row_.primary : row_.secondary;
-    return label.empty() ? QStringLiteral("Not offered now.") : QString();
+QString SettingsPage::whyNotPython() const {
+    return row_.button.empty() ? QStringLiteral("The packages are installed.") : QString();
 }
 
-bool SettingsPage::pythonButton(bool first) {
-    if (!whyNotPython(first).isEmpty()) return false;
-    switch (first ? row_.primaryAction : row_.secondaryAction) {
-        case pyenv::RowAction::AskCuda: asking_ = pyenv::Asking::Cuda; break;
-        case pyenv::RowAction::AskLight: asking_ = pyenv::Asking::Light; break;
-        case pyenv::RowAction::Dismiss: asking_ = pyenv::Asking::None; break;
-        case pyenv::RowAction::ToCuda:
-            asking_ = pyenv::Asking::None;
-            Logger::info("Settings: Python packages, change to CUDA asked");
-            startPython(pyenv::State::Cuda);
-            break;
-        case pyenv::RowAction::ToLight:
-            asking_ = pyenv::Asking::None;
-            Logger::info("Settings: Python packages, change to light asked");
-            startPython(pyenv::State::Light);
+bool SettingsPage::pressPython() {
+    if (!whyNotPython().isEmpty()) return false;
+    switch (row_.action) {
+        case pyenv::RowAction::Install:
+            Logger::info("Settings: Python packages, install asked");
+            // Refused at once: an import has the packages.
+            if (!python_.start() && python_.state() == PythonEnvSwitch::State::Refused)
+                raise_(notice::Kind::Error, "Python packages not installed", python_.lastLine());
             break;
         case pyenv::RowAction::Cancel:
-            Logger::info("Settings: Python packages, change cancelled");
+            Logger::info("Settings: Python packages, install cancelled");
             python_.cancel();
             break;
         case pyenv::RowAction::None: return false;
@@ -193,34 +179,27 @@ bool SettingsPage::pythonButton(bool first) {
     return true;
 }
 
-void SettingsPage::startPython(pyenv::State wanted) {
-    // Refused at once: an import has the packages.
-    if (!python_.start(wanted) && python_.state() == PythonEnvSwitch::State::Refused)
-        raise_(notice::Kind::Error, "Python packages not changed", python_.lastLine());
-}
-
 void SettingsPage::syncPython() {
     using S             = PythonEnvSwitch::State;
     const S        now  = python_.state();
     const bool     runs = now == S::Running;
-    const QString  task = python_.target() == pyenv::State::Cuda ? QStringLiteral("CUDA packages for the import")
-                                                                 : QStringLiteral("Light packages for the import");
+    const QString  task = QStringLiteral("Python packages");
     if (runs && !pythonTimer_.isActive()) pythonTimer_.start();
     if (!runs) pythonTimer_.stop();
     if (runs) task_(task, QString::fromStdString(python_.lastLine()));
-    // The end of a change: Activity lets it go, a notice says how it went.
+    // The end of an install: Activity lets it go, a notice says how it went.
     if (wasState_ == S::Running && !runs) {
         task_(QString(), QString());
         switch (now) {
             case S::Done:
-                raise_(notice::Kind::Done, task.toStdString() + " installed", "");
+                raise_(notice::Kind::Done, "Python packages installed", "");
                 break;
             case S::Cancelled:
-                raise_(notice::Kind::Done, task.toStdString() + ": cancelled", "The next import finishes the change.");
+                raise_(notice::Kind::Done, "Python packages: cancelled", "The next import finishes the install.");
                 break;
             case S::Failed:
             case S::Refused:
-                raise_(notice::Kind::Error, task.toStdString() + ": not installed", python_.lastLine());
+                raise_(notice::Kind::Error, "Python packages: not installed", python_.lastLine());
                 break;
             case S::Idle:
             case S::Running: break;
@@ -228,8 +207,7 @@ void SettingsPage::syncPython() {
     }
     wasState_ = now;
 
-    const pyenv::SwitchRow row =
-        pyenv::switchRow(now, python_.target(), python_.lastLine(), python_.situation(), asking_);
+    const pyenv::PackagesRow row = pyenv::packagesRow(now, python_.lastLine(), python_.situation());
     if (row != row_) {
         row_ = row;
         emit pythonChanged();
