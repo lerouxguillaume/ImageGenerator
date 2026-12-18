@@ -1,7 +1,7 @@
 #pragma once
 // What the Import view of the Models page says: what a chosen file is and why
-// it cannot be imported, the steps of a run with the one it is in, the checks
-// of the model, the line for Activity and the end. Headless, covered by
+// it cannot be imported, the steps of a run with the one it is in, the line
+// for Activity and the end. Headless, covered by
 // domain_tests; window::ImportPage reads the importer (ModelImporter, the
 // command's too) and gives these to the page.
 #include "ModelImporter.hpp"
@@ -22,24 +22,14 @@ struct Facts {
     int                                      exportStep  = 0;
     int                                      exportTotal = 0;
     std::string                              exportName;                             // "UNet"
-    std::vector<ModelImporter::VerifyCheck>  checks;
 };
 
 enum class Mark { Waiting, Now, Done, Failed, Cancelled };
-
-struct Check {
-    std::string name;     // "unet"
-    std::string status;   // "OK", "Warning", "Failed", "Skipped"
-    std::string detail;
-    bool        bad = false;   // Warning or Failed: shown in its colour
-    bool operator==(const Check&) const = default;
-};
 
 struct Step {
     std::string        name;     // "Convert"
     Mark               mark = Mark::Waiting;
     std::string        detail;   // the conversion's "UNet 3 of 4"; "" for none
-    std::vector<Check> checks;   // under "Check the model" only, which no list has for now
     bool operator==(const Step&) const = default;
 };
 

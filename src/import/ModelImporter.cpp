@@ -81,7 +81,6 @@ void ModelImporter::start(const std::filesystem::path& path, const std::string& 
         outputDir_.clear();
         exportLogPath_.clear();
         modelId_.clear();
-        verifyChecks_.clear();
     }
 
     // An exception escaping a thread calls std::terminate. Filesystem calls
@@ -116,7 +115,6 @@ void ModelImporter::reset() {
     std::lock_guard lk(dataMutex_);
     statusMsg_.clear();
     logLines_.clear();
-    verifyChecks_.clear();   // the dialog would show the previous run's checks
     exportLogPath_.clear();
     inspectionResult_ = {};  // and the previous file's architecture
 }
@@ -175,11 +173,6 @@ SafetensorsInfo ModelImporter::getInspectionResult() const {
     return inspectionResult_;
 }
 
-std::vector<ModelImporter::VerifyCheck> ModelImporter::getVerifyChecks() const {
-    std::lock_guard lk(dataMutex_);
-    return verifyChecks_;
-}
-
 int64_t ModelImporter::nowNs() {
     return std::chrono::steady_clock::now().time_since_epoch().count();
 }
@@ -236,26 +229,6 @@ void ModelImporter::appendLog(const std::string& line) {
 void ModelImporter::setStatus(const std::string& msg) {
     std::lock_guard lk(dataMutex_);
     statusMsg_ = msg;
-}
-
-void ModelImporter::recordVerify(const std::string& payload) {
-    // payload is "<status>:<name>:<detail>" where detail may itself contain ':'
-    const auto p1 = payload.find(':');
-    if (p1 == std::string::npos) return;
-    const auto p2 = payload.find(':', p1 + 1);
-    if (p2 == std::string::npos) return;
-
-    const std::string statusStr = payload.substr(0, p1);
-    VerifyCheck check;
-    check.name   = payload.substr(p1 + 1, p2 - p1 - 1);
-    check.detail = payload.substr(p2 + 1);
-    if (statusStr == "fail")      check.status = VerifyCheck::Status::Fail;
-    else if (statusStr == "warn") check.status = VerifyCheck::Status::Warn;
-    else if (statusStr == "skip") check.status = VerifyCheck::Status::Skip;
-    else                          check.status = VerifyCheck::Status::Ok;
-
-    std::lock_guard lk(dataMutex_);
-    verifyChecks_.push_back(std::move(check));
 }
 
 // ── Import thread ─────────────────────────────────────────────────────────────
@@ -570,18 +543,9 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
                 state_ = State::Validating;
                 setStatus("Validating output…");
                 break;
-            case import_plan::ScriptStep::Verifying:
-                state_ = State::Verifying;
-                setStatus("Verifying model runs correctly…");
-                break;
             case import_plan::ScriptStep::Other:
                 break;
             }
-            return;
-        }
-        // The checks of the model, one a line (status:name:detail).
-        if (parsed.kind == script_protocol::Kind::Verify) {
-            recordVerify(std::string(parsed.rest));
             return;
         }
         if (parsed.kind == script_protocol::Kind::Error) {

@@ -326,12 +326,14 @@ was still estimated is measured at the step it decides, on the engine's own code
    - whether the encoded text is kept between two runs: in the window SDXL's
      crossing took 0.8 to 2 s at each Generate of an engine already warm, 5 s at its
      first;
-   - **the two removals** (Guillaume, 2026-12-18): the check of an import by a run is
-     not made, and the importer's `Verifying` state and its checks are removed (the
-     conversion checks every weight; the engine refuses an output that is not a
-     number at each run and names the part); the Python packages have one state, the
-     CUDA build wherever an NVIDIA card is, and the light state and its switch in
-     Settings go, the row becoming a status line.
+   - **one state of the Python packages** (Guillaume, 2026-12-18): the CUDA build
+     wherever an NVIDIA card is; the light state and its switch in Settings go, the
+     row becoming a status line.
+   Removed (Guillaume, 2026-12-18: the check of an import by a run is not made; the
+   conversion checks every weight, the engine refuses an output that is not a number
+   at each run and names the part): the importer's `Verifying` state and its checks,
+   the `VERIFY:` line of a script, the rows of checks of the Import view and of the
+   `import` command. `scripts/verify_model.py` stays until step 8, called by nothing.
    Later than this step: `scripts/train_lora.py` moves into the package at step 7; the
    ONNX export scripts stay in `scripts/` until they go at step 8. Until then they take
    what they share with the conversion from `engine/convert/loading.py`.

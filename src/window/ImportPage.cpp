@@ -152,7 +152,6 @@ void ImportPage::sync() {
     now.controlNet = (read.valid ? read : info_).modelType == SafetensorsInfo::ModelType::ControlNet;
     importer_.getExportProgress(now.exportStep, now.exportTotal);
     now.exportName = importer_.getExportStepName();
-    now.checks     = importer_.getVerifyChecks();
     const std::vector<std::string> lines = importer_.getLogLines();
     line_    = lines.empty() ? QString() : QString::fromStdString(lines.back());
     seconds_ = importer_.getElapsedSeconds();
@@ -201,16 +200,9 @@ void ImportPage::ended() {
 QVariantList ImportPage::steps() const {
     QVariantList list;
     for (const import_view::Step& step : import_view::steps(facts_)) {
-        QVariantList checks;
-        for (const import_view::Check& c : step.checks)
-            checks.push_back(QVariantMap{{"name", QString::fromStdString(c.name)},
-                                         {"status", QString::fromStdString(c.status)},
-                                         {"detail", QString::fromStdString(c.detail)},
-                                         {"bad", c.bad}});
         list.push_back(QVariantMap{{"name", QString::fromStdString(step.name)},
                                    {"mark", markOf(step.mark)},
-                                   {"detail", QString::fromStdString(step.detail)},
-                                   {"checks", checks}});
+                                   {"detail", QString::fromStdString(step.detail)}});
     }
     return list;
 }

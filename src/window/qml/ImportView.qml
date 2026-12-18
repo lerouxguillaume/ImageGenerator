@@ -5,7 +5,7 @@ import QtQuick.Templates as T
 import ImageGenerator
 
 // The Import view of the Models screen: the file, what it is, Import or
-// Cancel, the steps of the run with the checks of the model, and its end.
+// Cancel, the steps of the run, and its end.
 // Layout only: what each line says, and whether a button is offered, are
 // ImportPage's and the commands'.
 Item {
@@ -188,39 +188,6 @@ Item {
                                 text: step.modelData.detail
                                 color: Theme.textDim
                                 font.pixelSize: Theme.textLabel
-                            }
-                        }
-                        // The checks of the model, under their step.
-                        Repeater {
-                            model: step.modelData.checks
-
-                            Row {
-                                id: check
-                                required property var modelData
-
-                                x: Theme.space24
-                                spacing: Theme.space8
-
-                                Text {
-                                    width: Theme.infoLabelWidth
-                                    text: check.modelData.name
-                                    color: Theme.textSoft
-                                    font.pixelSize: Theme.textLabel
-                                }
-                                Text {
-                                    text: check.modelData.status
-                                    color: check.modelData.bad ? Theme.warn : Theme.okText
-                                    font.pixelSize: Theme.textLabel
-                                    font.weight: Theme.weightMedium
-                                }
-                                Text {
-                                    width: column.width - Theme.space24 - Theme.infoLabelWidth - Theme.space24 - Theme.space24
-                                    text: check.modelData.detail
-                                    color: Theme.textDim
-                                    font.pixelSize: Theme.textLabel
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                }
                             }
                         }
                     }

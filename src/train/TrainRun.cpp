@@ -91,8 +91,7 @@ std::vector<std::string> scriptArguments(const TrainRequest& request, const fs::
 }
 
 OutputLine parseOutputLine(std::string_view line) {
-    // The tags are script_protocol's; the training has no VERIFY: line, so one
-    // is a line of text like any other.
+    // The tags are script_protocol's.
     const script_protocol::Line parsed = script_protocol::parse(line);
     OutputLine out;
     if (parsed.kind == script_protocol::Kind::Error) {

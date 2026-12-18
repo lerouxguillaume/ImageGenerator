@@ -303,16 +303,13 @@ ArchRow archRow(const SafetensorsInfo& info);
 // ── The import script's PROGRESS: lines ──────────────────────────────────────
 // Where scripts/import_model.py says it is (the <what> of a PROGRESS: line,
 // read by script_protocol::parse). "converting" (a model) and
-// "exporting_controlnet" are one step. "verifying" is said by no script since
-// the import converts (the check by a run comes back with the engine,
-// roadmap_engine.md step 2). Other: "done", and a step of a newer script, which
-// moves nothing.
-enum class ScriptStep { Analyzing, Exporting, Validating, Verifying, Other };
+// "exporting_controlnet" are one step. Other: "done", and a step this app does
+// not know, which moves nothing.
+enum class ScriptStep { Analyzing, Exporting, Validating, Other };
 constexpr ScriptStep scriptStepOf(std::string_view what) {
     if (what == "analyzing") return ScriptStep::Analyzing;
     if (what == "converting" || what.starts_with("exporting")) return ScriptStep::Exporting;
     if (what == "validating") return ScriptStep::Validating;
-    if (what == "verifying") return ScriptStep::Verifying;
     return ScriptStep::Other;
 }
 

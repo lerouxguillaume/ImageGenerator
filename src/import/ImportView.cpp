@@ -8,11 +8,9 @@ using State = ModelImporter::State;
 
 // A model is converted and each part checked as it is saved: three steps. A
 // ControlNet is still exported to ONNX, and its files validated after: four.
-// "Check the model" is the place of a check by a run, which no import makes
-// since the conversion (the engine's, roadmap_engine.md step 2): the importer
-// keeps its state and its checks for it, and no list shows it.
-constexpr const char* kNames[] = {"Analyze the file", "Set up Python", "Export", "Validate the files",
-                                  "Check the model"};
+// No import is checked by a run: the conversion checks every weight, and the
+// engine refuses at each run an output that is not a number.
+constexpr const char* kNames[] = {"Analyze the file", "Set up Python", "Export", "Validate the files"};
 constexpr int kConvertAt = 2;
 
 const char* nameOf(int i, bool controlNet) { return i == kConvertAt && !controlNet ? "Convert" : kNames[i]; }
@@ -24,21 +22,8 @@ int indexOf(State s) {
         case State::SettingUpPython: return 1;
         case State::Exporting:       return 2;
         case State::Validating:      return 3;
-        case State::Verifying:       return 4;
         default:                     return -1;
     }
-}
-
-Check checkOf(const ModelImporter::VerifyCheck& c) {
-    using S = ModelImporter::VerifyCheck::Status;
-    Check out{c.name, "OK", c.detail, false};
-    switch (c.status) {
-        case S::Ok:   break;
-        case S::Warn: out.status = "Warning"; out.bad = true; break;
-        case S::Fail: out.status = "Failed"; out.bad = true; break;
-        case S::Skip: out.status = "Skipped"; break;
-    }
-    return out;
 }
 
 std::string exportDetail(const Facts& f) {
@@ -69,8 +54,6 @@ std::vector<Step> steps(const Facts& f) {
         step.name = nameOf(i, f.controlNet);
         step.mark = at < 0 ? Mark::Waiting : i < at ? Mark::Done : i == at ? there : Mark::Waiting;
         if (i == kConvertAt && step.mark != Mark::Waiting && step.mark != Mark::Done) step.detail = exportDetail(f);
-        if (i == 4)   // not reached while no list has that step
-            for (const ModelImporter::VerifyCheck& c : f.checks) step.checks.push_back(checkOf(c));
         out.push_back(std::move(step));
     }
     return out;

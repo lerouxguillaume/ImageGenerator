@@ -46,7 +46,7 @@ class ImportPage : public QObject {
     Q_PROPERTY(bool started READ started NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
     // The steps, each a map: name, mark ("waiting", "now", "done", "failed",
-    // "cancelled"), detail, checks (maps: name, status, detail, bad).
+    // "cancelled"), detail.
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
     // The importer's last line while it runs; its time.
     Q_PROPERTY(QString line READ line NOTIFY changed)

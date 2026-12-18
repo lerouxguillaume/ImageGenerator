@@ -30,20 +30,10 @@ const char* phaseOf(State s) {
         case State::SettingUpPython: return "Python environment";
         case State::Exporting:       return "Convert";   // a ControlNet: its export to ONNX
         case State::Validating:      return "Validate";
-        case State::Verifying:       return "Verify";
         default:                     return "";
     }
 }
 
-const char* statusOf(ModelImporter::VerifyCheck::Status s) {
-    switch (s) {
-        case ModelImporter::VerifyCheck::Status::Ok:   return "ok";
-        case ModelImporter::VerifyCheck::Status::Warn: return "warning";
-        case ModelImporter::VerifyCheck::Status::Fail: return "FAILED";
-        case ModelImporter::VerifyCheck::Status::Skip: return "skipped";
-    }
-    return "";
-}
 
 } // namespace
 
@@ -106,9 +96,6 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     // The run's thread has returned, and with it the store's import lock.
     importer.wait();
 
-    for (const ModelImporter::VerifyCheck& c : importer.getVerifyChecks())
-        std::cout << "Check " << c.name << ": " << statusOf(c.status)
-                  << (c.detail.empty() ? "" : " (" + c.detail + ")") << "\n";
     if (stopAsked() || importer.getState() == State::Cancelled) {
         // The import has ended (its process too): what a stopped re-import
         // exported so far is removed now, not at the next start. A failure

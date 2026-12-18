@@ -6,7 +6,7 @@ the engine runs them too: `roadmap_engine.md`). Entry point: Menu → **Import M
 `ImportModelModal`; the code is `src/import/` and `scripts/import_model.py`.
 
 This file holds the rules that were decided, their reasons and the traps. The states,
-the script's `PROGRESS:` / `VERIFY:` / `ERROR:` lines, the registry's schema and the
+the script's `PROGRESS:` / `ERROR:` lines, the registry's schema and the
 dialog's controls are read in the code. The longer version of this file is in git at
 `f990c4e`, as `docs/55_import/import_pipeline.md`.
 

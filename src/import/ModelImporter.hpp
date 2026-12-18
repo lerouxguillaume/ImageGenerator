@@ -19,18 +19,9 @@ public:
         SettingUpPython,
         Exporting,
         Validating,
-        Verifying,
         Done,
         Failed,
         Cancelled,   // stopped by cancel(): not an error
-    };
-
-    // One line from the Python inference smoke test (VERIFY: protocol).
-    struct VerifyCheck {
-        enum class Status { Ok, Warn, Fail, Skip };
-        std::string name;    // e.g. "text_encoder", "unet", "vae_decoder"
-        Status      status = Status::Ok;
-        std::string detail; // human-readable reason
     };
 
     explicit ModelImporter(std::filesystem::path scriptsDir,
@@ -96,9 +87,6 @@ public:
     // Inspection result (available after Analyzing)
     SafetensorsInfo getInspectionResult() const;
 
-    // Verification results (populated during/after Verifying)
-    std::vector<VerifyCheck> getVerifyChecks() const;
-
     // The phase the run was in when it ended as Failed or Cancelled (Idle when it
     // has not). The dialog marks that step, instead of guessing it.
     State getStoppedPhase() const;
@@ -136,7 +124,6 @@ private:
     ReplaceGuard packagesGuard_;
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);
-    void recordVerify(const std::string& payload); // parse "status:name:detail"
     void parseExportStep(const std::string& line); // import_plan::exportStepOf
     // End the run as Failed or Cancelled, remembering the phase it was in.
     void endRun(State terminal);
@@ -173,7 +160,6 @@ private:
     std::filesystem::path  exportLogPath_;
     std::string            modelId_;
     SafetensorsInfo        inspectionResult_;
-    std::vector<VerifyCheck> verifyChecks_;
 
     // The import's thread, its cancel and the process it runs. Last member:
     // stopped and joined before the rest goes. start() over a run that ended

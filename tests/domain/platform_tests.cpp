@@ -34,9 +34,8 @@ void testScriptProtocol() {
     CHECK(is("PROGRESS:analyzing", Kind::Progress, "analyzing"));
     CHECK(is("PROGRESS:training:50/2300\r\n", Kind::Progress, "training:50/2300"));
     CHECK(is("PROGRESS:", Kind::Progress, ""));
-    CHECK(is("VERIFY:warn:capability:only 3/8 UNet base weights match", Kind::Verify,
-             "warn:capability:only 3/8 UNet base weights match"));
-    CHECK(is("VERIFY:done", Kind::Verify, "done"));
+    // No tag of the app's: a line of text, whole.
+    CHECK(is("VERIFY:done", Kind::Text, "VERIFY:done"));
     CHECK(is("ERROR:Could not read C:\\models\\a.safetensors: [Errno 2]\r", Kind::Error,
              "Could not read C:\\models\\a.safetensors: [Errno 2]"));
     CHECK(is("ERROR:", Kind::Error, ""));
@@ -58,7 +57,7 @@ void testScriptProtocol() {
     CHECK(scriptStepOf("exporting_sd15") == ScriptStep::Exporting && scriptStepOf("exporting_sdxl") == ScriptStep::Exporting
           && scriptStepOf("exporting_controlnet") == ScriptStep::Exporting);
     CHECK(scriptStepOf("converting") == ScriptStep::Exporting);
-    CHECK(scriptStepOf("validating") == ScriptStep::Validating && scriptStepOf("verifying") == ScriptStep::Verifying);
+    CHECK(scriptStepOf("validating") == ScriptStep::Validating && scriptStepOf("verifying") == ScriptStep::Other);
     CHECK(scriptStepOf("done") == ScriptStep::Other && scriptStepOf("") == ScriptStep::Other
           && scriptStepOf("sampling") == ScriptStep::Other);
 }
