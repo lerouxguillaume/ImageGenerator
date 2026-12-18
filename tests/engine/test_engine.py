@@ -64,6 +64,10 @@ def test_the_image_is_the_noises(engine, ids, toy_sd15, tmp_path):
     assert made(7, cfg_rescale=0.7) != first
     assert made(7, prompt=[toy.chunk((9, 10))]) != first
     assert made(7, negative=[toy.chunk((9,))]) != first
+    # Each sampler and each schedule is its own image.
+    made_by = {(sampler, schedule): made(7, sampler=sampler, schedule=schedule)
+               for sampler in ("dpmpp_2m", "euler") for schedule in ("karras", "normal", "sgm_uniform")}
+    assert made_by[("dpmpp_2m", "karras")] == first and len(set(made_by.values())) == 6
     # A weight on a word of the prompt, or of the negative, is another image.
     heavier = toy.chunk()
     heavier["weights"][1] = 1.3
@@ -115,7 +119,8 @@ def test_an_sdxl_job(engine, ids, toy_sdxl, toy_sd15, tmp_path):
 
 
 def test_what_is_not_built_is_refused_before_the_load(engine, ids, toy_sdxl, tmp_path):
-    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"schedule": "normal"}, "normal")):
+    for changes, part in (({"sampler": "euler_a"}, "euler_a"), ({"sampler": "lcm"}, "lcm"),
+                          ({"schedule": "exponential"}, "exponential")):
         answer = engine.request(toy.job(ids(), toy_sdxl, str(tmp_path), **changes))
         # No "loading_model": the model that is loaded is not the job's, and stays.
         assert harness.kinds(answer) == ["failed"]

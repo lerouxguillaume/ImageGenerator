@@ -147,6 +147,7 @@ const std::vector<Test>& tests() {
         {"onnx", "testExecutionPlan", [](const Given& in) { (void)in; testExecutionPlan(); }},
         {"onnx", "testOrtFailure", [](const Given& in) { (void)in; testOrtFailure(); }},
         {"onnx", "testOnnxParser", [](const Given& in) { (void)in; testOnnxParser(in.tmp); }},
+        {"sampling", "testSamplingParity", [](const Given&) { testSamplingParity(); }},
         // inpaint_tests.cpp
         {"inpaint", "testInpaintMask", [](const Given& in) { (void)in; testInpaintMask(); }},
         {"inpaint", "testMaskFill", [](const Given& in) { (void)in; testMaskFill(); }},
@@ -200,6 +201,9 @@ const std::vector<Test>& tests() {
 int main(int argc, char** argv) {
     const fs::path         modelsDir = argc > 1 ? fs::path(argv[1]) : fs::path("models");
     const std::string_view area      = argc > 2 ? std::string_view(argv[2]) : std::string_view();
+    // After a wanted change of a schedule or a sampler: `domain_tests models
+    // sampling --debug-write-parity` writes tests/engine/sampling_parity.json again.
+    g_writeParity = argc > 3 && std::string_view(argv[3]) == "--debug-write-parity";
 
     std::set<std::string_view> areas;
     for (const Test& test : tests()) areas.insert(test.area);

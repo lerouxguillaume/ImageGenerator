@@ -853,12 +853,13 @@ name; until then nothing of it is removed. `list` names it under `notListed`.
 
 **For now an imported model makes an image from a prompt only**: this version imports
 models for the new image engine, which is being built. Generate works with the size,
-the steps, the guidance, the seed, several images and their sheet, with the sampler
-DPM++ 2M and the Karras schedule. Anything else on such a model is refused with a
-sentence that names it and says it is not built yet: a LoRA, an Edit or a redrawn
-part, an extension, "Sharpen during the run", a ControlNet, regions, another sampler
-or schedule, the faces fixed, an image sharpened. A weight on a word, as in
-`(word:1.2)`, counts as it always did. No image forms in Create during the run. The engine is a second process;
+the steps, the guidance, the seed, several images and their sheet, with the samplers
+DPM++ 2M and Euler and every schedule. Anything else on such a model is refused with
+a sentence that names it and says it is not built yet: a LoRA, an Edit or a redrawn
+part, an extension, "Sharpen during the run", a ControlNet, regions, the samplers
+Euler a and LCM, the faces fixed, an image sharpened. A weight on a word, as in
+`(word:1.2)`, counts as it always did. No image forms in Create during the run. The
+engine is a second process;
 it needs the app's Python packages, which an import installs, and on Windows the CUDA
 ones for the card. The window starts it once it is shown, when the list has a model
 (Activity has "Image engine: Starting" for those few seconds); a command starts it at

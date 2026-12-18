@@ -1,7 +1,10 @@
-"""The ported schedule and sampler (engine/sampling.py). Their parity with the
-C++ ones on fixed inputs comes with the other samplers (roadmap_engine.md,
-step 4); here, what the port must hold by itself."""
+"""The ported schedules and samplers (engine/sampling.py): what the port must
+hold by itself, and its parity with the C++ on the fixed cases of
+sampling_parity.json, which the domain tests hold the C++ to and write
+(`domain_tests models sampling --debug-write-parity`)."""
+import json
 import math
+import os
 
 import numpy as np
 import pytest
@@ -78,9 +81,108 @@ def test_dpmpp_2m_against_its_formula():
     assert torch.equal(x3, estimates[2])
 
 
+def test_the_normal_and_sgm_uniform_levels():
+    alphas = sampling.alphas_cumprod()
+
+    def sigma_at(t: int) -> float:
+        return math.sqrt((1 - alphas[t]) / alphas[t])
+
+    normal, karras = sampling.normal_schedule(alphas, 20), sampling.karras_schedule(alphas, 20)
+    assert normal.dtype == np.float32 and len(normal) == 21 and normal[20] == 0.0
+    assert np.all(np.diff(normal) < 0)
+    # The ends of the Karras levels, and higher in between.
+    assert normal[0] == pytest.approx(sigma_at(999), rel=1e-5) and normal[19] == pytest.approx(sigma_at(0), rel=1e-5)
+    assert normal[10] > karras[10]
+    # Five steps fall on timesteps between two: the logarithm is what is interpolated.
+    between = sampling.normal_schedule(alphas, 5)[1]              # timestep 749.25
+    assert float(between) == pytest.approx(math.exp(0.75 * math.log(sigma_at(749)) + 0.25 * math.log(sigma_at(750))),
+                                           rel=1e-5)
+
+    # SGM uniform: the same highest level, the lowest mark left out.
+    sgm = sampling.sgm_uniform_schedule(alphas, 4)
+    assert sgm.dtype == np.float32 and len(sgm) == 5 and sgm[4] == 0.0 and np.all(np.diff(sgm) < 0)
+    assert sgm[0] == normal[0]
+    assert [sampling.sigma_to_timestep(float(s), alphas) for s in sgm[:4]] == [999, 749, 500, 250]
+    assert sgm[3] > 10 * sampling.normal_schedule(alphas, 4)[3]
+
+    for build in (sampling.normal_schedule, sampling.sgm_uniform_schedule):
+        for steps in (1, 0):
+            one = build(alphas, steps)
+            assert len(one) == 2 and one[1] == 0.0 and one[0] == pytest.approx(14.6146, abs=1e-2)
+    for kind, build in (("karras", sampling.karras_schedule), ("normal", sampling.normal_schedule),
+                        ("sgm_uniform", sampling.sgm_uniform_schedule)):
+        assert np.array_equal(sampling.schedule(kind, alphas, 7), build(alphas, 7))
+
+
+def test_euler_against_its_formula():
+    torch.manual_seed(2)
+    clean, eps = torch.randn(1, 4, 2, 2), torch.randn(1, 4, 2, 2)
+    state = sampling.SamplerState()
+    # A model that knows the clean image is led to it plus the next level of the same noise.
+    x = sampling.step("euler", clean + 8.0 * eps, clean, 8.0, 3.0, state)
+    assert torch.allclose(x, clean + 3.0 * eps, atol=1e-5)
+    # Any estimate: x + (x - estimate) / sigma x (next - sigma).
+    other = torch.randn(1, 4, 2, 2)
+    assert torch.allclose(sampling.step("euler", x, other, 3.0, 1.0, state), x + (x - other) / 3.0 * (1.0 - 3.0),
+                          atol=1e-6)
+    assert torch.allclose(sampling.step("euler", x, other, 3.0, 0.0, state), other, atol=1e-6)
+    assert state.prev_denoised is None            # it keeps nothing between two steps
+
+
 def test_what_is_not_ported_yet_is_refused_by_name():
-    with pytest.raises(BadInput, match="euler_a"):
-        sampling.check_names("euler_a", "karras")
-    with pytest.raises(BadInput, match="sgm_uniform"):
-        sampling.check_names("dpmpp_2m", "sgm_uniform")
-    sampling.check_names("dpmpp_2m", "karras")
+    for sampler in ("euler_a", "lcm"):
+        with pytest.raises(BadInput, match=sampler):
+            sampling.check_names(sampler, "karras")
+        with pytest.raises(BadInput, match=sampler):
+            sampling.step(sampler, torch.zeros(1), torch.zeros(1), 2.0, 1.0, sampling.SamplerState())
+    with pytest.raises(BadInput, match="exponential"):
+        sampling.check_names("dpmpp_2m", "exponential")
+    with pytest.raises(BadInput, match="exponential"):
+        sampling.schedule("exponential", sampling.alphas_cumprod(), 4)
+    for sampler in ("dpmpp_2m", "euler"):
+        for kind in ("karras", "normal", "sgm_uniform"):
+            sampling.check_names(sampler, kind)
+
+
+# ── The same numbers as the C++ ──────────────────────────────────────────────
+
+def parity() -> dict:
+    with open(os.path.join(os.path.dirname(__file__), "sampling_parity.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def close(mine, theirs) -> bool:
+    """To the rounding of two math libraries, added up over the steps: one
+    part in a hundred thousand, and as much of 1 for the values near 0 (the
+    C++ test's own measure, with what was measured beside it)."""
+    a, b = np.asarray(mine, dtype=np.float64), np.asarray(theirs, dtype=np.float64)
+    return a.shape == b.shape and bool(np.all(np.abs(a - b) <= 1e-5 * np.maximum(np.maximum(np.abs(a), np.abs(b)), 1.0)))
+
+
+def test_the_schedules_are_the_apps():
+    alphas = sampling.alphas_cumprod()
+    cases = parity()["schedules"]
+    assert {(c["schedule"], c["steps"]) for c in cases} == {(kind, steps) for kind in sampling.SCHEDULES
+                                                           for steps in (1, 4, 20, 30)}
+    for case in cases:
+        sigmas = sampling.schedule(case["schedule"], alphas, case["steps"])
+        assert close(sigmas, case["sigmas"]), case["schedule"]
+        # From the file's own levels: a level rounded another way is not what is tested here.
+        timesteps = [sampling.sigma_to_timestep(s, alphas) for s in case["sigmas"][:-1]]
+        assert timesteps == case["timesteps"], case["schedule"]
+        assert [sampling.sigma_to_timestep(float(s), alphas) for s in sigmas[:-1]] == case["timesteps"]
+
+
+def test_the_samplers_are_the_apps():
+    alphas = sampling.alphas_cumprod()
+    runs = parity()["runs"]
+    assert {r["sampler"] for r in runs} == set(sampling.SAMPLERS)
+    for run in runs:
+        sigmas = sampling.schedule(run["schedule"], alphas, len(run["after"]))
+        assert close(sigmas, run["sigmas"])
+        x = torch.tensor(run["x"], dtype=torch.float32)
+        state = sampling.SamplerState()
+        for index, (denoised, after) in enumerate(zip(run["denoised"], run["after"], strict=True)):
+            x = sampling.step(run["sampler"], x, torch.tensor(denoised, dtype=torch.float32),
+                              float(sigmas[index]), float(sigmas[index + 1]), state)
+            assert close(x.numpy(), after), (run["sampler"], run["schedule"], index)

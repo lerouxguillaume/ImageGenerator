@@ -25,9 +25,10 @@ std::string whyNotYet(const GenerationParams& params) {
     if (params.hires.enabled) return notYet("The hires pass (\"Sharpen during the run\") is");
     if (params.control.enabled()) return notYet("A ControlNet is");
     if (!params.regions.empty()) return notYet("Regions are");
-    if (params.sampler != Sampler::DpmPp2M || params.schedule != NoiseSchedule::Karras)
-        return notYet("The sampler " + sd::samplerLabel(params.sampler, params.schedule) + " is")
-               + " It runs DPM++ 2M with the Karras schedule.";
+    // The two that draw noise at each step: the engine takes no such noise yet.
+    if (params.sampler == Sampler::EulerA || params.sampler == Sampler::Lcm)
+        return notYet(std::string("The sampler ") + sd::samplerName(params.sampler) + " is")
+               + " It runs DPM++ 2M and Euler, with every schedule.";
     if (!params.debug.latentPath.empty() || !params.debug.condPath.empty())
         return notYet("A debug dump of the latent or of the text is");
     return {};

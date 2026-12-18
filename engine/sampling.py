@@ -1,11 +1,14 @@
 """The noise levels of a run and the sampler that goes down them: the app's
 own (src/sampling/SdScheduler.cpp, SdSampler.cpp), ported line for line, never
-a diffusers scheduler. The scalars are computed in float32 as the C++ does, so
-that a schedule is the same to the last bit but for the math library's own
-rounding of pow, log and sqrt. torch is used for the latents only.
+a diffusers scheduler. The scalars are computed in float32 as the C++ does;
+what is left between the two is the math libraries' own rounding of pow, log,
+exp and sqrt (6 parts in ten million on a Karras level, measured). torch is
+used for the latents only.
 
-Ported so far: DPM++ 2M and the Karras schedule. The others come with the
-parity tests against the C++ (roadmap_engine.md, step 4).
+Ported so far: the three schedules, DPM++ 2M and Euler. Euler a and LCM, which
+draw noise at each step, come next (roadmap_engine.md, step 4). Both sides are
+held to one file of fixed cases, tests/engine/sampling_parity.json: this file
+by test_sampling.py, the C++ by the domain tests.
 """
 from __future__ import annotations
 
@@ -27,8 +30,8 @@ TRAIN_STEPS = 1000
 BETA_START = 0.00085
 BETA_END = 0.012
 
-SAMPLERS = ("dpmpp_2m",)
-SCHEDULES = ("karras",)
+SAMPLERS = ("dpmpp_2m", "euler")
+SCHEDULES = ("karras", "normal", "sgm_uniform")
 
 
 def check_names(sampler: str, schedule: str) -> None:
@@ -68,9 +71,53 @@ def karras_schedule(alphas: np.ndarray, steps: int) -> np.ndarray:
     return sigmas
 
 
+def sigma_at_timestep(alphas: np.ndarray, t: np.float32) -> np.float32:
+    """sigmaAtTimestep(): the level of a training timestep that may fall
+    between two of them, interpolated on the logarithm."""
+    def log_sigma(i: int) -> np.float32:
+        ab = alphas[i]
+        return f32(0.5) * np.log((f32(1.0) - ab) / ab)
+
+    count = len(alphas)
+    lo = min(max(int(np.floor(t)), 0), count - 1)
+    hi = min(lo + 1, count - 1)
+    w = min(max(t - f32(lo), f32(0.0)), f32(1.0))
+    return np.exp((f32(1.0) - w) * log_sigma(lo) + w * log_sigma(hi))
+
+
+def normal_schedule(alphas: np.ndarray, steps: int) -> np.ndarray:
+    """buildNormalSchedule(): evenly spaced timesteps from the last to the
+    first; one step is the last timestep."""
+    last = f32(len(alphas) - 1)
+    steps = max(steps, 1)
+    sigmas = np.zeros(steps + 1, dtype=f32)
+    for s in range(steps):
+        ramp = f32(s) / f32(steps - 1) if steps > 1 else f32(0.0)
+        sigmas[s] = sigma_at_timestep(alphas, last * (f32(1.0) - ramp))
+    return sigmas
+
+
+def sgm_uniform_schedule(alphas: np.ndarray, steps: int) -> np.ndarray:
+    """buildSgmUniformSchedule(): the timesteps of steps + 1 even marks from
+    the last to the first, the first timestep itself left out: 4 steps are
+    999, 749.25, 499.5, 249.75."""
+    last = f32(len(alphas) - 1)
+    steps = max(steps, 1)
+    sigmas = np.zeros(steps + 1, dtype=f32)
+    for s in range(steps):
+        sigmas[s] = sigma_at_timestep(alphas, last * (f32(1.0) - f32(s) / f32(steps)))
+    return sigmas
+
+
 def schedule(kind: str, alphas: np.ndarray, steps: int) -> np.ndarray:
-    check_names(SAMPLERS[0], kind)
-    return karras_schedule(alphas, steps)
+    """buildSchedule()."""
+    if kind == "karras":
+        return karras_schedule(alphas, steps)
+    if kind == "normal":
+        return normal_schedule(alphas, steps)
+    if kind == "sgm_uniform":
+        return sgm_uniform_schedule(alphas, steps)
+    raise BadInput(f"The schedule \"{kind}\" is not built in the engine yet.")
 
 
 def sigma_to_timestep(sigma: float, alphas: np.ndarray) -> int:
@@ -119,7 +166,19 @@ def dpmpp_2m_step(x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_n
     return moved
 
 
+def euler_step(x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_next: float) -> torch.Tensor:
+    """stepToward(): the direction from the clean estimate to x, followed
+    down to `sigma_next`."""
+    sig = f32(sigma)
+    dt = f32(sigma_next) - sig
+    return x + (x - denoised) / float(sig) * float(dt)
+
+
 def step(sampler: str, x: torch.Tensor, denoised: torch.Tensor, sigma: float, sigma_next: float,
          state: SamplerState) -> torch.Tensor:
-    check_names(sampler, SCHEDULES[0])
-    return dpmpp_2m_step(x, denoised, sigma, sigma_next, state)
+    """samplerStep()."""
+    if sampler == "dpmpp_2m":
+        return dpmpp_2m_step(x, denoised, sigma, sigma_next, state)
+    if sampler == "euler":
+        return euler_step(x, denoised, sigma, sigma_next)
+    raise BadInput(f"The sampler \"{sampler}\" is not built in the engine yet.")

@@ -8,6 +8,8 @@
 #include "size/RunPlan.hpp"
 #include "preview/LatentPreview.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -529,4 +531,109 @@ void testScheduler() {
             if (i > 0) CHECK(sig[i] < sig[i - 1]);   // strictly decreasing
         }
     }
+}
+
+// ── The same numbers in C++ and in the engine's Python ───────────────────────
+// The engine has its own port of the schedules and the samplers
+// (engine/sampling.py). Both are held to one file of fixed cases,
+// tests/engine/sampling_parity.json: this test checks the C++ against it,
+// tests/engine/test_sampling.py the Python. The file is written from the C++
+// (`domain_tests models sampling --debug-write-parity`), after a change of a
+// schedule or a sampler that is wanted. The samplers that draw noise are not
+// in it until the engine has them.
+namespace {
+
+using nlohmann::json;
+
+// Fixed values with no pattern a step could hide behind: no random number,
+// the same on every computer.
+std::vector<float> parityValues(int count, int salt) {
+    std::vector<float> out(static_cast<std::size_t>(count));
+    for (std::size_t i = 0; i < out.size(); ++i)
+        out[i] = static_cast<float>(static_cast<int>((i * 37 + static_cast<std::size_t>(salt) * 101) % 199) - 99) / 64.0f;
+    return out;
+}
+
+json parityCases() {
+    const auto ab = sd::buildAlphasCumprod(1000, 0.00085f, 0.012f);
+    json schedules = json::array();
+    for (const NoiseSchedule kind : sd::kSchedules)
+        for (const int steps : {1, 4, 20, 30}) {
+            const std::vector<float> sigmas = sd::buildSchedule(kind, ab, steps);
+            std::vector<int> timesteps;
+            for (std::size_t i = 0; i + 1 < sigmas.size(); ++i) timesteps.push_back(sd::sigmaToTimestep(sigmas[i], ab));
+            schedules.push_back({{"schedule", sd::scheduleId(kind)}, {"steps", steps}, {"sigmas", sigmas},
+                                 {"timesteps", timesteps}});
+        }
+    // Five steps of each sampler down a schedule's own levels, the estimate
+    // of each step given; what x is after each.
+    json runs = json::array();
+    const std::function<float()> noNoise = [] { return 0.0f; };
+    for (const Sampler sampler : {Sampler::DpmPp2M, Sampler::Euler})
+        for (const NoiseSchedule kind : {NoiseSchedule::Karras, NoiseSchedule::SgmUniform}) {
+            const std::vector<float> sigmas = sd::buildSchedule(kind, ab, 5);
+            std::vector<float>       x      = parityValues(8, 0);
+            for (float& v : x) v *= sigmas[0];
+            json estimates = json::array(), after = json::array();
+            const json start = x;
+            sd::SamplerState state;
+            for (int step = 0; step < 5; ++step) {
+                const std::vector<float> denoised = parityValues(8, step + 1);
+                const auto               at       = static_cast<std::size_t>(step);
+                sd::samplerStep(sampler, x, denoised, sigmas[at], sigmas[at + 1], state, noNoise);
+                estimates.push_back(denoised);
+                after.push_back(x);
+            }
+            runs.push_back({{"sampler", sd::samplerId(sampler)}, {"schedule", sd::scheduleId(kind)},
+                            {"sigmas", sigmas}, {"x", start}, {"denoised", estimates}, {"after", after}});
+        }
+    return {{"about", "Fixed cases of the schedules and the samplers, written from the C++ by "
+                      "`domain_tests models sampling --debug-write-parity`; never edited by hand."},
+            {"schedules", schedules}, {"runs", runs}};
+}
+
+// The two math libraries (and a compiler that joins a multiply and an add)
+// round differently, and five steps add their roundings up: one part in a
+// hundred thousand, and as much of 1 for the values near 0. Measured between
+// this C++ (glibc) and the Python port on 2026-12-18: 6 parts in ten million
+// on a Karras level (pow), 1.4 in a million on a latent after three steps of
+// DPM++ 2M. A wrong coefficient is a hundredth or more.
+bool parityClose(const json& a, const json& b) {
+    if (a.is_array()) {
+        if (!b.is_array() || a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            if (!parityClose(a[i], b[i])) return false;
+        return true;
+    }
+    if (a.is_number_float() || b.is_number_float()) {
+        const double x = a.get<double>(), y = b.get<double>();
+        return std::abs(x - y) <= 1e-5 * std::max({std::abs(x), std::abs(y), 1.0});
+    }
+    return a == b;
+}
+
+} // namespace
+
+void testSamplingParity() {
+    const fs::path file  = fs::path(ENGINE_SOURCE_DIR) / "tests" / "engine" / "sampling_parity.json";
+    const json     cases = parityCases();
+    if (g_writeParity) {
+        std::ofstream(file, std::ios::binary) << cases.dump(1) << "\n";
+        std::cout << "written: " << file.string() << "\n";
+        return;
+    }
+    std::ifstream in(file, std::ios::binary);
+    CHECK(in.good());
+    if (!in.good()) return;
+    const json kept = json::parse(in, nullptr, false);
+    CHECK(kept.is_object() && kept.contains("schedules") && kept.contains("runs"));
+    if (!kept.is_object()) return;
+    // The levels and the latents to the rounding; the timesteps and the names as they are.
+    CHECK(kept["schedules"].size() == cases["schedules"].size() && kept["runs"].size() == cases["runs"].size());
+    for (const char* part : {"schedules", "runs"})
+        for (std::size_t i = 0; i < std::min(kept[part].size(), cases[part].size()); ++i) {
+            const bool same = parityClose(kept[part][i], cases[part][i]);
+            if (!same) std::cerr << "  " << part << " " << i << ": " << cases[part][i].value("schedule", "") << "\n";
+            CHECK(same);
+        }
 }

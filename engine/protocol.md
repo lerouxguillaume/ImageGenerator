@@ -116,7 +116,8 @@ The job comes with everything decided; the engine reads no setting. It loads the
 job's model first, as `load` does.
 
 - `width`, `height`: of the image, in pixels, multiples of 8.
-- `sampler`, `schedule`: the app's ids. **Built so far: `dpmpp_2m` and `karras`.**
+- `sampler`, `schedule`: the app's ids. **Built so far: `dpmpp_2m` and `euler`, with
+  `karras`, `normal` and `sgm_uniform`.**
   The noise levels and the sampler are the app's own, ported (`engine/sampling.py`).
 - `guidance`, `negative_guidance`: the two scales of the blend
   `negative x (1 - negative_guidance) + guidance x prompt`; equal, it is the usual

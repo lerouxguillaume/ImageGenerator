@@ -9,6 +9,7 @@
 #include "engine/EngineMessages.hpp"
 #include "engine/EngineStatus.hpp"
 #include "platform/Subprocess.hpp"
+#include "sampling/SdSampler.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -224,8 +225,17 @@ void testEngineJob(const fs::path& tmp) {
     { GenerationParams p; p.hires.enabled = true; CHECK(refused(p, "hires")); }
     { GenerationParams p; p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
     { GenerationParams p; p.regions.push_back({0.0f, 0.0f, 0.5f, 1.0f, "a cat"}); CHECK(refused(p, "Regions")); }
-    { GenerationParams p; p.sampler = Sampler::Euler; CHECK(refused(p, "Euler")); }
-    { GenerationParams p; p.schedule = NoiseSchedule::Normal; CHECK(refused(p, "sampler")); }
+    // The samplers that draw noise at each step, whatever the schedule.
+    { GenerationParams p; p.sampler = Sampler::EulerA; CHECK(refused(p, "Euler a")); }
+    { GenerationParams p; p.sampler = Sampler::Lcm; p.schedule = NoiseSchedule::SgmUniform; CHECK(refused(p, "LCM")); }
+    // DPM++ 2M and Euler with each schedule are made.
+    for (const Sampler sampler : {Sampler::DpmPp2M, Sampler::Euler})
+        for (const NoiseSchedule schedule : sd::kSchedules) {
+            GenerationParams p;
+            p.sampler  = sampler;
+            p.schedule = schedule;
+            CHECK(whyNotYet(p).empty());
+        }
     { GenerationParams p; p.debug.latentPath = "l.npy"; CHECK(refused(p, "debug")); }
     // What it does make: every setting of a plain run.
     {

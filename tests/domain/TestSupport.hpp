@@ -18,6 +18,9 @@ namespace fs = std::filesystem;
 // One count for the whole run (inline: the same variables in every file).
 inline int g_failed = 0;
 inline int g_checks = 0;
+// `--debug-write-parity` (main.cpp): the file of fixed cases the engine's
+// Python port is held to is written from the C++ and not checked against it.
+inline bool g_writeParity = false;
 
 #define CHECK(cond)                                                              \
     do {                                                                         \
@@ -116,6 +119,7 @@ void testEditSession(const fs::path& tmp);
 void testToolbox(const fs::path& tmp);
 void testNoise();
 void testScheduler();
+void testSamplingParity();
 void testSafetensors(const fs::path& tmp);
 void testLoraCatalog(const fs::path& tmp);
 void testLoraPicks();

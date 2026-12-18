@@ -367,8 +367,22 @@ was still estimated is measured at the step it decides, on the engine's own code
    Clip skip is not in this step (Guillaume, 2026-12-18): the app has none, both
    paths read the layer before the last one; as a setting it is a new feature
    (`ideas.md`, "Other features mentioned").
-   Left: the schedules and the samplers that draw no noise; the samplers that do,
-   with their noise streams; the parity checks on the card.
+   **The schedules and Euler, built on 2026-12-18**: Normal and SGM uniform and the
+   Euler step, ported as Karras and DPM++ 2M were (`engine/sampling.py`); the app
+   refuses only Euler a and LCM (`engine::whyNotYet`). The parity of the two sides
+   is one file of fixed cases, `tests/engine/sampling_parity.json` (the three
+   schedules at 1, 4, 20 and 30 steps with the timestep of each level; five steps
+   of each sampler down two schedules), written from the C++ (`domain_tests models
+   sampling --debug-write-parity`) and checked by `domain.sampling` and by
+   `test_sampling.py`. The timesteps are equal; the levels and the latents agree
+   to one part in a hundred thousand, the measure of the tests: 6 parts in ten
+   million on a Karras level (numpy's `pow` against glibc's), 1.4 in a million on
+   a latent after three steps of DPM++ 2M, the roundings of the steps added up. So
+   the port is not "to the last bit". Owed for a day the card is free: an image of
+   each new pair on SD 1.5 and SDXL against the ONNX path's, SGM uniform on the
+   Lightning model among them.
+   Left: Euler a and LCM, with their noise streams (and their cases in the parity
+   file); the parity checks on the card.
 5. **LoRAs** (several, each with its strength, fused; a change of strength unfuses
    from a kept copy or loads again, never fuses on top), **img2img**, **hires** (latent,
    pixel, upscaler), the **upscalers** (the Upscale action too), the **latent preview**.

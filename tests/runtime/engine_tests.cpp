@@ -192,7 +192,7 @@ void testEngineRun(const Given& in) {
         { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
         { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
-        { GenerationParams p = smallRun(1); p.sampler = Sampler::Euler; CHECK(refused(p, "Euler")); }
+        { GenerationParams p = smallRun(1); p.sampler = Sampler::EulerA; CHECK(refused(p, "Euler a")); }
         // A run on an image in memory (the faces fixed, an image sharpened).
         {
             GenerationParams p = smallRun(1);
