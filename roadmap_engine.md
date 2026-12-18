@@ -270,14 +270,35 @@ was still estimated is measured at the step it decides, on the engine's own code
      run filled a 12 GB card (3.5 s a step, a decode of 43 s).
    - At rest the engine takes 822 MB of RAM and 180 MB of the card; after a release
      it keeps about 240 MB of the card and does not give its RAM back.
-   Left of C, for step 3 or a day the card is free:
-   - the time of a step against the ONNX path (the bare SD 1.5 UNet call took 75 ms
-     that day, 44 in the benchmark of 2026-12-14), and `engine::Times`, which keep
-     their starting values;
-   - what the crossing of SDXL's text encoders costs at each run (30 s the first
-     time, with the first read of their files in it; not read for a second run of
-     the same engine), and with it whether the encoded text is kept between runs;
-   - the card's memory at a large SDXL size; SDXL's VAE and text encoders in fp16;
+   Measured on 2026-12-18 with the card free (about 200 MB held and 6 to 40% busy by
+   another program before each run), from `generate`, the second image of two, the
+   same prompt, seed and settings both ways:
+   - SD 1.5, 512 x 512, 20 steps, guidance 7: 49 ms a step and a decode of 70 ms
+     through the engine, 87 ms and 145 ms through ONNX; the engine took 2.9 GB of the
+     card (3.1 GB read from outside), ONNX 4.6 GB. The whole command: 17 s against
+     10 s (the engine ready in 5 s, the model loaded in 6.7 s against 4 s).
+   - SDXL, 1024 x 1024, 8 steps, guidance 2: 252 ms a step and a decode of 0.3 s
+     through the engine, 388 ms and 0.4 s through ONNX; the engine's tensors took
+     8.4 GB and the card read 10.4 GB from outside (ONNX: 11.3 GB). The whole
+     command, the files in the disk cache: 17 s against 15 s.
+   - The first image of an engine run is slower than the next ones (93 ms a step for
+     49 on SD 1.5, 340 to 386 for 252 on SDXL).
+   - The crossing of SDXL's text encoders costs 2.5 to 3.1 s at each run once their
+     files are in the disk cache (ONNX encodes in 0.1 s); the first run after the
+     files left the cache took 13.8 s for it and 18.5 s for the load, 42 s in all.
+   - SDXL at 1216 x 1216, the largest a first pass is given (1536 asked for is run at
+     1216; larger is hires, which the engine does not make yet): 391 ms a step, a
+     decode of 0.5 s, 8.6 GB of tensors, and the card read full from outside
+     (11.9 GB, "0 MB free" in the engine's line) with no slowdown: what torch keeps
+     for itself, not what the run needs.
+   - `engine::Times` keep their starting values: ready came in 3 to 5 s, and nothing
+     measured here asks for another.
+   Left of C:
+   - whether the encoded text is kept between two runs of one engine (`generate` is
+     one engine per command: seen from the window, point D), and with it whether 3 s
+     of crossing at each run is accepted;
+   - the card's memory at a size above 1216, with hires (step 4); SDXL's VAE and text
+     encoders in fp16;
    - SD 1.5 at 512 x 768, seed 42: the engine's image and the ONNX path's are the
      same composition and differ in details (mean 7 of 255): step 4's parity tests;
    - no image forms in the window during a run (the engine sends no latent yet);
