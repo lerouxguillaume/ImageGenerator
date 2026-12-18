@@ -385,7 +385,6 @@ set(WINDOW_QML
     PromptPanel.qml
     PushButton.qml
     QuestionCard.qml
-    Screen.qml
     ScrollMark.qml
     SelectionBar.qml
     SegmentedControl.qml

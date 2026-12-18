@@ -15,7 +15,7 @@ three things by reading the files:
 
   deploy_qt_windows.py EXE QML_SOURCE_DIR WINDOWS_KIT HOST_KIT OUT_DIR
 
-OUT_DIR is made anew and gets the program too (tools/qt_probe), unless it is
+OUT_DIR is made anew and gets the program too, unless it is
 the program's own folder (the app: build-windows/), which is then completed in
 place: qml/ and plugins/ are made again, and a DLL that is there stays.
 """

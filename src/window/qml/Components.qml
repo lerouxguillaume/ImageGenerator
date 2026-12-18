@@ -168,12 +168,6 @@ Window {
                     hex: "2040c0"
                     onPicked: (chosen) => hex = chosen
                 }
-                Heading { text: "Screen not built yet: its title" }
-                Screen {
-                    width: Theme.panelWidth
-                    height: Theme.controlHero + Theme.space24
-                    title: "Library"
-                }
             }
             Column {
                 spacing: Theme.space16
