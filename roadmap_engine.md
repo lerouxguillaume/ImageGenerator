@@ -199,7 +199,7 @@ Every file of `src/sd/ort`, `src/sd/core` and `src/sampling`, and what becomes o
 | `sd/ort/ControlImage`, `PoseDetector`, `DepthDetector`, `SmallModel` | C++, on ONNX Runtime, on the CPU (step 6) |
 | `sd/ort/ModelManager`, `SdLoader`, `LoraInjector`, `LoadStopped`, `InputDtypes`, `OrtFeed`, `OrtFailureError`, `SdUtils`, `SdTypes`, `SdTiming` | go (their part for the detectors kept where `SmallModel` needs it) |
 | `sd/core/SdNoise`, `GenerationParams`, `RecordParams`, `DetailRequest`, `LoraEntry`, `TextReuse`, `SdModelConfig` | C++ |
-| `sd/core/LoraParser`, `LoraMath`, `SdLoraMatch`, `SdSafetensors` | Python: the LoRA's read and fuse are our own rules ported, not PEFT's (Guillaume, 2026-12-19; step 5 has the measure) |
+| `sd/core/LoraParser`, `LoraMath`, `SdLoraMatch`, `SdSafetensors` | go: a LoRA is read and applied by diffusers with PEFT (Guillaume, 2026-12-19; step 5 has the measure and the story) |
 | `sd/core/OnnxControlInputs`, `OnnxTextLength`, `OnnxIndex`, `OnnxParser`, `ProtoWire`, `SdOnnxPatcher`, `ExecutionPlan`, `OrtFailure`, `ParallelFor` | go |
 | `sampling/SdSampler`, `SdScheduler` | Python, checked against the C++ one first; the names and ids (`samplerLabel`, `scheduleFromId`) stay C++ |
 
@@ -461,16 +461,26 @@ was still estimated is measured at the step it decides, on the engine's own code
      0.48 s on SDXL. It costs the computer's memory: 5 GB for SDXL's UNet (the
      measure's process, which also kept the two text encoders, peaked at 12.8 GB
      with 3.4 GiB left available; 3.8 GB on SD 1.5).
-   **Decided (Guillaume, 2026-12-19): our parser stays.** The read and the fuse are
-   our own rules ported to Python, straight into the weights, as the samplers were:
-   PEFT refuses a file ours has a branch for, is one more package, and spends its
-   time building adapters a fused model has no use for. Not measured: our port's
-   time; several LoRAs fused together; a strength other than 1; the fused model's
-   image against the ONNX path's.
+   **Decided (Guillaume, 2026-12-19): the library.** A LoRA is read and applied by
+   diffusers with PEFT, the tools as they are, and not by code of ours: one file of
+   the 27 is then refused, which is accepted. The decision came after a first build
+   the other way: "our parser stays" was first written here, on an "agreed" that
+   was read as that choice, and the LoRAs were built and committed with our own
+   reading and fuse (`c0dc5a8`, the two paragraphs below "Cut in points"); its
+   reasons did not hold up (as built it is slower than the library, 10.4 s against
+   2 to 3 on SDXL). What changes: PEFT in the app's packages; `engine/lora.py`'s
+   reading and maths and `tests/engine/lora_parity.json` replaced by the library's
+   calls; the job's `loras`, the stage, the app's side and the tests of what a run
+   does stay. To measure first, on the card: a step with the LoRA left beside the
+   model (not fused: taking it off or changing its strength is then exact and at
+   once, each step costs more) against fused (the library's unfuse is not exact,
+   above, so the originals are then read back from the model's file). To refuse
+   ourselves: a DoRA file, of which diffusers drops a part with a line in its log.
    **Cut in points (Guillaume, 2026-12-19)**: the LoRAs; LCM on a model made for it
    (step 4's last check, with the LCM LoRA); img2img; hires, latent then pixel; the
    upscalers; the latent preview.
-   **The LoRAs, built on 2026-12-19** (`engine/lora.py`): a file's layers read and
+   **The LoRAs, built on 2026-12-19 with our own code** (`engine/lora.py`, `c0dc5a8`;
+   to be replaced by the library, above): a file's layers read and
    named as `LoraParser.cpp` does, the change of a weight as `LoraMath.cpp` and the
    injector's alpha rule give it, matched to the model's own layer names (no search
    by suffix: `SdLoraMatch` has nothing to port). A fused weight is its original
@@ -484,9 +494,37 @@ was still estimated is measured at the step it decides, on the engine's own code
    change. The job has `loras` (protocol 2) and a stage, `applying_loras`, shown as
    the model's load. The two sides are held to `tests/engine/lora_parity.json`,
    written from the C++ (`domain_tests models lora --debug-write-parity`).
-   Owed on the card: the images against the ONNX path's (one LoRA on SD 1.5 and on
-   SDXL, two together, a strength of 0.5, `Warrior_Couture`, a LoRA taken off and
-   the first image again), the fuse's time and the memory the kept originals take.
+   **Checked on the card on 2026-12-19** (`build-cuda` at `c0dc5a8`, the card at 279
+   to 314 MiB before each run; `generate --no-config --no-boosters`, seed 42, DPM++
+   2M, Karras; hassaku at 512 x 768, 20 steps, guidance 7; DreamShaper XL Lightning
+   at 1024 x 1024, 6 steps, guidance 2). The engine's image against the ONNX
+   path's, the mean difference of 255, without the LoRA and with it, and what the
+   LoRA itself moves on each path:
+   - SD 1.5, goblin at 1: 0.5 and 7.1 (49 and 48); at 0.5: 8.2 (33 and 32 from
+     strength 1); `Warrior_Couture`: 18.4 (72 and 72). SDXL, JesscaTG: 2.9 and 11.2
+     (47 and 47). The same picture to the eye, small things apart (an arm, a cloth;
+     the figure's pose for `Warrior_Couture`).
+   - With a LoRA the two paths agree less closely than without. What says the LoRA
+     is applied the same: goblin's fused weights are the ones diffusers with PEFT
+     gives, the same 192 and 66 changed, no difference at all (the processor, fp32);
+     with its text layers fused the two paths' encoded texts agree as without
+     (0.0004 against 0.0003, the LoRA moving the text by 0.24); and these images
+     are easily moved: a strength of 1.001 for 1 moves the engine's by 0.3 to 2.0
+     and the ONNX path's by 2.1 to 6.5. Both paths take every UNet layer of each
+     file; the ONNX path has no last layer of the text encoder, which neither reads.
+   - Not proven: the ONNX path's fused UNet weights against the engine's, number by
+     number; `Warrior_Couture`, which PEFT refuses, has the parity cases only (cut
+     by kind: 3.0 for its three-part layers, 4.2 for attention, 7.9 for text).
+   - The cost: on SD 1.5 a fuse is 0.8 to 2.1 s and the kept originals 0.8 to
+     2.0 GB; on SDXL JesscaTG changes 986 weights, nearly all the UNet and both
+     text encoders: 10.4 s and 6.9 GB kept (6.5 GiB of memory left available), the
+     run 38 s against the ONNX path's 30. Keeping only the changed weights saves
+     next to nothing there; where the 10 s go is not measured.
+   - Seen: no image for a LoRA cut from `Warrior_Couture` for the check, the VAE in
+     fp16 again (`backlog.md`).
+   Not run: two LoRAs together (`generate` takes one); a LoRA taken off and the
+   first image again (each `generate` is its own engine: the window). Both on the
+   toy model only.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against

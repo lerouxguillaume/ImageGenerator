@@ -50,6 +50,12 @@ Nothing open (QA pass 19 closed the last two).
   flag is also diffusers' default, so it is likely written for every checkpoint.
   fp32 costs SD 1.5 124 ms against 65 and 500 MB; SDXL 1.5 s against 285 ms, and a
   1536 decode no longer fits 12 GB. No SDXL image failed (18 made).
+  A second case (2026-12-19, `build-cuda` at `c0dc5a8`): the same model, DPM++ 2M,
+  Karras, seed 42, 512 x 768, 20 steps, guidance 7, prompt "a goblin girl standing
+  in a forest, green skin, pointy ears, detailed illustration", with a LoRA cut for
+  a check from `Warrior_Couture.safetensors` (its 36 projection and shortcut layers
+  only, strength 1; not a file of the user's). The ONNX path makes that image.
+  One of 13 SD 1.5 images of the engine that day; none of 2 on SDXL.
   Not known: the latent's values at the failure and where in the decoder the
   overflow starts; whether fp32 decodes it (not run); which precision the ONNX
   path's decoder runs in for this model; what the SDXL folder's flag says.
