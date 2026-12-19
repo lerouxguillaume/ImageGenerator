@@ -88,19 +88,25 @@ def write_source(path: str, width: int, height: int, seed: int) -> str:
     return path
 
 
-def hires(mode: str, width: int, height: int, base=(64, 64), steps: int = 4, start_step: int = 2) -> dict:
+def hires(mode: str, width: int, height: int, base=(64, 64), steps: int = 4, start_step: int = 2,
+          upscaler: str = "", scale: int = 2, tile: int = 48, overlap: int = 8) -> dict:
     """The second pass of a job, as the app plans it: the first pass's result
     resized by one factor to cover width x height, what is over cut half on
-    each side. In latent cells for the latent mode, in pixels for the other."""
+    each side. In latent cells for the latent mode, in pixels for the others;
+    with an `upscaler` (the mode "upscaler"), its result is what is resized."""
     unit = 8 if mode == "latent" else 1
-    from_w, from_h, to_w, to_h = base[0] // unit, base[1] // unit, width // unit, height // unit
+    grown = scale if mode == "upscaler" else 1
+    from_w, from_h, to_w, to_h = base[0] * grown // unit, base[1] * grown // unit, width // unit, height // unit
     resize_w, resize_h = to_w, to_h
     if to_w * from_h >= to_h * from_w:
         resize_h = -(-from_h * to_w // from_w)
     else:
         resize_w = -(-from_w * to_h // from_h)
-    return {"mode": mode, "width": width, "height": height, "resize_width": resize_w, "resize_height": resize_h,
-            "left": (resize_w - to_w) // 2, "top": (resize_h - to_h) // 2, "steps": steps, "start_step": start_step}
+    out = {"mode": mode, "width": width, "height": height, "resize_width": resize_w, "resize_height": resize_h,
+           "left": (resize_w - to_w) // 2, "top": (resize_h - to_h) // 2, "steps": steps, "start_step": start_step}
+    if mode == "upscaler":
+        out["upscaler"] = tile_plan(upscaler, base[0], base[1], scale, tile, overlap)
+    return out
 
 
 def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: int = 64, height: int = 64,
@@ -152,16 +158,21 @@ def tile_starts(length: int, tile: int, overlap: int) -> list[int]:
     return [*range(0, length - tile, step), length - tile]
 
 
+def tile_plan(model: str, width: int, height: int, scale: int, tile: int, overlap: int) -> dict:
+    """An upscaler over an image of width x height, as the app plans it."""
+    count = min(max(overlap * scale, 0), tile * scale // 2)
+    return {"model": model, "scale": scale, "tile_width": min(tile, width), "tile_height": min(tile, height),
+            "xs": tile_starts(width, tile, overlap), "ys": tile_starts(height, tile, overlap),
+            "ramp": [(i + 1) / (count + 1) for i in range(count)], "on_cpu": False}
+
+
 def upscale(id: int, model: str, folder: str, *, width: int = 40, height: int = 24, scale: int = 2, tile: int = 16,
             overlap: int = 4, seed: int = 1, name: str = "up", **changes) -> dict:
     """An upscale request as the app plans one, its image written in `folder`."""
-    count = min(max(overlap * scale, 0), tile * scale // 2)
-    message = {"type": "upscale", "id": id, "model": model,
+    message = {"type": "upscale", "id": id,
                "input": write_source(os.path.join(folder, f"{name}_{id}.rgb"), width, height, seed),
                "width": width, "height": height, "output": os.path.join(folder, f"{name}_{id}.out.rgb"),
-               "scale": scale, "tile_width": min(tile, width), "tile_height": min(tile, height),
-               "xs": tile_starts(width, tile, overlap), "ys": tile_starts(height, tile, overlap),
-               "ramp": [(i + 1) / (count + 1) for i in range(count)], "on_cpu": False}
+               **tile_plan(model, width, height, scale, tile, overlap)}
     message.update(changes)
     return message
 

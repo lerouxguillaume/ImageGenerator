@@ -231,6 +231,28 @@ void testEngineRun(const Given& in) {
             CHECK(made && made->hires.enabled && made->hires.width == 384 && made->hires.height == 384
                   && made->hires.mode == (mode == UpscaleMode::Latent ? "latent" : "pixel"));
         }
+        // With an upscaler: the pass's size and steps, and the record names it.
+        {
+            GenerationParams twice = smallRun(9);
+            twice.hires.enabled       = true;
+            twice.hires.mode          = UpscaleMode::Upscaler;
+            twice.hires.scale         = 1.5f;
+            twice.hires.upscaler.id   = "fake_x4";
+            twice.hires.upscaler.path = (in.tmp / "hires_x4.safetensors").string();
+            twice.source              = gallery::GenerationSource{};
+            const fs::path file = in.tmp / "hires_upscaler.png";
+            // A file that is not there is said before the engine is asked.
+            const auto missing = failureOf(pipeline, model, "a cat", twice, file);
+            CHECK(missing && missing->kind == failure::Kind::Input
+                  && missing->userText.find("Upscaler model not found") != std::string::npos);
+            std::ofstream(twice.hires.upscaler.path, std::ios::binary) << "the fake engine reads no file";
+            jobs::Reported<int>             steps{0};
+            CHECK(pipeline.run({"a cat", "", file.string(), twice, model.string()}, {.progressStep = &steps}));
+            const cv::Mat img = pixels(file);
+            CHECK(img.cols == 384 && img.rows == 384 && allGrey(img) && steps.load() == twice.totalDenoiseSteps());
+            const auto made = gallery::readRecord(file);
+            CHECK(made && made->hires.enabled && made->hires.mode == "upscaler" && made->hires.upscaler == "fake_x4");
+        }
         // On an Edit the pass is not run, as on the ONNX path: the image keeps its size.
         {
             const fs::path source = in.tmp / "source_for_hires.png";
@@ -341,12 +363,6 @@ void testEngineRun(const Given& in) {
             const auto f = failureOf(pipeline, model, "a cat", p, in.tmp / "refused.png");
             CHECK(f && f->kind == failure::Kind::Input
                   && f->userText.find("Could not read the LoRA file") != std::string::npos);
-        }
-        {
-            GenerationParams p = smallRun(1);
-            p.hires.enabled = true;
-            p.hires.mode    = UpscaleMode::Upscaler;
-            CHECK(refused(p, "upscaler"));
         }
         { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }

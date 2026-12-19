@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **5** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **6** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -188,14 +188,20 @@ job's model first, as `load` does.
   `height` (multiples of 8), which is the size of the image written.
   - `mode`: `latent`, the latent itself is resized (bilinear); `pixel`, the image it
     decodes to is resized (bicubic, in fp32, kept in its range, never rounded to 8
-    bits) and read again by the VAE as an Edit's source is. A mode with an upscaler
-    is not built.
+    bits) and read again by the VAE as an Edit's source is; `upscaler`, that image
+    is first enlarged by an upscaler, whose result is then resized (by area when it is
+    larger than the pass, as it often is) and read again.
+  - `upscaler`, with the mode `upscaler` only: the fields of an `upscale` request's
+    plan (below: `model`, `scale`, `tile_width`, `tile_height`, `xs`, `ys`, `ramp`,
+    `on_cpu`), over the first pass's image. The upscaler is loaded beside the model
+    for each image's enlargement and let go after it; no `tile` message is sent.
+    One that cannot be used fails the job as it fails an `upscale`.
   - `resize_width`, `resize_height`, `left`, `top`: the enlargement, which the app
     decides, counted in what is enlarged (latent cells for `latent`, pixels for
-    `pixel`): resized to that size, of which the pass keeps its own from (`left`,
+    the others; with an upscaler, its result): resized to that size, of which the pass keeps its own from (`left`,
     `top`). A pass with the first one's shape keeps it all; another shape is covered
     and what is over is cut. Refused: a part kept outside the enlargement, an
-    enlargement smaller than the first pass.
+    enlargement smaller than the first pass (but an upscaler's result may be reduced).
   - `steps`, `start_step`: the pass's own noise levels, of the job's `schedule`, and
     where it starts down them, as an Edit starts: from the enlarged latent under the
     pass's starting noise at that level (at 0, from that noise alone).
@@ -211,8 +217,9 @@ only if the model's weights change for the job's LoRAs; `encoding_text`;
 `encoding_image`, only for an Edit),
 then for each image `stage` (`denoising`), a `step` after each step it runs (`steps`
 there is how many it runs, the second pass's with the first's, and `step` goes on
-through both), `stage` (`hires_denoising`, only with a second pass: its enlargement,
-then its steps), `stage`
+through both), `stage` (`hires_upscaling`, only with an upscaler: the first pass
+decoded and enlarged by it), `stage` (`hires_denoising`, only with a second pass: its
+enlargement, or what is left of it, then its steps), `stage`
 (`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
 written) and `skipped`.
 

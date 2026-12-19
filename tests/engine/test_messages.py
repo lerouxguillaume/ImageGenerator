@@ -79,7 +79,29 @@ def test_the_hires_pass_of_a_job():
     # the units of what is enlarged.
     wide = toy.hires("latent", 896, 640, base=(768, 512))
     assert (wide["resize_width"], wide["resize_height"], wide["left"], wide["top"]) == (120, 80, 4, 0)
-    refused(with_hires(mode="upscaler"), "does not know the hires mode \"upscaler\"")
+    refused(with_hires(mode="esrgan"), "does not know the hires mode \"esrgan\"")
+    # With an upscaler: its plan over the first pass's image, and its result
+    # (4 times here) reduced to the pass.
+    def with_upscaler(**changes) -> dict:
+        second = toy.hires("upscaler", 768, 1152, base=(512, 768), upscaler="/u/x4.safetensors", scale=4,
+                           tile=256, overlap=16) | changes
+        return a_job(hires=second, images=[{"seed": 42, "noise": "n", "output": "o", "hires_noise": "h"}])
+
+    upscaled = parse(with_upscaler()).hires
+    assert upscaled.mode == "upscaler" and (upscaled.resize_width, upscaled.resize_height) == (768, 1152)
+    assert upscaled.upscaler == messages.TilePlan("/u/x4.safetensors", 4, 256, 256, (0, 240, 256), (0, 240, 480, 512),
+                                                  tuple((i + 1) / 65 for i in range(64)), False)
+    assert job.hires.upscaler is None
+    without = with_upscaler()
+    del without["hires"]["upscaler"]
+    refused(without, "no \"upscaler\"")
+    refused(with_hires(upscaler=toy.tile_plan("u", 512, 768, 4, 256, 16)), "does not know \"upscaler\"")
+    broken = with_upscaler()
+    broken["hires"]["upscaler"]["xs"] = [0, 300]
+    refused(broken, "do not cover the image's 512 pixels")
+    broken = with_upscaler()
+    broken["hires"]["upscaler"]["denoise"] = 1
+    refused(broken, "does not know \"denoise\"")
     refused(with_hires(width=770), "not a size in eighths")
     refused(with_hires(start_step=4), "leaves no step of 4 to run")
     refused(with_hires(left=1), "outside its enlargement")
@@ -104,11 +126,12 @@ def an_upscale(**changes) -> dict:
 def test_an_upscale():
     request = parse(an_upscale())
     assert isinstance(request, messages.Upscale)
-    assert (request.model, request.width, request.height, request.scale) == ("/u/x.safetensors", 40, 24, 2)
-    assert request.xs == (0, 12, 24) and request.ys == (0, 8) and request.ramp == (0.2, 0.4, 0.6, 0.8)
-    assert request.on_cpu is False and parse(an_upscale(on_cpu=True)).on_cpu is True
+    plan = request.plan
+    assert (plan.model, request.width, request.height, plan.scale) == ("/u/x.safetensors", 40, 24, 2)
+    assert plan.xs == (0, 12, 24) and plan.ys == (0, 8) and plan.ramp == (0.2, 0.4, 0.6, 0.8)
+    assert plan.on_cpu is False and parse(an_upscale(on_cpu=True)).plan.on_cpu is True
     # An image smaller than a tile is one tile of its own size, with no ramp to meet.
-    small = parse(an_upscale(width=10, height=6, tile_width=10, tile_height=6, xs=[0], ys=[0]))
+    small = parse(an_upscale(width=10, height=6, tile_width=10, tile_height=6, xs=[0], ys=[0])).plan
     assert (small.tile_width, small.tile_height) == (10, 6)
     # The tiles cover the image, each inside it: a pixel no tile reads would have no weight.
     for xs in ([0, 12], [0, 20, 24], [4, 12, 24], [0, 12, 30], []):

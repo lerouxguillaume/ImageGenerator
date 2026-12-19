@@ -241,11 +241,11 @@ void testEngineJob(const fs::path& tmp) {
     { GenerationParams p; p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskGrey = {255}; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.extend.left = 64; CHECK(refused(p, "Extending")); }
-    // A second pass at a larger size is the engine's, the latent enlarged or
-    // the image; with an upscaler it is not built.
+    // A second pass at a larger size is the engine's: the latent enlarged, the
+    // image, or the image by an upscaler.
     { GenerationParams p; p.hires.enabled = true; CHECK(whyNotYet(p).empty()); }
     { GenerationParams p; p.hires.enabled = true; p.hires.mode = UpscaleMode::Latent; CHECK(whyNotYet(p).empty()); }
-    { GenerationParams p; p.hires.enabled = true; p.hires.mode = UpscaleMode::Upscaler; CHECK(refused(p, "upscaler")); }
+    { GenerationParams p; p.hires.enabled = true; p.hires.mode = UpscaleMode::Upscaler; CHECK(whyNotYet(p).empty()); }
     // An upscaler chosen for a pass that is not asked refuses nothing.
     { GenerationParams p; p.hires.mode = UpscaleMode::Upscaler; CHECK(whyNotYet(p).empty()); }
     { GenerationParams p; p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
@@ -378,8 +378,10 @@ void testEngineJob(const fs::path& tmp) {
         info.scale   = 4;
         info.tile    = 256;
         info.overlap = 16;
-        const UpscaleRequest plan = upscaleOf(info, 600, 200, false);
-        CHECK(plan.model == info.path && plan.width == 600 && plan.height == 200 && plan.scale == 4 && !plan.onCpu);
+        const UpscaleRequest asked = upscaleOf(info, 600, 200, false);
+        const TilePlan&      plan  = asked.plan;
+        CHECK(plan == tilePlanOf(info, 600, 200, false));
+        CHECK(plan.model == info.path && asked.width == 600 && asked.height == 200 && plan.scale == 4 && !plan.onCpu);
         // A side shorter than a tile is one tile of its length.
         CHECK(plan.tileWidth == 256 && plan.tileHeight == 200);
         CHECK((plan.xs == std::vector<int>{0, 240, 344}) && (plan.ys == std::vector<int>{0}));
@@ -388,18 +390,18 @@ void testEngineJob(const fs::path& tmp) {
         const std::vector<float> whole = upscale::blendWeights(1024, 64, true, false);
         CHECK(plan.ramp.size() == 64 && std::equal(plan.ramp.begin(), plan.ramp.end(), whole.begin())
               && plan.ramp.front() == 1.0f / 65.0f && plan.ramp.back() < 1.0f && whole[64] == 1.0f);
-        CHECK(upscaleOf(info, 600, 200, true).onCpu);
+        CHECK(upscaleOf(info, 600, 200, true).plan.onCpu);
         // An overlap past half a tile is held to it, as the weights are.
         upscale::UpscalerInfo wide = info;
         wide.tile    = 32;
         wide.overlap = 30;
-        CHECK(upscaleOf(wide, 100, 100, false).ramp.size() == 64);
+        CHECK(upscaleOf(wide, 100, 100, false).plan.ramp.size() == 64);
         // No overlap: the tiles meet with no blend.
         upscale::UpscalerInfo sharp = info;
         sharp.overlap = 0;
-        CHECK(upscaleOf(sharp, 600, 200, false).ramp.empty());
+        CHECK(upscaleOf(sharp, 600, 200, false).plan.ramp.empty());
         if (havePython()) {
-            UpscaleRequest sent = plan;
+            UpscaleRequest sent = asked;
             sent.input  = "/run/image.rgb";
             sent.output = "/run/upscaled.rgb";
             const fs::path lines = tmp / "upscale.txt";
@@ -409,13 +411,48 @@ void testEngineJob(const fs::path& tmp) {
                 "sys.path.insert(0, sys.argv[1])\n"
                 "from engine import messages\n"
                 "r = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline())\n"
-                "print(type(r).__name__, r.width, r.height, r.scale, r.tile_width, r.tile_height, r.xs, r.ys,\n"
-                "      len(r.ramp), r.on_cpu, r.input, r.output)\n";
+                "p = r.plan\n"
+                "print(type(r).__name__, r.width, r.height, p.scale, p.tile_width, p.tile_height, p.xs, p.ys,\n"
+                "      len(p.ramp), p.on_cpu, r.input, r.output)\n";
             std::vector<std::string> out;
             CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
                                   [&](const std::string& l) { out.push_back(l); }) == 0);
             CHECK(out == std::vector<std::string>{
                              "Upscale 600 200 4 256 200 (0, 240, 344) (0,) 64 False /run/image.rgb /run/upscaled.rgb"});
+            if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
+        }
+        // The same upscaler in a second pass: its plan over the first pass's
+        // image, and its result, 4 times it, brought to the pass (reduced
+        // here), covered when the pass is of another shape.
+        const JobHires second = hiresOf(info, true, {512, 768}, {768, 1152}, 20, 10);
+        CHECK(second.mode == "upscaler" && second.upscaler == tilePlanOf(info, 512, 768, true));
+        JobHires bare = second;
+        bare.upscaler.reset();
+        CHECK(bare == (JobHires{"upscaler", 768, 1152, 768, 1152, 0, 0, 20, 10}));
+        const JobHires other = hiresOf(info, false, {768, 512}, {896, 640}, 30, 15);
+        CHECK(other.resizeWidth == 960 && other.resizeHeight == 640 && other.left == 32 && other.top == 0);
+        CHECK(!hiresOf(false, {512, 768}, {768, 1152}, 20, 10).upscaler);
+        if (havePython()) {
+            Job sent    = made;
+            sent.width  = 512;
+            sent.height = 768;
+            sent.images.push_back({4, "/run/1.noise", "/run/1.rgb", "/run/1.hires.noise"});
+            sent.hires = second;
+            const fs::path lines = tmp / "hires_upscaler.txt";
+            { std::ofstream f(lines); f << jobLine(3, sent) << "\n"; }
+            const std::string code =
+                "import sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from engine import messages\n"
+                "h = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline()).hires\n"
+                "u = h.upscaler\n"
+                "print(h.mode, h.resize_width, h.resize_height, u.scale, u.tile_width, u.tile_height, u.xs, u.ys,\n"
+                "      len(u.ramp), u.on_cpu)\n";
+            std::vector<std::string> out;
+            CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
+                                  [&](const std::string& l) { out.push_back(l); }) == 0);
+            CHECK(out == std::vector<std::string>{
+                             "upscaler 768 1152 4 256 256 (0, 240, 256) (0, 240, 480, 512) 64 True"});
             if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
         }
         // A tile done, as the engine says it.

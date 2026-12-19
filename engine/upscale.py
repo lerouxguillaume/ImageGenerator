@@ -1,7 +1,8 @@
 """An upscaler run over an image, tile by tile: the app's own way
 (src/sd/ort/Upscaler.cpp) with the model read by spandrel. The app cut the
 image into tiles and gives the blend at their edges; the engine computes no
-grid. The model is loaded for the request and let go after it.
+grid. The model is loaded for the call and let go after it. No file of an
+image and no message here: run.py has the requests.
 """
 from __future__ import annotations
 
@@ -15,7 +16,6 @@ import torch
 from . import device as devices
 from . import messages
 from .failures import BadInput
-from .run import read_source, write_image
 
 
 def load(path: str, device: torch.device) -> Any:
@@ -62,33 +62,34 @@ def weights(length: int, ramp: torch.Tensor, fade_in: bool, fade_out: bool) -> t
 
 
 @torch.inference_mode()
-def run_upscale(request: messages.Upscale, device: torch.device, send: Callable[[messages.Message], None],
-                check_stop: Callable[[], None]) -> messages.Message:
-    """Runs the request and answers with its `done`. Stopped when `check_stop`
-    raises, between two tiles: nothing is then written."""
-    target = torch.device("cpu") if request.on_cpu else device
-    name = os.path.basename(request.model)
-    upscaler = load(request.model, target)
+def enlarge(image: torch.Tensor, plan: messages.TilePlan, device: torch.device, check_stop: Callable[[], None],
+            on_tile: Callable[[int, int], None] | None = None) -> torch.Tensor:
+    """`image`, (3, h, w) in 0..1 on the processor, enlarged by the plan's
+    upscaler: (3, h x scale, w x scale) in 0..1, fp32, on the processor (at 4
+    times the image is larger than what the tiles take: it is summed off the
+    card). `check_stop` is called before each tile; `on_tile` after it, with
+    its number from 1 and how many there are."""
+    target = torch.device("cpu") if plan.on_cpu else device
+    name = os.path.basename(plan.model)
+    upscaler = load(plan.model, target)
     try:
         scale = int(upscaler.scale)
-        if scale != request.scale:
+        if scale != plan.scale:
             stem = os.path.splitext(name)[0]
             raise BadInput(f"The upscaler {name} enlarges {scale} times and its description says "
-                           f"{request.scale}: write \"scale\": {scale} in {stem}.json beside it.")
+                           f"{plan.scale}: write \"scale\": {scale} in {stem}.json beside it.")
+        height, width = image.shape[1], image.shape[2]
+        tile_w, tile_h = plan.tile_width, plan.tile_height
+        tiles = len(plan.xs) * len(plan.ys)
         print(f"Upscaler {name} ({upscaler.architecture.name}, x{scale}) on {target.type}, "
-              f"{'fp16' if upscaler.dtype == torch.float16 else 'fp32'}; image {request.width} x {request.height}, "
-              f"{len(request.xs) * len(request.ys)} tiles", flush=True)
-        width, height = request.width, request.height
-        tile_w, tile_h = request.tile_width, request.tile_height
-        image = read_source(request.input, width, height, torch.device("cpu")).permute(2, 0, 1).float() / 255.0
-        # Summed off the card: at 4 times the image is larger than what the tiles take.
+              f"{'fp16' if upscaler.dtype == torch.float16 else 'fp32'}; image {width} x {height}, "
+              f"{tiles} tiles", flush=True)
         total = torch.zeros(3, height * scale, width * scale)
         weight = torch.zeros(height * scale, width * scale)
-        ramp = torch.tensor(request.ramp, dtype=torch.float32)
-        tiles = len(request.xs) * len(request.ys)
+        ramp = torch.tensor(plan.ramp, dtype=torch.float32)
         done = 0
-        for y0 in request.ys:
-            for x0 in request.xs:
+        for y0 in plan.ys:
+            for x0 in plan.xs:
                 check_stop()
                 tile = image[:, y0:y0 + tile_h, x0:x0 + tile_w].unsqueeze(0).to(target, upscaler.dtype)
                 out = upscaler(tile)[0].float().cpu()
@@ -104,12 +105,9 @@ def run_upscale(request: messages.Upscale, device: torch.device, send: Callable[
                 total[:, rows, columns] += out * blend
                 weight[rows, columns] += blend
                 done += 1
-                send(messages.tile(request.id, done, tiles))
-        # To the nearest level, as the app's own upscale rounds.
-        levels = ((total / weight).clamp(0.0, 1.0) * 255.0 + 0.5).floor().to(torch.uint8)
-        write_image(request.output, levels.permute(1, 2, 0).contiguous().numpy())
-        send(messages.image(request.id, 1, request.output, width * scale, height * scale))
-        return messages.done(request.id, images=1, skipped=0)
+                if on_tile is not None:
+                    on_tile(done, tiles)
+        return (total / weight).clamp(0.0, 1.0)
     finally:
         del upscaler
         gc.collect()

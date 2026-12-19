@@ -11,7 +11,7 @@ import torch
 import torch.nn.functional as F
 
 from . import device as devices
-from . import lora, messages, sampling, text, vae
+from . import lora, messages, sampling, text, upscale, vae
 from .denoise import Guidance, denoise, sdxl_time_ids
 from .failures import BadInput, NonFinite
 from .model import Model
@@ -48,12 +48,13 @@ def read_source(path: str, width: int, height: int, device: torch.device) -> tor
     return torch.from_numpy(values).reshape(height, width, 3).to(device)
 
 
-def enlarge(model: Model, latent: torch.Tensor, hires: messages.Hires) -> torch.Tensor:
+def enlarge(model: Model, latent: torch.Tensor, hires: messages.Hires,
+            check_stop: Callable[[], None]) -> torch.Tensor:
     """What the first pass made, at the size of the second: the latent itself
-    resized, or the image it decodes to, resized and read again by the VAE.
-    The app decided the resize and what is kept of it (a pass whose shape is
-    not the first one's loses a thin edge). In fp32, with no rounding to 8
-    bits in between."""
+    resized, or the image it decodes to, resized (after an upscaler, or
+    alone) and read again by the VAE. The app decided the resize and what is
+    kept of it (a pass whose shape is not the first one's loses a thin edge).
+    In fp32, with no rounding to 8 bits in between."""
     def kept(resized: torch.Tensor, width: int, height: int) -> torch.Tensor:
         return resized[:, :, hires.top:hires.top + height, hires.left:hires.left + width]
 
@@ -62,8 +63,16 @@ def enlarge(model: Model, latent: torch.Tensor, hires: messages.Hires) -> torch.
         return kept(F.interpolate(latent, size=size, mode="bilinear", align_corners=False),
                     hires.width // 8, hires.height // 8)
     image = vae.decode_image(model, latent).float().clamp(-1.0, 1.0)
-    # A bicubic resize goes past the ends of the range at a sharp edge.
-    large = F.interpolate(image, size=size, mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
+    if hires.upscaler is not None:
+        # The upscaler reads and gives 0..1, off the card; its result is
+        # often larger than the pass and is then reduced by area.
+        upscaled = upscale.enlarge(((image[0] + 1.0) / 2.0).cpu(), hires.upscaler, model.device, check_stop)
+        image = (upscaled * 2.0 - 1.0).unsqueeze(0).to(model.device)
+    if image.shape[3] > hires.width:   # as the app's own path chooses its filter
+        large = F.interpolate(image, size=size, mode="area")
+    else:
+        # A bicubic resize goes past the ends of the range at a sharp edge.
+        large = F.interpolate(image, size=size, mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
     return vae.encode(model, kept(large, hires.width, hires.height), "the image between the two passes")
 
 
@@ -144,8 +153,13 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
                              check_stop, lambda step, image=index: send(messages.step(job.id, image, step, all_steps)),
                              source, job.start_step)
             if hires is not None and hires_sigmas is not None and spec.hires_noise is not None:
-                send(messages.stage(job.id, messages.STAGE_HIRES_DENOISING))
-                large = enlarge(model, latent, hires)
+                if hires.upscaler is not None:
+                    send(messages.stage(job.id, messages.STAGE_HIRES_UPSCALING))
+                    large = enlarge(model, latent, hires, check_stop)
+                    send(messages.stage(job.id, messages.STAGE_HIRES_DENOISING))
+                else:
+                    send(messages.stage(job.id, messages.STAGE_HIRES_DENOISING))
+                    large = enlarge(model, latent, hires, check_stop)
                 check_stop()
                 hires_noise = read_noise(spec.hires_noise, hires.width, hires.height,
                                          sampling.noise_blocks(job.sampler, hires_steps), model.device)
@@ -172,3 +186,20 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
         send(messages.image(job.id, index, spec.output, out_width, out_height))
         made += 1
     return messages.done(job.id, images=made, skipped=skipped)
+
+
+@torch.inference_mode()
+def run_upscale(request: messages.Upscale, device: torch.device, send: Callable[[messages.Message], None],
+                check_stop: Callable[[], None]) -> messages.Message:
+    """An image file enlarged by an upscaler into another; answers with the
+    request's `done`. Stopped when `check_stop` raises, between two tiles:
+    nothing is then written."""
+    scale = request.plan.scale
+    image = read_source(request.input, request.width, request.height, torch.device("cpu"))
+    large = upscale.enlarge(image.permute(2, 0, 1).float() / 255.0, request.plan, device, check_stop,
+                            lambda tile, tiles: send(messages.tile(request.id, tile, tiles)))
+    # To the nearest level, as the app's own upscale rounds.
+    levels = (large * 255.0 + 0.5).floor().to(torch.uint8)
+    write_image(request.output, levels.permute(1, 2, 0).contiguous().numpy())
+    send(messages.image(request.id, 1, request.output, request.width * scale, request.height * scale))
+    return messages.done(request.id, images=1, skipped=0)

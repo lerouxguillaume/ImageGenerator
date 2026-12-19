@@ -22,9 +22,6 @@ std::string notYet(const std::string& what) {
 std::string whyNotYet(const GenerationParams& params) {
     if (params.extend.any()) return notYet("Extending an image is");
     if (!params.maskPath.empty() || !params.maskGrey.empty()) return notYet("Redrawing a part of an image is");
-    // The mode as asked: one a model cannot run is settled by the run's plan.
-    if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler)
-        return notYet("The hires pass with an upscaler is");
     if (params.control.enabled()) return notYet("A ControlNet is");
     if (!params.regions.empty()) return notYet("Regions are");
     if (!params.debug.latentPath.empty() || !params.debug.condPath.empty())
@@ -84,11 +81,25 @@ JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int st
     return hires;
 }
 
+JobHires hiresOf(const upscale::UpscalerInfo& upscaler, bool onCpu, imagesize::Size base, imagesize::Size pass,
+                 int steps, int startStep) {
+    JobHires hires = hiresOf(false, {base.w * upscaler.scale, base.h * upscaler.scale}, pass, steps, startStep);
+    hires.mode     = std::string(kHiresUpscaler);
+    hires.upscaler = tilePlanOf(upscaler, base.w, base.h, onCpu);
+    return hires;
+}
+
 UpscaleRequest upscaleOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu) {
     UpscaleRequest request;
+    request.width  = width;
+    request.height = height;
+    request.plan   = tilePlanOf(upscaler, width, height, onCpu);
+    return request;
+}
+
+TilePlan tilePlanOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu) {
+    TilePlan request;
     request.model      = platform::appPath(upscaler.path);
-    request.width      = width;
-    request.height     = height;
     request.scale      = upscaler.scale;
     request.tileWidth  = std::min(upscaler.tile, width);
     request.tileHeight = std::min(upscaler.tile, height);

@@ -578,6 +578,16 @@ was still estimated is measured at the step it decides, on the engine's own code
    card: the three upscalers in half precision against the ONNX ones, the
    times, what each takes (the `vramMb` of the description files are ONNX
    Runtime's), and whether one fits beside a loaded model.
+   **B built the same day:** the job's `hires` takes the mode `upscaler` with
+   the upscaler's plan over the first pass's image (`engine::hiresOf` with an
+   upscaler, protocol 6); the engine decodes the first pass, runs the upscaler
+   beside the loaded model (or on the processor, `upscalerOnCpu`), brings its
+   result to the pass (by area when it reduces, as the ONNX path's
+   `resizeToPass`), reads it again with the VAE and runs the pass; a stage,
+   `hires_upscaling`. The upscaler is loaded for each image and let go: not
+   kept through a batch (to measure on the card, with whether it fits beside
+   SDXL; the window's question before the run still reads ONNX Runtime's
+   figures). Sharpen detail stays refused.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against

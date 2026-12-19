@@ -234,6 +234,52 @@ def test_a_second_pass_at_a_larger_size(engine, ids, toy_sd15, tmp_path):
     assert failed["kind"] == "bad_input" and "256 values, not the 576 of a 96 x 96 image" in failed["message"]
 
 
+def test_a_second_pass_after_an_upscaler(engine, ids, toy_sd15, tmp_path):
+    upscaler = toy.make_upscaler(str(tmp_path / "toy_x2.safetensors"))
+
+    def second(**changes) -> dict:
+        return toy.hires("upscaler", 96, 96, upscaler=upscaler, **changes)
+
+    job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7,), hires=second())
+    answer = engine.request(job)
+    # The upscaler has a stage of its own, before the pass's steps.
+    assert [m["stage"] for m in answer if m["type"] == "stage"] == [
+        "encoding_text", "denoising", "hires_upscaling", "hires_denoising", "decoding_image"]
+    assert not [m for m in answer if m["type"] == "tile"]
+    assert answer[-1].get("images") == 1, answer
+    first = pixels(job["images"][0]["output"])
+    assert len(first) == 96 * 96 * 3
+
+    def made(**changes) -> bytes:
+        again = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7,), **changes)
+        result = engine.request(again)
+        assert result[-1].get("images") == 1, result
+        return pixels(again["images"][0]["output"])
+
+    assert made(hires=second()) == first
+    # The upscaler counts: not the image of the plain resize, nor of another upscaler.
+    assert made(hires=toy.hires("pixel", 96, 96)) != first
+    other = toy.make_upscaler(str(tmp_path / "other_x2.safetensors"), seed=5)
+    assert made(hires=toy.hires("upscaler", 96, 96, upscaler=other)) != first
+    # Its result, 128 here, is reduced to a pass of another shape too, and enlarged to a larger one.
+    assert len(made(hires=toy.hires("upscaler", 128, 96, upscaler=upscaler))) == 128 * 96 * 3
+    assert len(made(hires=toy.hires("upscaler", 192, 192, upscaler=upscaler))) == 192 * 192 * 3
+    # In several tiles.
+    assert len(made(hires=second(tile=40, overlap=8))) == 96 * 96 * 3
+
+    # An upscaler that cannot be used fails the job, in the upscaler's words.
+    failed = engine.request(toy.job(ids(), toy_sd15, str(tmp_path), hires=second(scale=4) | {
+        "resize_width": 96, "resize_height": 96, "left": 0, "top": 0}))[-1]
+    assert failed["type"] == "failed" and failed["kind"] == "bad_input"
+    assert "enlarges 2 times and its description says 4" in failed["message"]
+    missing = toy.hires("upscaler", 96, 96, upscaler=str(tmp_path / "none.safetensors"))
+    failed = engine.request(toy.job(ids(), toy_sd15, str(tmp_path), hires=missing))[-1]
+    assert failed["kind"] == "bad_input" and "could not be read" in failed["message"]
+    # The model is still there, and the plain run still the plain run.
+    after = engine.request(toy.job(ids(), toy_sd15, str(tmp_path)))
+    assert "loading_model" not in [m.get("stage") for m in after] and after[-1]["images"] == 1
+
+
 def test_an_sdxl_second_pass(engine, ids, toy_sdxl, toy_sd15, tmp_path):
     for mode in ("latent", "pixel"):
         job = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", hires=toy.hires(mode, 96, 96))

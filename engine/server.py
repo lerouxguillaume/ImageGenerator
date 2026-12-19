@@ -16,7 +16,7 @@ from typing import Any
 import torch
 
 from . import device as devices
-from . import failures, messages, model, run, upscale
+from . import failures, messages, model, run
 from .channel import Channel
 
 BEAT_SECONDS = 1.0
@@ -130,7 +130,7 @@ class Server:
             if isinstance(request, messages.Upscale):
                 # The loaded model stays: whether the upscaler has room beside
                 # it is the app's to settle (it sends a release first, or not).
-                return upscale.run_upscale(request, self._device, self._channel.send, check_stop)
+                return run.run_upscale(request, self._device, self._channel.send, check_stop)
             raise failures.BadInput("not a request the engine runs")
         except failures.Stopped:
             print(f"Request {id} stopped", flush=True)

@@ -83,7 +83,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 5,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 6,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -178,6 +178,8 @@ def main() -> int:
                         stopped = True
                         break
                     if hires and step == first + 1:
+                        if hires["mode"] == "upscaler":
+                            send({"type": "stage", "id": id, "stage": "hires_upscaling"})
                         send({"type": "stage", "id": id, "stage": "hires_denoising"})
                     send({"type": "step", "id": id, "image": index, "step": step, "steps": steps})
                     if scenario == "crash_on_job":

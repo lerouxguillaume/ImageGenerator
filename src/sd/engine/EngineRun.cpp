@@ -110,6 +110,7 @@ std::optional<GenerationStage> stageOf(const std::string& stage) {
     if (stage == engine::kStageEncodingText) return GenerationStage::EncodingText;
     if (stage == engine::kStageEncodingImage) return GenerationStage::EncodingImage;
     if (stage == engine::kStageDenoising) return GenerationStage::Denoising;
+    if (stage == engine::kStageHiresUpscaling) return GenerationStage::HiresUpscaling;
     if (stage == engine::kStageHiresDenoising) return GenerationStage::HiresDenoising;
     if (stage == engine::kStageDecoding) return GenerationStage::DecodingImage;
     return std::nullopt;   // one this app does not know: the bar stays where it is
@@ -186,7 +187,7 @@ cv::Mat upscaleThroughEngine(EngineSide& side, const cv::Mat& bgr, const upscale
     request.input  = input.string();
     request.output = (folder.dir() / "upscaled.rgb").string();
 
-    const int total = static_cast<int>(request.xs.size() * request.ys.size());
+    const int total = static_cast<int>(request.plan.xs.size() * request.plan.ys.size());
     if (progress.tilesTotal) progress.tilesTotal->store(total);
     if (progress.tilesDone) progress.tilesDone->store(0);
     int            width = 0, height = 0;
@@ -205,12 +206,12 @@ cv::Mat upscaleThroughEngine(EngineSide& side, const cv::Mat& bgr, const upscale
         return {};
     }
     // The engine holds the upscaler to the scale the plan was made for.
-    if (width != bgr.cols * request.scale || height != bgr.rows * request.scale)
+    if (width != bgr.cols * request.plan.scale || height != bgr.rows * request.plan.scale)
         throw failure::Error(failure::other("The image engine's upscaled image could not be read.",
                                             std::to_string(width) + "x" + std::to_string(height) + " for x"
-                                                + std::to_string(request.scale)));
+                                                + std::to_string(request.plan.scale)));
     cv::Mat result = readPixels(fs::path(request.output), width, height);
-    Logger::info("Upscale done: " + std::to_string(total) + " tiles, x" + std::to_string(request.scale) + " → "
+    Logger::info("Upscale done: " + std::to_string(total) + " tiles, x" + std::to_string(request.plan.scale) + " → "
                  + std::to_string(result.cols) + "x" + std::to_string(result.rows) + " in " + fmtMs(t0));
     return result;
 }
@@ -256,6 +257,13 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     prompt_chunks::padTo(prompt, chunks);
     prompt_chunks::padTo(negative, chunks);
 
+    // The upscaler of the second pass: a file that is not there is said before
+    // the engine is asked, as the Upscale action says it.
+    if (hires.on && std::string_view(hiresModeName(params.hires.mode, cfg.vaeEncoderAvailable)) == engine::kHiresUpscaler) {
+        std::error_code ec;
+        if (!fs::exists(params.hires.upscaler.path, ec))
+            throw failure::Error(failure::input("Upscaler model not found: " + params.hires.upscaler.path));
+    }
     requireStartable(side);
     if (hooks.cancelled()) {
         Logger::info("=== Pipeline cancelled before the engine was asked ===");
@@ -284,11 +292,17 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
             job.source = source.string();
         }
     }
-    if (hires.on)
-        job.hires = engine::hiresOf(std::string_view(hiresModeName(params.hires.mode, cfg.vaeEncoderAvailable))
-                                        == engine::kHiresLatent,
-                                    {cfg.image_w, cfg.image_h}, {outW, outH}, hires.schedule.steps,
-                                    hires.schedule.startStep);
+    if (hires.on) {
+        const std::string_view     mode = hiresModeName(params.hires.mode, cfg.vaeEncoderAvailable);
+        const imagesize::Size      base{cfg.image_w, cfg.image_h}, pass{outW, outH};
+        const DenoiseSchedule&     s = hires.schedule;
+        // With an upscaler: it stays beside the loaded model, on the card or
+        // not as the caller settled (upscalerOnCpu), as on the ONNX path.
+        job.hires = mode == engine::kHiresUpscaler
+                        ? engine::hiresOf(params.hires.upscaler, params.hires.upscalerOnCpu, base, pass, s.steps,
+                                          s.startStep)
+                        : engine::hiresOf(mode == engine::kHiresLatent, base, pass, s.steps, s.startStep);
+    }
     for (int i = 0; i < images; ++i) {
         const std::int64_t seed = params.seed >= 0 ? params.seed + i : randomSeed();
         seeds.push_back(seed);

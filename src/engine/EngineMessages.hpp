@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 5;
+inline constexpr int kProtocolVersion = 6;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -37,25 +37,45 @@ struct JobImage {
     std::string  hiresNoise;   // the noise of the second pass, at its size; empty: a job without one
 };
 
+// An upscaler and the way an image is given to it, tile by tile, as the app
+// cut it (engine::tilePlanOf). The path is UTF-8.
+struct TilePlan {
+    std::string model;         // the upscaler's .safetensors file
+    int         scale  = 0;    // what the app takes the upscaler to enlarge by: another one is refused
+    int         tileWidth  = 0;   // of every tile, in the image's pixels
+    int         tileHeight = 0;
+    std::vector<int> xs;       // where the tiles start, along each side
+    std::vector<int> ys;
+    // The weight of a tile's pixels at a side that touches a neighbour, from
+    // its edge inwards, in the result's pixels; 1 past it.
+    std::vector<float> ramp;
+    bool        onCpu = false; // on the processor, whatever the engine's device
+    bool operator==(const TilePlan&) const = default;
+};
+
 // A second pass at a larger size: what the first pass made is enlarged, then
 // run again down a part of the pass's own noise levels.
 struct JobHires {
-    std::string mode;          // kHiresLatent (the latent is enlarged) | kHiresPixel (the image it decodes to)
+    // kHiresLatent (the latent is enlarged) | kHiresPixel (the image it
+    // decodes to) | kHiresUpscaler (that image, by an upscaler first)
+    std::string mode;
     int         width  = 0;    // of the pass and of the image written, in pixels
     int         height = 0;
     // The enlargement, in what is enlarged (latent cells, or pixels): resized
     // to resizeWidth x resizeHeight, of which the pass keeps its own size from
-    // (left, top).
+    // (left, top). With an upscaler, the resize of its result.
     int resizeWidth  = 0;
     int resizeHeight = 0;
     int left = 0;
     int top  = 0;
     int steps     = 0;         // the noise levels of the pass
     int startStep = 0;         // where it starts down them
+    std::optional<TilePlan> upscaler = {};   // kHiresUpscaler only: over the first pass's image
     bool operator==(const JobHires&) const = default;
 };
-inline constexpr std::string_view kHiresLatent = "latent";
-inline constexpr std::string_view kHiresPixel  = "pixel";
+inline constexpr std::string_view kHiresLatent   = "latent";
+inline constexpr std::string_view kHiresPixel    = "pixel";
+inline constexpr std::string_view kHiresUpscaler = "upscaler";
 
 // A LoRA of the run: its file, whole path, and how strongly it is applied.
 struct JobLora {
@@ -91,20 +111,11 @@ struct Job {
 // An image enlarged by an upscaler, tile by tile as the app cut it
 // (engine::upscaleOf). The paths are UTF-8.
 struct UpscaleRequest {
-    std::string model;         // the upscaler's .safetensors file
     std::string input;         // the image: 8-bit RGB, height x width x 3
     int         width  = 0;
     int         height = 0;
-    std::string output;        // the result, the same form, `scale` times each side
-    int         scale  = 0;    // what the app takes the upscaler to enlarge by: another one is refused
-    int         tileWidth  = 0;   // of every tile, in the image's pixels
-    int         tileHeight = 0;
-    std::vector<int> xs;       // where the tiles start, along each side
-    std::vector<int> ys;
-    // The weight of a tile's pixels at a side that touches a neighbour, from
-    // its edge inwards, in the result's pixels; 1 past it.
-    std::vector<float> ramp;
-    bool        onCpu = false; // on the processor, whatever the engine's device
+    std::string output;        // the result, the same form, the plan's scale times each side
+    TilePlan    plan;
 };
 
 // One line each, without its end of line. ASCII only. They throw
@@ -147,6 +158,7 @@ inline constexpr std::string_view kStageApplyingLoras = "applying_loras";   // o
 inline constexpr std::string_view kStageEncodingText = "encoding_text";
 inline constexpr std::string_view kStageEncodingImage = "encoding_image";   // an Edit's source
 inline constexpr std::string_view kStageDenoising    = "denoising";
+inline constexpr std::string_view kStageHiresUpscaling = "hires_upscaling";   // the upscaler of a second pass
 inline constexpr std::string_view kStageHiresDenoising = "hires_denoising";   // the second pass, its enlargement first
 inline constexpr std::string_view kStageDecoding     = "decoding_image";
 

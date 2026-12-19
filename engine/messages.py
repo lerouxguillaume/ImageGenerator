@@ -30,6 +30,7 @@ STAGE_APPLYING_LORAS = "applying_loras"
 STAGE_ENCODING_TEXT = "encoding_text"
 STAGE_ENCODING_IMAGE = "encoding_image"
 STAGE_DENOISING = "denoising"
+STAGE_HIRES_UPSCALING = "hires_upscaling"
 STAGE_HIRES_DENOISING = "hires_denoising"
 STAGE_DECODING = "decoding_image"
 
@@ -62,27 +63,47 @@ class ImageSpec:
     hires_noise: str | None = None
 
 
+@dataclass(frozen=True)
+class TilePlan:
+    """An upscaler and the way an image is given to it, tile by tile, as the
+    app planned it (protocol.md, "upscale")."""
+    model: str                 # the upscaler's .safetensors file
+    scale: int                 # what the app takes the upscaler to enlarge by
+    tile_width: int            # of every tile, in the image's pixels
+    tile_height: int
+    xs: tuple[int, ...]        # where the tiles start, along each side
+    ys: tuple[int, ...]
+    # The weight of a tile's pixels at a side that touches a neighbour, from
+    # its edge inwards, in the result's pixels; 1 past it.
+    ramp: tuple[float, ...]
+    on_cpu: bool               # on the processor, whatever the engine's device
+
+
 HIRES_LATENT = "latent"
 HIRES_PIXEL = "pixel"
-HIRES_MODES = (HIRES_LATENT, HIRES_PIXEL)
+HIRES_UPSCALER = "upscaler"
+HIRES_MODES = (HIRES_LATENT, HIRES_PIXEL, HIRES_UPSCALER)
 
 
 @dataclass(frozen=True)
 class Hires:
     """A second pass at a larger size (protocol.md, "hires"): what the first
     pass made is enlarged, then run again down a part of the noise levels."""
-    mode: str            # HIRES_LATENT: the latent is enlarged; HIRES_PIXEL: the image it decodes to
+    # HIRES_LATENT: the latent is enlarged; HIRES_PIXEL: the image it decodes
+    # to; HIRES_UPSCALER: that image, by an upscaler first.
+    mode: str
     width: int           # of the pass and of the image written, in pixels
     height: int
     # The enlargement, in what is enlarged (latent cells, or pixels): resized
     # to resize_width x resize_height, of which the pass keeps its own size
-    # from (left, top).
+    # from (left, top). With an upscaler, the resize of its result.
     resize_width: int
     resize_height: int
     left: int
     top: int
     steps: int           # the noise levels of the pass
     start_step: int      # where it starts down them
+    upscaler: TilePlan | None = None   # HIRES_UPSCALER only: over the first pass's image
 
 
 @dataclass(frozen=True)
@@ -139,20 +160,11 @@ class Upscale:
     """An image enlarged by an upscaler (protocol.md, "upscale"), tile by
     tile as the app cut it."""
     id: int
-    model: str                 # the upscaler's .safetensors file
     input: str                 # the image: 8-bit RGB, height x width x 3
     width: int
     height: int
-    output: str                # the result, the same form, `scale` times each side
-    scale: int                 # what the app takes the upscaler to enlarge by
-    tile_width: int            # of every tile, in the image's pixels
-    tile_height: int
-    xs: tuple[int, ...]        # where the tiles start, along each side
-    ys: tuple[int, ...]
-    # The weight of a tile's pixels at a side that touches a neighbour, from
-    # its edge inwards, in the result's pixels; 1 past it.
-    ramp: tuple[float, ...]
-    on_cpu: bool               # on the processor, whatever the engine's device
+    output: str                # the result, the same form, the plan's scale times each side
+    plan: TilePlan
 
 
 Request = Load | Release | Cancel | Job | Upscale
@@ -257,6 +269,12 @@ def _hires(data: Any, base_width: int, base_height: int, id: int) -> Hires:
     top = fields.integer("top", 0, 2 * MAX_SIDE)
     steps = fields.integer("steps", 1, MAX_STEPS)
     start_step = fields.integer("start_step", 0, MAX_STEPS)
+    upscaler = None
+    if mode == HIRES_UPSCALER:
+        # Over the image of the first pass, whose size is the job's.
+        plan = _Fields(fields._take("upscaler"), "the upscaler of the hires pass", id)
+        upscaler = _tile_plan(plan, base_width, base_height, id)
+        plan.done()
     fields.done()
     if start_step >= steps:
         raise BadMessage(f"job: the hires pass's \"start_step\" is {start_step}, which leaves no step of "
@@ -268,11 +286,12 @@ def _hires(data: Any, base_width: int, base_height: int, id: int) -> Hires:
     if left + kept_w > resize_width or top + kept_h > resize_height:
         raise BadMessage(f"job: the hires pass keeps {kept_w} x {kept_h} from ({left}, {top}), outside its "
                          f"enlargement of {resize_width} x {resize_height}", id)
-    if resize_width < base_width // unit or resize_height < base_height // unit:
+    # (An upscaler's result is often larger than the pass: its resize may reduce.)
+    if upscaler is None and (resize_width < base_width // unit or resize_height < base_height // unit):
         raise BadMessage(f"job: the hires pass's {resize_width} x {resize_height} is smaller than the first "
                          f"pass's {base_width // unit} x {base_height // unit}", id)
     return Hires(mode=mode, width=width, height=height, resize_width=resize_width, resize_height=resize_height,
-                 left=left, top=top, steps=steps, start_step=start_step)
+                 left=left, top=top, steps=steps, start_step=start_step, upscaler=upscaler)
 
 
 def _job(fields: _Fields, id: int) -> Job:
@@ -344,12 +363,9 @@ def _starts(fields: _Fields, name: str, length: int, tile: int, id: int) -> tupl
     return tuple(starts)
 
 
-def _upscale(fields: _Fields, id: int) -> Upscale:
+def _tile_plan(fields: _Fields, width: int, height: int, id: int) -> TilePlan:
+    """The plan's fields of `fields`, for an image of width x height."""
     model = fields.text("model")
-    input = fields.text("input")
-    width = fields.integer("width", 1, MAX_SIDE)
-    height = fields.integer("height", 1, MAX_SIDE)
-    output = fields.text("output")
     scale = fields.integer("scale", 1, 16)
     tile_width = fields.integer("tile_width", 1, width)
     tile_height = fields.integer("tile_height", 1, height)
@@ -363,10 +379,18 @@ def _upscale(fields: _Fields, id: int) -> Upscale:
         if count > 1 and len(ramp) > tile * scale // 2:
             raise BadMessage(f"upscale: a \"ramp\" of {len(ramp)} weights is more than half a tile", id)
     on_cpu = fields.flag("on_cpu")
+    return TilePlan(model=model, scale=scale, tile_width=tile_width, tile_height=tile_height, xs=xs, ys=ys,
+                    ramp=tuple(float(w) for w in ramp), on_cpu=on_cpu)
+
+
+def _upscale(fields: _Fields, id: int) -> Upscale:
+    input = fields.text("input")
+    width = fields.integer("width", 1, MAX_SIDE)
+    height = fields.integer("height", 1, MAX_SIDE)
+    output = fields.text("output")
+    plan = _tile_plan(fields, width, height, id)
     fields.done()
-    return Upscale(id=id, model=model, input=input, width=width, height=height, output=output, scale=scale,
-                   tile_width=tile_width, tile_height=tile_height, xs=xs, ys=ys,
-                   ramp=tuple(float(w) for w in ramp), on_cpu=on_cpu)
+    return Upscale(id=id, input=input, width=width, height=height, output=output, plan=plan)
 
 
 def parse_request(line: str) -> Request:

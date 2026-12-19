@@ -43,6 +43,12 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
 // in what is enlarged, latent cells or pixels. `steps` and `startStep`: the
 // pass's own (GenerationParams::hiresEffectiveSteps, hiresStartStep).
 JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int steps, int startStep);
+// The same with an upscaler: it runs over the first pass's image, by the plan
+// of an Upscale (tilePlanOf), and its result, `scale` times the first pass,
+// is what is brought to the pass: often reduced, as the ONNX path's
+// resizeToPass does.
+JobHires hiresOf(const upscale::UpscalerInfo& upscaler, bool onCpu, imagesize::Size base, imagesize::Size pass,
+                 int steps, int startStep);
 
 // The noise an image of this seed starts from: N(0,1), 4 planes of
 // (height / 8) x (width / 8), in the order and with the values the ONNX path
@@ -55,12 +61,14 @@ JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int st
 std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps);
 int                noiseLatents(Sampler sampler, int steps);
 
-// An image of width x height enlarged by `upscaler`, as the engine reads it,
-// its files apart (the run's). The plan is the app's (upscale::tileStarts,
-// blendWeights): the tiles of the upscaler's own size and overlap, an image
-// smaller than a tile being one tile of its size, and the blend at a side two
-// tiles share, counted in the result's pixels at the scale the upscaler's
-// description gives. The engine refuses an upscaler of another scale.
+// An image of width x height given to `upscaler`, as the engine reads it. The
+// plan is the app's (upscale::tileStarts, blendWeights): the tiles of the
+// upscaler's own size and overlap, an image smaller than a tile being one tile
+// of its size, and the blend at a side two tiles share, counted in the
+// result's pixels at the scale the upscaler's description gives. The engine
+// refuses an upscaler of another scale.
+TilePlan tilePlanOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu);
+// The Upscale of an image of that size, its files apart (the run's).
 UpscaleRequest upscaleOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu);
 
 // How the app starts its engine: the environment's Python, the package from

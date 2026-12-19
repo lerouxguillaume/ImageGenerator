@@ -127,6 +127,14 @@ std::string releaseLine(std::int64_t id) { return lineOf({{"type", "release"}, {
 
 std::string cancelLine(std::int64_t id) { return lineOf({{"type", "cancel"}, {"id", id}}); }
 
+namespace {
+json planOf(const TilePlan& p) {
+    return {{"model", p.model},         {"scale", p.scale}, {"tile_width", p.tileWidth},
+            {"tile_height", p.tileHeight}, {"xs", p.xs},     {"ys", p.ys},
+            {"ramp", p.ramp},           {"on_cpu", p.onCpu}};
+}
+} // namespace
+
 std::string jobLine(std::int64_t id, const Job& job) {
     json images = json::array();
     for (const JobImage& image : job.images) {
@@ -161,25 +169,21 @@ std::string jobLine(std::int64_t id, const Job& job) {
                          {"resize_height", h.resizeHeight}, {"left", h.left},
                          {"top", h.top},            {"steps", h.steps},
                          {"start_step", h.startStep}};
+        if (h.upscaler) line["hires"]["upscaler"] = planOf(*h.upscaler);
     }
     return lineOf(line);
 }
 
 std::string upscaleLine(std::int64_t id, const UpscaleRequest& r) {
-    return lineOf({{"type", "upscale"},
-                   {"id", id},
-                   {"model", r.model},
-                   {"input", r.input},
-                   {"width", r.width},
-                   {"height", r.height},
-                   {"output", r.output},
-                   {"scale", r.scale},
-                   {"tile_width", r.tileWidth},
-                   {"tile_height", r.tileHeight},
-                   {"xs", r.xs},
-                   {"ys", r.ys},
-                   {"ramp", r.ramp},
-                   {"on_cpu", r.onCpu}});
+    // The plan's fields are the request's own, beside its files.
+    json line = planOf(r.plan);
+    line["type"]   = "upscale";
+    line["id"]     = id;
+    line["input"]  = r.input;
+    line["width"]  = r.width;
+    line["height"] = r.height;
+    line["output"] = r.output;
+    return lineOf(line);
 }
 
 failure::Result<Message> parse(std::string_view line) {

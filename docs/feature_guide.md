@@ -868,10 +868,11 @@ size, the steps, the guidance, the seed, several images and their sheet, with ev
 sampler and schedule, and with LoRAs, several at once, each at its strength. An Edit of
 an image as a whole works too (**Redraw from this image** in the window, `--init` with
 `--strength` from the command line), and so does "Sharpen during the run" (`--hires`,
-with `--hires-mode pixel` or `latent`). Upscale works on any image. Anything
+in its three modes: `--hires-mode pixel`, `latent` or `upscaler`). Upscale works on any
+image. Anything
 else on such a model is refused with a sentence that names it and says it is not built
-yet: a redrawn part, an extension, a hires pass with an upscaler (`--hires-mode
-upscaler`), a ControlNet, regions, the faces fixed, an image sharpened. A weight on a word, as in
+yet: a redrawn part, an extension, a ControlNet, regions, the faces fixed, an image
+sharpened. A weight on a word, as in
 `(word:1.2)`, counts as it always did. A LoRA is put into the model once: the first
 image with it, or with another strength, waits a few seconds more (the bar says the
 model is loading), the next ones do not. A LoRA that gives values that are not numbers
