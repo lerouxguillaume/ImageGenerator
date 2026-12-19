@@ -29,3 +29,5 @@ onnxconverter-common==1.16.0
 onnxruntime==1.32.0
 safetensors==0.8.0
 accelerate==1.16.0
+# The image engine's LoRAs: diffusers loads a LoRA file through it.
+peft==0.22.0

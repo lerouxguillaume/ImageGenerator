@@ -11,7 +11,7 @@ from importlib import metadata
 
 # What the engine itself imports. Every one must be pinned by a file given
 # with --pins (scripts/requirements_import.txt and its constraints file).
-PACKAGES = ("torch", "diffusers", "transformers", "safetensors", "accelerate", "numpy")
+PACKAGES = ("torch", "diffusers", "transformers", "peft", "safetensors", "accelerate", "numpy")
 
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;#]+)")
 

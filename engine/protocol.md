@@ -31,7 +31,7 @@ and a test gives every line the app writes to the engine's reader (`domain.engin
 ## The start
 
 The engine checks its packages before it imports them: `torch`, `diffusers`,
-`transformers`, `safetensors`, `accelerate` and `numpy` must be at the versions the
+`transformers`, `peft`, `safetensors`, `accelerate` and `numpy` must be at the versions the
 `--pins` files give (a build of the pinned version, "2.15.0+cu132", is that version).
 With no `--pins` nothing is checked: a start by hand; the app always gives them.
 
