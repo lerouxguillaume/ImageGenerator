@@ -63,6 +63,9 @@ bool forTheCard(State installed, bool windows = kWindows);
 struct Pins {
     std::string torch;
     std::string onnxruntime;
+    // Empty when the pins file names none. It is built for one build of
+    // torch, so wherever torch is swapped it goes with it, from the same index.
+    std::string torchvision;
     bool operator==(const Pins&) const = default;
 };
 std::optional<Pins> parsePins(std::string_view requirementsText);
@@ -116,6 +119,8 @@ bool upToDate(const Situation& s);
 //   uninstalled, then the plain install.
 // - cuda wanted, a light state from these pins: the swap alone (torch and
 //   onnxruntime uninstalled, torch from the CUDA index, onnxruntime-gpu).
+// A pinned torchvision is uninstalled and installed with torch, in the same
+// commands: pip then takes the pair built for each other.
 // - cuda wanted, anything else (first setup, changed pins, an unfinished
 //   swap): onnxruntime-gpu uninstalled first, since the plain install would
 //   put onnxruntime beside it; the plain install; then the swap.

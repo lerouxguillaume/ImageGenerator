@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **4** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **5** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -30,8 +30,9 @@ and a test gives every line the app writes to the engine's reader (`domain.engin
 
 ## The start
 
-The engine checks its packages before it imports them: `torch`, `diffusers`,
-`transformers`, `peft`, `safetensors`, `accelerate` and `numpy` must be at the versions the
+The engine checks its packages before it imports them: `torch`, `torchvision`,
+`diffusers`, `transformers`, `peft`, `spandrel`, `safetensors`, `accelerate` and
+`numpy` must be at the versions the
 `--pins` files give (a build of the pinned version, "2.15.0+cu132", is that version).
 With no `--pins` nothing is checked: a start by hand; the app always gives them.
 
@@ -215,6 +216,46 @@ then its steps), `stage`
 (`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
 written) and `skipped`.
 
+### `upscale`
+
+```json
+{"type": "upscale", "id": 4, "model": "/upscalers/realesrgan_x4plus.safetensors",
+ "input": "/run/9/image.rgb", "width": 600, "height": 200, "output": "/run/9/upscaled.rgb",
+ "scale": 4, "tile_width": 256, "tile_height": 200, "xs": [0, 240, 344], "ys": [0],
+ "ramp": [0.0154, 0.0308, 0.0462], "on_cpu": false}
+```
+
+(`ramp` is cut short here: 64 weights for this upscaler.)
+
+An image enlarged by an upscaler model, tile by tile. The app cut the image and gives
+the blend; the engine computes no grid.
+
+- `model`: the upscaler's file, a `.safetensors`; no other kind is opened (a `.pth`
+  is a pickle). It is read by `spandrel`, which finds its network from its weights. It
+  is loaded for the request and let go after it. On the card it runs in half
+  precision when its network holds in it, else in fp32.
+- `input`, `width`, `height`: the image, 8-bit RGB, row by row, no header. `output`:
+  the result in the same form, `scale` times each side, written whole or not at all.
+- `scale`: what the app takes the upscaler to enlarge by (its description file). An
+  upscaler of another scale is refused, with what to write in that file: the blend
+  and the sizes were planned for this one.
+- `tile_width`, `tile_height`, `xs`, `ys`: every tile's size in the image's pixels and
+  where the tiles start along each side. They cover the image, each inside it, with
+  no gap: anything else is refused. A side shorter than a tile is one tile.
+- `ramp`: the weight of a tile's pixels at a side that touches a neighbour, from its
+  edge inwards, in the result's pixels, above 0 and at most 1; past it, and at the
+  image's own edges, the weight is 1. Each pixel of the result is the weighted mean of
+  the tiles that hold it. At most half a tile long.
+- `on_cpu`: the upscaler runs on the processor whatever the engine's device (when the
+  card has no room for it beside a model).
+
+The loaded model is not touched: whether the upscaler has room beside it is the
+app's to settle, with a `release` first or not.
+
+Out: a `tile` after each tile, `image` (its `image` is 1, its size the result's), then
+`done` with `images` 1. A stop is looked for between two tiles; nothing is then
+written.
+
 ### `cancel`
 
 ```json
@@ -242,6 +283,7 @@ engine and starts it again.
 | `beat` | | about every second while a request is in hand or in line |
 | `stage` | `id`, `stage` | the request enters a stage |
 | `step` | `id`, `image`, `step`, `steps` | a denoising step is done; `image` and `step` count from 1 |
+| `tile` | `id`, `tile`, `tiles` | a tile of an upscale is done; `tile` counts from 1 |
 | `image` | `id`, `image`, `path`, `width`, `height` | an image is written |
 | `skipped` | `id`, `image`, `part`, `message` | an image could not be made (below); the job goes on |
 | `done` | `id`, `stopped`, and the request's own | the request is over |

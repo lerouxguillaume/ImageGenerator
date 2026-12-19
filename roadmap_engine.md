@@ -557,6 +557,27 @@ was still estimated is measured at the step it decides, on the engine's own code
    fake engine only. Owed on the card: both modes against the ONNX path on hassaku
    and the SDXL model, the times, the card's peak at the larger size; the fp16 VAE
    now decodes and reads at the first size and decodes at the larger one.
+   **The upscalers, in two points (Guillaume, 2026-12-19): A, the upscaler in the
+   engine and the Upscale action; B, the hires pass with an upscaler.** A built
+   that day. Decided: `spandrel` reads an upscaler's file (0.4.2; it brings
+   `torchvision` 0.29.2 and `einops`, pinned; on Windows `torchvision` is taken
+   with torch from torch's CUDA index, which has the pair: `PythonEnvPlan`, never
+   run there); the three shipped files are Real-ESRGAN's own `.pth`, converted
+   once to safetensors by `scripts/fetch_upscalers.sh` (`engine/convert/upscaler.py`,
+   `weights_only`), a user's `.pth` is not listed; the ONNX path keeps its
+   upscaler from the `.onnx` file of the same name until step 8; the Upscale
+   action still releases the image model first. A request, `upscale` (protocol
+   5), with the app's plan (the tile starts and the blend's ramp, from
+   `upscale::tileStarts` and `blendWeights`: `engine::upscaleOf`), a `tile`
+   message, the upscaler loaded for the request. The catalog lists
+   `.safetensors`. An upscaler of another scale than its description says is
+   refused with the line to write, where the ONNX path warned and went on: the
+   plan is made before the file is read. On the processor: the toy upscaler in
+   the tests, and each of the three real files on an 80 x 48 image (their
+   result reduced four times is the source to 1.6 to 4.3 of 255). Owed on the
+   card: the three upscalers in half precision against the ONNX ones, the
+   times, what each takes (the `vramMb` of the description files are ONNX
+   Runtime's), and whether one fits beside a loaded model.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against

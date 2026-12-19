@@ -14,6 +14,10 @@ Scenarios:
                        steps follow each image's after a "hires_denoising"
                        stage and the image has its size); an image of seed
                        666, or below 0, is skipped
+                       an upscale sends a tile every 20 ms and writes an
+                       image `scale` times the size, all 128; a model whose
+                       name has "x2" is taken to enlarge 2 times, and refused
+                       (bad_input) when the request says another scale
     short_image        as normal, the pixels' file too short
     version            ready with a protocol version nobody speaks
     fatal              the packages refused: fatal "environment", exit 3
@@ -79,7 +83,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 4,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 5,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -117,6 +121,30 @@ def main() -> int:
             send({"type": "done", "id": id, "stopped": False})
         elif kind == "release":
             send({"type": "done", "id": id, "stopped": False, "reserved_mb": 12, "free_mb": 11000, "total_mb": 12282})
+        elif kind == "upscale":
+            scale = request["scale"]
+            if "x2" in os.path.basename(request["model"]) and scale != 2:
+                send({"type": "failed", "id": id, "kind": "bad_input",
+                      "message": "The upscaler enlarges 2 times and its description says %d." % scale})
+                busy.clear()
+                continue
+            tiles = len(request["xs"]) * len(request["ys"])
+            stopped = False
+            for tile in range(1, tiles + 1):
+                if id in cancelled:
+                    stopped = True
+                    break
+                send({"type": "tile", "id": id, "tile": tile, "tiles": tiles})
+                time.sleep(0.02)
+            if stopped:
+                send({"type": "done", "id": id, "stopped": True})
+            else:
+                width, height = request["width"] * scale, request["height"] * scale
+                with open(request["output"], "wb") as f:
+                    f.write(bytes([128]) * (width * height * 3 - (5 if scenario == "short_image" else 0)))
+                send({"type": "image", "id": id, "image": 1, "path": request["output"],
+                      "width": width, "height": height})
+                send({"type": "done", "id": id, "stopped": False, "images": 1, "skipped": 0})
         elif kind == "job":
             if request["loras"]:
                 send({"type": "stage", "id": id, "stage": "applying_loras"})

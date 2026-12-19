@@ -1,8 +1,8 @@
 #include "Upscaler.hpp"
 #include "../../failure/Failure.hpp"
 #include "SmallModel.hpp"
-#include "OrtFailureError.hpp"
 #include "SdPipeline.hpp"
+#include "SdPipelineImage.hpp"
 #include "SdTiming.hpp"
 #include "../../gallery/ImageFile.hpp"
 #include "../../gallery/ImageMetadata.hpp"
@@ -28,9 +28,16 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
     if (bgr.empty() || bgr.type() != CV_8UC3)
         throw std::logic_error("Upscaler: the image is empty or not 8-bit colour");
     namespace fs = std::filesystem;
-    const fs::path modelPath(upscaler.path);
+    // The upscalers are the image engine's now (.safetensors). This run is on
+    // ONNX Runtime (a model of an earlier import, the image sharpened): it
+    // takes the .onnx file of the same name, when one was left beside. Goes
+    // with the ONNX path (roadmap_engine.md, step 8).
+    const fs::path modelPath = fs::path(upscaler.path).replace_extension(".onnx");
     if (!fs::exists(modelPath))
-        throw failure::Error(failure::input("Upscaler model not found: " + upscaler.path));
+        throw failure::Error(failure::input(
+            "This run is made by the app's earlier runtime, whose upscaler is the file " + modelPath.filename().string()
+                + ", which is not in the upscaler folder.",
+            modelPath.string()));
 
     const auto t0 = Clock::now();
     Logger::info("=== upscale === " + upscaler.name + " (" + upscaler.id + "), image "
@@ -147,16 +154,8 @@ bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::s
     if (modelLoaded)
         Logger::info("SD model released for the upscale (loaded again by the next generation)");
 
-    // A full card is said in the upscale's words (the upscaler of a hires
-    // pass keeps the generation's: its catch is the pipeline's). Nothing to
-    // give back after it: the SD model is released above and the upscaler's
-    // session lives for the call only.
-    cv::Mat big;
-    try {
-        big = upscaleImage(src, upscaler, progress, stopToken);
-    } catch (const Ort::Exception& e) {
-        std::rethrow_exception(describeOrtFailure(e, OrtDuring::Upscale));
-    }
+    // By the image engine, which loads the upscaler for this call only.
+    cv::Mat big = upscaleOnEngine(pipeline, src, upscaler, progress, stopToken, /*onCpu=*/false);
     if (big.empty()) return false;   // stopped
 
     const int modelScale = big.cols / src.cols;

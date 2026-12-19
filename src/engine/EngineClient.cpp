@@ -260,6 +260,10 @@ failure::Result<Done> Client::run(const Job& job, const Events& events, std::sto
     return request([&](std::int64_t id) { return jobLine(id, job); }, events, stop);
 }
 
+failure::Result<Done> Client::upscale(const UpscaleRequest& asked, const Events& events, std::stop_token stop) {
+    return request([&](std::int64_t id) { return upscaleLine(id, asked); }, events, stop);
+}
+
 failure::Result<Done> Client::release() {
     {
         std::lock_guard lock(requestMutex_);
@@ -360,6 +364,8 @@ failure::Result<Done> Client::request(const std::function<std::string(std::int64
                 if (events.stage) events.stage(*stage);
             } else if (const auto* step = std::get_if<Step>(&*message)) {
                 if (events.step) events.step(*step);
+            } else if (const auto* tile = std::get_if<Tile>(&*message)) {
+                if (events.tile) events.tile(*tile);
             } else if (const auto* image = std::get_if<ImageWritten>(&*message)) {
                 if (events.image) events.image(*image);
             } else if (const auto* skipped = std::get_if<Skipped>(&*message)) {

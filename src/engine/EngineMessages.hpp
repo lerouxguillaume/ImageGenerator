@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 4;
+inline constexpr int kProtocolVersion = 5;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -88,6 +88,25 @@ struct Job {
     std::optional<JobHires> hires;         // none: one pass; with it, each image has its hiresNoise
 };
 
+// An image enlarged by an upscaler, tile by tile as the app cut it
+// (engine::upscaleOf). The paths are UTF-8.
+struct UpscaleRequest {
+    std::string model;         // the upscaler's .safetensors file
+    std::string input;         // the image: 8-bit RGB, height x width x 3
+    int         width  = 0;
+    int         height = 0;
+    std::string output;        // the result, the same form, `scale` times each side
+    int         scale  = 0;    // what the app takes the upscaler to enlarge by: another one is refused
+    int         tileWidth  = 0;   // of every tile, in the image's pixels
+    int         tileHeight = 0;
+    std::vector<int> xs;       // where the tiles start, along each side
+    std::vector<int> ys;
+    // The weight of a tile's pixels at a side that touches a neighbour, from
+    // its edge inwards, in the result's pixels; 1 past it.
+    std::vector<float> ramp;
+    bool        onCpu = false; // on the processor, whatever the engine's device
+};
+
 // One line each, without its end of line. ASCII only. They throw
 // failure::Error when a text is not UTF-8 (a path the app read wrongly): no
 // line is then sent.
@@ -95,6 +114,7 @@ std::string loadLine(std::int64_t id, const std::string& modelDir);
 std::string releaseLine(std::int64_t id);
 std::string cancelLine(std::int64_t id);
 std::string jobLine(std::int64_t id, const Job& job);
+std::string upscaleLine(std::int64_t id, const UpscaleRequest& request);
 
 // ── What the engine sends ────────────────────────────────────────────────────
 
@@ -137,6 +157,13 @@ struct Step {
     int          steps = 0;
 };
 
+// A tile of an upscale is done.
+struct Tile {
+    std::int64_t id    = 0;
+    int          tile  = 0;   // from 1
+    int          tiles = 0;
+};
+
 struct ImageWritten {
     std::int64_t id    = 0;
     int          image = 0;
@@ -176,7 +203,7 @@ inline constexpr std::string_view kFailureModelLoad   = "model_load";
 inline constexpr std::string_view kFailureBadInput    = "bad_input";
 inline constexpr std::string_view kFailureInternal    = "internal";
 
-using Message = std::variant<Ready, Fatal, Beat, Stage, Step, ImageWritten, Skipped, Done, Failed>;
+using Message = std::variant<Ready, Fatal, Beat, Stage, Step, Tile, ImageWritten, Skipped, Done, Failed>;
 
 // One line of the engine. A failure for a line that is not a message of this
 // protocol (not JSON, a type this app does not know, a field missing or of

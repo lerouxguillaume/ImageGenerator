@@ -3,6 +3,7 @@
 // redraws a part of an image (the detailer). OpenCV in this header: the rest
 // of the app uses SdPipeline.hpp.
 #include "SdPipeline.hpp"
+#include "Upscaler.hpp"
 #include "../../gallery/ImageMetadata.hpp"
 
 #include <opencv2/core.hpp>
@@ -38,6 +39,14 @@ cv::Mat runPipelineOnImage(Pipeline& pipeline,
                            const cv::Mat& source,
                            const cv::Mat& mask,
                            const RunHooks& hooks = {});
+
+// `bgr` (8-bit, 3 channels) enlarged by `upscaler`, by the pipeline's image
+// engine (EngineRun.hpp), which loads the upscaler for the call and lets it
+// go. The model the engine keeps is not released here: the caller decides.
+// Waits for a run on another thread. An empty Mat when stopped (between two
+// tiles). Throws failure::Error: no engine, a file it cannot use, the card full.
+cv::Mat upscaleOnEngine(Pipeline& pipeline, const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
+                        UpscaleProgress progress = {}, std::stop_token stopToken = {}, bool onCpu = false);
 
 // The hires pass of `request.params` alone, given to `image` (Sharpen detail):
 // a finished image, or one an upscaler enlarged. `request` is that of a run

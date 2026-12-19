@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <sstream>
 
 namespace pyenv {
@@ -85,6 +86,7 @@ std::optional<Pins> parsePins(std::string_view requirementsText) {
         if (!plain) continue;
         if (name == "torch") pins.torch = version;
         if (name == "onnxruntime") pins.onnxruntime = version;
+        if (name == "torchvision") pins.torchvision = version;
     }
     if (pins.torch.empty() || pins.onnxruntime.empty()) return std::nullopt;
     return pins;
@@ -160,8 +162,19 @@ std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins
     // sentinel says what a setup that did not finish left.
     const bool mayHoldCuda = s.installed == State::Cuda || (!s.installed && s.unfinished);
 
+    // torch, and the torchvision built for it when one is pinned.
+    const bool               vision = !pins.torchvision.empty();
+    std::vector<std::string> torchNames{"torch"};
+    if (vision) torchNames.push_back("torchvision");
+    const auto uninstall = [&](std::initializer_list<const char*> others) {
+        std::vector<std::string> command{"uninstall", "-y"};
+        command.insert(command.end(), torchNames.begin(), torchNames.end());
+        command.insert(command.end(), others.begin(), others.end());
+        return command;
+    };
+
     if (s.wanted == State::Light) {
-        if (mayHoldCuda) commands.push_back({"uninstall", "-y", "torch", "onnxruntime", "onnxruntime-gpu"});
+        if (mayHoldCuda) commands.push_back(uninstall({"onnxruntime", "onnxruntime-gpu"}));
         commands.push_back(plainInstall);
         return commands;
     }
@@ -171,8 +184,11 @@ std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins
         commands.push_back({"uninstall", "-y", "onnxruntime-gpu"});
         commands.push_back(plainInstall);
     }
-    commands.push_back({"uninstall", "-y", "torch", "onnxruntime"});
-    commands.push_back({"install", "torch==" + pins.torch, "--index-url", torchCudaIndexUrl()});
+    commands.push_back(uninstall({"onnxruntime"}));
+    std::vector<std::string> fromCudaIndex{"install", "torch==" + pins.torch};
+    if (vision) fromCudaIndex.push_back("torchvision==" + pins.torchvision);
+    fromCudaIndex.insert(fromCudaIndex.end(), {"--index-url", torchCudaIndexUrl()});
+    commands.push_back(std::move(fromCudaIndex));
     commands.push_back(constrained({"install", "onnxruntime-gpu==" + pins.onnxruntime}, constraintsFile));
     return commands;
 }

@@ -9,7 +9,9 @@
 
 // Runs an image upscaler model (Real-ESRGAN family) over an image, tile by
 // tile. The rules (which files, tile grid, blend weights) are the headless
-// upscale::UpscalePlan; this file only adds ONNX Runtime and OpenCV.
+// upscale::UpscalePlan. The Upscale action (upscaleFile) is run by the image
+// engine (sd::upscaleOnEngine); upscaleImage is the ONNX Runtime one, left
+// for the runs of the ONNX path (its hires pass, Sharpen detail).
 namespace sd {
 
 class Pipeline;
@@ -19,7 +21,8 @@ struct UpscaleProgress {
     jobs::Reported<int>* tilesTotal = nullptr;   // set before the first tile
 };
 
-// `bgr` (8-bit, 3 channels) enlarged by the model's scale. The session is
+// `bgr` (8-bit, 3 channels) enlarged by the model's scale, on ONNX Runtime,
+// from the .onnx file of the upscaler's name. The session is
 // created for this call and released before it returns, so nothing stays in
 // GPU memory. The model runs on the GPU in a CUDA build and on the CPU
 // otherwise.
@@ -42,8 +45,9 @@ cv::Mat upscaleImage(const cv::Mat& bgr,
 // Releases the SD model `pipeline` keeps loaded first (Pipeline::releaseModels),
 // which waits for a generation that runs: the window starts both from the one
 // generation thread.
-// Returns false, with nothing written, when stopped. Throws like upscaleImage,
-// and when the source cannot be read or the result cannot be written.
+// Returns false, with nothing written, when stopped. Throws what the engine's
+// request fails with (failure::Error), and when the source cannot be read or
+// the result cannot be written.
 [[nodiscard]] bool upscaleFile(Pipeline& pipeline,
                  const std::string& sourcePath,
                  const std::string& outputPath,

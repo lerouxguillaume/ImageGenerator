@@ -31,6 +31,9 @@ __pycache__/
 /models/*/*.data
 /models/*/*.safetensors
 /upscalers/*.onnx
+/upscalers/*.safetensors
+/upscalers/*.pth
+/upscalers/*.part
 /detectors/*/*.onnx
 /image-generation-windows.zip
 /image-generation-windows-cuda.zip

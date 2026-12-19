@@ -370,6 +370,60 @@ void testEngineJob(const fs::path& tmp) {
         if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
     }
 
+    // ── An upscale: the app's tiles and blend, as the engine reads them ─────
+    {
+        upscale::UpscalerInfo info;
+        info.id      = "x4";
+        info.path    = (tmp / "x4.safetensors").string();
+        info.scale   = 4;
+        info.tile    = 256;
+        info.overlap = 16;
+        const UpscaleRequest plan = upscaleOf(info, 600, 200, false);
+        CHECK(plan.model == info.path && plan.width == 600 && plan.height == 200 && plan.scale == 4 && !plan.onCpu);
+        // A side shorter than a tile is one tile of its length.
+        CHECK(plan.tileWidth == 256 && plan.tileHeight == 200);
+        CHECK((plan.xs == std::vector<int>{0, 240, 344}) && (plan.ys == std::vector<int>{0}));
+        // The blend: the rising side of upscale::blendWeights on a whole
+        // tile of the result, and nothing of its 1s.
+        const std::vector<float> whole = upscale::blendWeights(1024, 64, true, false);
+        CHECK(plan.ramp.size() == 64 && std::equal(plan.ramp.begin(), plan.ramp.end(), whole.begin())
+              && plan.ramp.front() == 1.0f / 65.0f && plan.ramp.back() < 1.0f && whole[64] == 1.0f);
+        CHECK(upscaleOf(info, 600, 200, true).onCpu);
+        // An overlap past half a tile is held to it, as the weights are.
+        upscale::UpscalerInfo wide = info;
+        wide.tile    = 32;
+        wide.overlap = 30;
+        CHECK(upscaleOf(wide, 100, 100, false).ramp.size() == 64);
+        // No overlap: the tiles meet with no blend.
+        upscale::UpscalerInfo sharp = info;
+        sharp.overlap = 0;
+        CHECK(upscaleOf(sharp, 600, 200, false).ramp.empty());
+        if (havePython()) {
+            UpscaleRequest sent = plan;
+            sent.input  = "/run/image.rgb";
+            sent.output = "/run/upscaled.rgb";
+            const fs::path lines = tmp / "upscale.txt";
+            { std::ofstream f(lines); f << upscaleLine(2, sent) << "\n"; }
+            const std::string code =
+                "import sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from engine import messages\n"
+                "r = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline())\n"
+                "print(type(r).__name__, r.width, r.height, r.scale, r.tile_width, r.tile_height, r.xs, r.ys,\n"
+                "      len(r.ramp), r.on_cpu, r.input, r.output)\n";
+            std::vector<std::string> out;
+            CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
+                                  [&](const std::string& l) { out.push_back(l); }) == 0);
+            CHECK(out == std::vector<std::string>{
+                             "Upscale 600 200 4 256 200 (0, 240, 344) (0,) 64 False /run/image.rgb /run/upscaled.rgb"});
+            if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
+        }
+        // A tile done, as the engine says it.
+        const auto tile = parse(R"({"type":"tile","id":2,"tile":3,"tiles":9})");
+        CHECK(tile && std::holds_alternative<Tile>(tile.value()) && std::get<Tile>(tile.value()).tile == 3
+              && std::get<Tile>(tile.value()).tiles == 9 && idOf(tile.value()) == 2);
+    }
+
     // ── The noise of an image: the ONNX path's for the same seed ────────────
     const std::vector<float> noise = noiseOf(42, 512, 768, Sampler::DpmPp2M, 20);
     CHECK(noise.size() == 4u * 96u * 64u);

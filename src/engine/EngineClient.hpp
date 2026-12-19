@@ -70,6 +70,7 @@ inline constexpr int kCrashesInARow = 3;
 struct Events {
     std::function<void(const Stage&)>        stage;
     std::function<void(const Step&)>         step;
+    std::function<void(const Tile&)>         tile;
     std::function<void(const ImageWritten&)> image;
     std::function<void(const Skipped&)>      skipped;
 };
@@ -99,6 +100,7 @@ public:
     // is started again by the next one), or is unusable.
     failure::Result<Done> load(const std::string& modelDir, const Events& events = {}, std::stop_token stop = {});
     failure::Result<Done> run(const Job& job, const Events& events = {}, std::stop_token stop = {});
+    failure::Result<Done> upscale(const UpscaleRequest& request, const Events& events = {}, std::stop_token stop = {});
     // With no engine running there is nothing to release: answered at once,
     // and none is started for it.
     failure::Result<Done> release();

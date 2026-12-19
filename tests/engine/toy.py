@@ -131,6 +131,41 @@ def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: in
     return message
 
 
+def make_upscaler(path: str, scale: int = 2, seed: int = 0) -> str:
+    """A toy upscaler file, as one of the app's: a compact Real-ESRGAN network
+    of a few thousand seeded random weights, in safetensors."""
+    import torch
+    from safetensors.torch import save_file
+    from spandrel.architectures.Compact import Compact
+
+    torch.manual_seed(seed)
+    network = Compact(num_in_ch=3, num_out_ch=3, num_feat=8, num_conv=2, upscale=scale, act_type="prelu")
+    save_file(network.state_dict(), path)
+    return path
+
+
+def tile_starts(length: int, tile: int, overlap: int) -> list[int]:
+    """upscale::tileStarts of the app."""
+    if length <= tile:
+        return [0]
+    step = tile - min(max(overlap, 0), tile // 2)
+    return [*range(0, length - tile, step), length - tile]
+
+
+def upscale(id: int, model: str, folder: str, *, width: int = 40, height: int = 24, scale: int = 2, tile: int = 16,
+            overlap: int = 4, seed: int = 1, name: str = "up", **changes) -> dict:
+    """An upscale request as the app plans one, its image written in `folder`."""
+    count = min(max(overlap * scale, 0), tile * scale // 2)
+    message = {"type": "upscale", "id": id, "model": model,
+               "input": write_source(os.path.join(folder, f"{name}_{id}.rgb"), width, height, seed),
+               "width": width, "height": height, "output": os.path.join(folder, f"{name}_{id}.out.rgb"),
+               "scale": scale, "tile_width": min(tile, width), "tile_height": min(tile, height),
+               "xs": tile_starts(width, tile, overlap), "ys": tile_starts(height, tile, overlap),
+               "ramp": [(i + 1) / (count + 1) for i in range(count)], "on_cpu": False}
+    message.update(changes)
+    return message
+
+
 def read_json(path: str):
     with open(path, encoding="utf-8") as f:
         return json.load(f)

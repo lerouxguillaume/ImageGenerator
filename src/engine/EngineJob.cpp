@@ -84,6 +84,26 @@ JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int st
     return hires;
 }
 
+UpscaleRequest upscaleOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu) {
+    UpscaleRequest request;
+    request.model      = platform::appPath(upscaler.path);
+    request.width      = width;
+    request.height     = height;
+    request.scale      = upscaler.scale;
+    request.tileWidth  = std::min(upscaler.tile, width);
+    request.tileHeight = std::min(upscaler.tile, height);
+    request.xs         = upscale::tileStarts(width, upscaler.tile, upscaler.overlap);
+    request.ys         = upscale::tileStarts(height, upscaler.tile, upscaler.overlap);
+    request.onCpu      = onCpu;
+    // The rising side of a whole tile's weights: what blendWeights gives
+    // before its 1s. A side with one tile only has no neighbour and reads none.
+    const int                tileOut = upscaler.tile * upscaler.scale;
+    const int                count   = std::clamp(upscaler.overlap * upscaler.scale, 0, tileOut / 2);
+    const std::vector<float> weights = upscale::blendWeights(tileOut, upscaler.overlap * upscaler.scale, true, false);
+    request.ramp.assign(weights.begin(), weights.begin() + count);
+    return request;
+}
+
 int noiseLatents(Sampler sampler, int steps) {
     const bool adds = sampler == Sampler::EulerA || sampler == Sampler::Lcm;
     return 1 + (adds ? std::max(steps, 1) - 1 : 0);

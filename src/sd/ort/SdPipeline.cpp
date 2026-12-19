@@ -188,6 +188,13 @@ bool Pipeline::noModelLoaded() {
     return lk.owns_lock() && state_->models.empty() && !state_->engine.holdsModel();
 }
 
+cv::Mat upscaleOnEngine(Pipeline& pipeline, const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
+                        UpscaleProgress progress, std::stop_token stopToken, bool onCpu) {
+    PipelineState&  state = pipeline.state();
+    std::lock_guard lk(state.mutex);   // the card has one user at a time
+    return upscaleThroughEngine(state.engine, bgr, upscaler, progress, std::move(stopToken), onCpu);
+}
+
 void Pipeline::withModelsReleased(const std::function<void()>& action) {
     std::lock_guard lk(state_->mutex);
     state_->models.clear();

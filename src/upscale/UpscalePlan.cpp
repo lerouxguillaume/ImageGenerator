@@ -18,13 +18,13 @@ std::string lower(std::string s) {
 
 } // namespace
 
-UpscalerInfo describe(const std::filesystem::path& onnxFile) {
+UpscalerInfo describe(const std::filesystem::path& file) {
     UpscalerInfo info;
-    info.id   = onnxFile.stem().string();
-    info.path = onnxFile.string();
+    info.id   = file.stem().string();
+    info.path = file.string();
     info.name = info.id;
 
-    std::filesystem::path side = onnxFile;
+    std::filesystem::path side = file;
     side.replace_extension(".json");
     std::ifstream f(side);
     if (!f.is_open()) return info;
@@ -62,7 +62,7 @@ std::vector<UpscalerInfo> scan(const std::filesystem::path& dir) {
     for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code fec;
         if (!it->is_regular_file(fec)) continue;
-        if (lower(it->path().extension().string()) != ".onnx") continue;
+        if (lower(it->path().extension().string()) != kUpscalerExtension) continue;
         list.push_back(describe(it->path()));
     }
     std::sort(list.begin(), list.end(),
@@ -77,7 +77,7 @@ std::string stamp(const std::filesystem::path& dir) {
         std::error_code fec;
         if (!it->is_regular_file(fec)) continue;
         const std::string extension = lower(it->path().extension().string());
-        if (extension != ".onnx" && extension != ".json") continue;
+        if (extension != kUpscalerExtension && extension != ".json") continue;
         const std::uintmax_t size    = it->file_size(fec);
         const auto           written = it->last_write_time(fec).time_since_epoch().count();
         lines.push_back(it->path().filename().string() + '|' + std::to_string(size) + '|'

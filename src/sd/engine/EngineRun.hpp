@@ -6,6 +6,7 @@
 // model, encodes the text, denoises and decodes.
 #include "../core/SdModelConfig.hpp"
 #include "../ort/SdPipeline.hpp"
+#include "../ort/Upscaler.hpp"
 #include "../../engine/EngineClient.hpp"
 
 #include <filesystem>
@@ -39,5 +40,11 @@ struct EngineSide {
 // asked for was made, false when a stop ended the run before; a failure is
 // thrown as the ONNX path throws it.
 bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHooks& hooks, ModelConfig cfg);
+
+// `bgr` (8-bit, 3 channels) enlarged by `upscaler` through the engine, tile
+// by tile as engine::upscaleOf plans it. An empty Mat when stopped. Called
+// with the pipeline's mutex held (sd::upscaleOnEngine).
+cv::Mat upscaleThroughEngine(EngineSide& side, const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
+                             const UpscaleProgress& progress, std::stop_token stopToken, bool onCpu);
 
 } // namespace sd

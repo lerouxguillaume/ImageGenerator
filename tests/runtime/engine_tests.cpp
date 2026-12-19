@@ -19,7 +19,9 @@
 #include <optional>
 #include <fstream>
 #include <mutex>
+#include <stop_token>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -248,6 +250,76 @@ void testEngineRun(const Given& in) {
             left = left || entry.path().filename().string().starts_with(
                                "image_generator_run_" + std::to_string(static_cast<int>(getpid())) + "_");
         CHECK(!left);
+    }
+
+    // ── The Upscale action: the engine's too, whatever the model's format ───
+    {
+        sd::Pipeline pipeline;
+        Starts       starts;
+        useFake(pipeline, "normal", starts);
+        const fs::path source = in.tmp / "to_upscale.png";
+        CHECK(cv::imwrite(source.string(), cv::Mat(40, 300, CV_8UC3, cv::Scalar(10, 20, 30))));
+        upscale::UpscalerInfo info;
+        info.id   = "fake_x4";
+        info.name = "Fake";
+        info.path = (in.tmp / "fake_x4.safetensors").string();
+        std::ofstream(info.path, std::ios::binary) << "the fake engine reads no file";
+
+        jobs::Reported<int> done{0}, total{0};
+        const fs::path big = in.tmp / "upscaled.png";
+        CHECK(sd::upscaleFile(pipeline, source.string(), big.string(), info, 4, {&done, &total}));
+        // 300 x 40 in tiles of 256 that share 16: two across, one down.
+        CHECK(pixels(big).size() == cv::Size(1200, 160) && allGrey(pixels(big)) && total.load() == 2 && done.load() == 2);
+        CHECK(starts.get() == 1 && pipeline.noModelLoaded());
+        // Fewer times than the upscaler's own: its result is reduced, as before.
+        const fs::path twice = in.tmp / "upscaled_x2.png";
+        CHECK(sd::upscaleFile(pipeline, source.string(), twice.string(), info, 2));
+        CHECK(pixels(twice).size() == cv::Size(600, 80));
+        // An upscaler that is not of the scale its description says: the
+        // engine's sentence, and nothing written.
+        upscale::UpscalerInfo wrong = info;
+        wrong.path = (in.tmp / "fake_x2.safetensors").string();
+        std::ofstream(wrong.path, std::ios::binary) << "x";
+        std::string said;
+        try {
+            (void)sd::upscaleFile(pipeline, source.string(), (in.tmp / "wrong.png").string(), wrong, 4);
+        } catch (const failure::Error& e) {
+            said = e.failure().userText;
+        }
+        CHECK(said.find("enlarges 2 times") != std::string::npos && !fs::exists(in.tmp / "wrong.png"));
+        // A file that is not there is said before the engine is asked.
+        wrong.path = (in.tmp / "none.safetensors").string();
+        said.clear();
+        try {
+            (void)sd::upscaleFile(pipeline, source.string(), (in.tmp / "wrong.png").string(), wrong, 4);
+        } catch (const failure::Error& e) {
+            said = e.failure().userText;
+        }
+        CHECK(said.find("Upscaler model not found") != std::string::npos);
+        // A stop between two tiles: nothing written.
+        const fs::path wide = in.tmp / "wide.png";
+        CHECK(cv::imwrite(wide.string(), cv::Mat(2000, 2000, CV_8UC3, cv::Scalar(1, 2, 3))));
+        std::stop_source stop;
+        std::jthread     later([&stop] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            stop.request_stop();
+        });
+        CHECK(!sd::upscaleFile(pipeline, wide.string(), (in.tmp / "stopped.png").string(), info, 4, {},
+                               stop.get_token()));
+        CHECK(!fs::exists(in.tmp / "stopped.png"));
+    }
+    // Without an engine the action is refused, in words.
+    {
+        sd::Pipeline pipeline;
+        upscale::UpscalerInfo info;
+        info.path = (in.tmp / "fake_x4.safetensors").string();
+        std::string said;
+        try {
+            (void)sd::upscaleFile(pipeline, (in.tmp / "to_upscale.png").string(), (in.tmp / "no.png").string(), info, 4);
+        } catch (const failure::Error& e) {
+            said = e.failure().userText;
+        }
+        CHECK(said.find("image engine") != std::string::npos);
     }
 
     // ── Refused before the engine is asked: nothing is started ──────────────

@@ -8,6 +8,7 @@
 #include "../prompt/PromptChunks.hpp"
 #include "../sd/core/GenerationParams.hpp"
 #include "../size/ImageSize.hpp"
+#include "../upscale/UpscalePlan.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -53,6 +54,14 @@ JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int st
 // the second pass, sd::hiresNoiseSeed's, the pass's size and the steps it runs.
 std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps);
 int                noiseLatents(Sampler sampler, int steps);
+
+// An image of width x height enlarged by `upscaler`, as the engine reads it,
+// its files apart (the run's). The plan is the app's (upscale::tileStarts,
+// blendWeights): the tiles of the upscaler's own size and overlap, an image
+// smaller than a tile being one tile of its size, and the blend at a side two
+// tiles share, counted in the result's pixels at the scale the upscaler's
+// description gives. The engine refuses an upscaler of another scale.
+UpscaleRequest upscaleOf(const upscale::UpscalerInfo& upscaler, int width, int height, bool onCpu);
 
 // How the app starts its engine: the environment's Python, the package from
 // the app's folder, the pins files of the app's scripts, and the card when

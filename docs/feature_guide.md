@@ -38,7 +38,7 @@ the working directory of every run, whatever folder it was started from.
 | Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
 | ControlNets | `controlnets/<id>/` |
 | Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
-| Upscalers | the upscaler folder of Settings (default `upscalers/`; `.onnx` with a `.json` beside it) |
+| Upscalers | the upscaler folder of Settings (default `upscalers/`; `.safetensors` with a `.json` beside it) |
 | LoRA files | the LoRA folder of Settings (default `loras/`) |
 | When these lists follow the disk | A model imported, a LoRA, an upscaler, a ControlNet or a detector put in its folder (or removed) while the window is open shows within a second or two, each list on its own; a folder changed in Settings is read at once |
 | Generated images | the images folder of Settings (default `assets/generated/`), as `img_<timestamp>.png`; a batch writes `img_<timestamp>_1.png` to `_N.png` |
@@ -711,6 +711,16 @@ and has **Use this one**.
 upscaled in the same run, to `<out>.upscaled.png`; an id that is not in the upscalers
 folder stops the command before anything is loaded.
 
+**The files.** An upscaler is a `.safetensors` file in the upscaler folder, of any
+kind the app's upscaler library knows (Real-ESRGAN and many others); a `.json` of the
+same name beside it gives its name, what it is good at and how many times it
+enlarges (`"scale"`, 4 when there is none). An upscaler whose file enlarges another
+number of times than its description says is refused, with the line to write. A
+`.pth` file is not listed: the app opens no file of that kind. Upscale is run by the
+image engine and needs the app's Python packages, as a model does. An `.onnx` file of
+the same name beside an upscaler is used only by a model imported by an earlier
+version of the app.
+
 # Detail
 
 The small faces of a finished image are redrawn at the model's size and laid back; the
@@ -858,7 +868,7 @@ size, the steps, the guidance, the seed, several images and their sheet, with ev
 sampler and schedule, and with LoRAs, several at once, each at its strength. An Edit of
 an image as a whole works too (**Redraw from this image** in the window, `--init` with
 `--strength` from the command line), and so does "Sharpen during the run" (`--hires`,
-with `--hires-mode pixel` or `latent`). Anything
+with `--hires-mode pixel` or `latent`). Upscale works on any image. Anything
 else on such a model is refused with a sentence that names it and says it is not built
 yet: a redrawn part, an extension, a hires pass with an upscaler (`--hires-mode
 upscaler`), a ControlNet, regions, the faces fixed, an image sharpened. A weight on a word, as in

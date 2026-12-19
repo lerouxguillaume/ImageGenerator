@@ -1139,7 +1139,7 @@ void testRecordNamesAndThenUpscale(const fs::path& tmp) {
         << R"({"type": "sd15", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
            R"( "hires_capable": true, "pixel_hires_capable": true}})";
     writeSafetensors(root / "loras" / "style.safetensors", R"({"some.tensor":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");   // a header that reads, no LoRA in it
-    std::ofstream(root / "upscalers" / "x4.onnx") << "not a real model";
+    std::ofstream(root / "upscalers" / "x4.safetensors") << "not a real model";
 
     // The message of what `f` throws as headless::BadCommandLine; "" when it does not.
     const auto refusal = [](auto&& f) -> std::string {

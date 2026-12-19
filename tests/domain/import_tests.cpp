@@ -856,7 +856,10 @@ void testPythonEnvPlan() {
     // The versions come from the pins file, whatever stands around the lines.
     const auto pins = parsePins("# torch==9.9.9 in a comment\r\ntorch==2.15.0\r\ndiffusers==0.43.0\n"
                                 "  onnxruntime == 1.32.0   # CPU\nonnxruntime-gpu==7.0\nonnx==1.23.2\n");
-    CHECK(pins && pins->torch == "2.15.0" && pins->onnxruntime == "1.32.0");
+    CHECK(pins && pins->torch == "2.15.0" && pins->onnxruntime == "1.32.0" && pins->torchvision.empty());
+    // A torchvision pinned beside torch is read too; without one, none.
+    const auto vision = parsePins("torch==2.15.0\ntorchvision==0.29.2\nonnxruntime==1.32.0\n");
+    CHECK(vision && vision->torchvision == "0.29.2");
     CHECK(!parsePins("torch==2.15.0\n"));                           // no onnxruntime line
     CHECK(!parsePins("torch>=2.15.0\nonnxruntime==1.32.0\n"));      // not an exact pin
     CHECK(!parsePins("torch==2.15.0 ; python_version < '3.13'\nonnxruntime==1.32.0\n"));
@@ -905,7 +908,7 @@ void testPythonEnvPlan() {
     CHECK(forTheCard(State::Cuda, true) && !forTheCard(State::Light, true));
     CHECK(forTheCard(State::Light, false) && forTheCard(State::Cuda, false));
 
-    const Pins        p{"2.15.0", "1.32.0"};
+    const Pins        p{"2.15.0", "1.32.0", {}};
     const std::string req = "scripts/requirements_import.txt";
     const std::string cons = "scripts/constraints_import.txt";
     const std::vector<std::string> plain{"install", "-r", req, "-c", cons};
@@ -926,6 +929,20 @@ void testPythonEnvPlan() {
                                 {"uninstall", "-y", "torch", "onnxruntime"},
                                 swap[1],
                                 {"install", "onnxruntime-gpu==1.32.0"}}));
+    }
+    {
+        // A pinned torchvision goes wherever torch goes, in the same commands:
+        // it is built for one build of torch, and the CUDA index has the pair.
+        const Pins withVision{"2.15.0", "1.32.0", "0.29.2"};
+        const Commands first = pipCommands(Situation{State::Cuda, std::nullopt, false, false}, withVision, req, cons);
+        CHECK(first == (Commands{{"uninstall", "-y", "onnxruntime-gpu"},
+                                 plain,
+                                 {"uninstall", "-y", "torch", "torchvision", "onnxruntime"},
+                                 {"install", "torch==2.15.0", "torchvision==0.29.2", "--index-url",
+                                  "https://download.pytorch.org/whl/cu132"},
+                                 swap[2]}));
+        const Commands back = pipCommands(Situation{State::Light, State::Cuda, true, false}, withVision, req, cons);
+        CHECK(back == (Commands{{"uninstall", "-y", "torch", "torchvision", "onnxruntime", "onnxruntime-gpu"}, plain}));
     }
     const auto plan = [&](State wanted, std::optional<State> installed, bool pinsCurrent, bool unfinished) {
         const Situation s{wanted, installed, pinsCurrent, unfinished};

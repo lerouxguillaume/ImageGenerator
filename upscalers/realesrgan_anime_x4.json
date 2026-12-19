@@ -9,6 +9,6 @@
     "tile": 256,
     "overlap": 16,
     "vramMb": 2300,
-    "source": "https://huggingface.co/baker76/upscale-models/resolve/main/RealESRGAN_anime_x4.onnx (conversion to ONNX of the weights of https://github.com/xinntao/Real-ESRGAN)",
+    "source": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth (converted to safetensors by scripts/fetch_upscalers.sh)",
     "license": "BSD-3-Clause (Real-ESRGAN)"
 }

@@ -134,7 +134,28 @@ class Job:
     hires: Hires | None = None
 
 
-Request = Load | Release | Cancel | Job
+@dataclass(frozen=True)
+class Upscale:
+    """An image enlarged by an upscaler (protocol.md, "upscale"), tile by
+    tile as the app cut it."""
+    id: int
+    model: str                 # the upscaler's .safetensors file
+    input: str                 # the image: 8-bit RGB, height x width x 3
+    width: int
+    height: int
+    output: str                # the result, the same form, `scale` times each side
+    scale: int                 # what the app takes the upscaler to enlarge by
+    tile_width: int            # of every tile, in the image's pixels
+    tile_height: int
+    xs: tuple[int, ...]        # where the tiles start, along each side
+    ys: tuple[int, ...]
+    # The weight of a tile's pixels at a side that touches a neighbour, from
+    # its edge inwards, in the result's pixels; 1 past it.
+    ramp: tuple[float, ...]
+    on_cpu: bool               # on the processor, whatever the engine's device
+
+
+Request = Load | Release | Cancel | Job | Upscale
 
 
 class _Fields:
@@ -184,6 +205,12 @@ class _Fields:
             raise self._bad(name, "is not a list")
         if not low <= len(value) <= high:
             raise self._bad(name, f"has {len(value)} items, outside {low} to {high}")
+        return value
+
+    def flag(self, name: str) -> bool:
+        value = self._take(name)
+        if not isinstance(value, bool):
+            raise self._bad(name, "is not true or false")
         return value
 
     def has(self, name: str) -> bool:
@@ -301,6 +328,47 @@ def _job(fields: _Fields, id: int) -> Job:
                start_step=start_step, hires=hires)
 
 
+def _starts(fields: _Fields, name: str, length: int, tile: int, id: int) -> tuple[int, ...]:
+    """Where the tiles start along one side: from its first pixel to its
+    last, each tile inside the image and none leaving a gap."""
+    starts = fields.items(name, 1, MAX_SIDE)
+    if any(isinstance(s, bool) or not isinstance(s, int) for s in starts):
+        raise BadMessage(f"upscale: a start of \"{name}\" is not a whole number", id)
+    reached = 0
+    for start in starts:
+        if start < 0 or start > reached or start + tile > length:
+            raise BadMessage(f"upscale: the tiles of \"{name}\" do not cover the image's {length} pixels", id)
+        reached = start + tile
+    if starts[0] != 0 or reached != length:
+        raise BadMessage(f"upscale: the tiles of \"{name}\" do not cover the image's {length} pixels", id)
+    return tuple(starts)
+
+
+def _upscale(fields: _Fields, id: int) -> Upscale:
+    model = fields.text("model")
+    input = fields.text("input")
+    width = fields.integer("width", 1, MAX_SIDE)
+    height = fields.integer("height", 1, MAX_SIDE)
+    output = fields.text("output")
+    scale = fields.integer("scale", 1, 16)
+    tile_width = fields.integer("tile_width", 1, width)
+    tile_height = fields.integer("tile_height", 1, height)
+    xs = _starts(fields, "xs", width, tile_width, id)
+    ys = _starts(fields, "ys", height, tile_height, id)
+    ramp = fields.items("ramp", 0, MAX_SIDE)
+    if any(isinstance(w, bool) or not isinstance(w, (int, float)) or not 0.0 < w <= 1.0 for w in ramp):
+        raise BadMessage("upscale: a weight of \"ramp\" is not above 0 and at most 1", id)
+    # Two ramps of a tile never meet: only a side with several tiles has any.
+    for count, tile in ((len(xs), tile_width), (len(ys), tile_height)):
+        if count > 1 and len(ramp) > tile * scale // 2:
+            raise BadMessage(f"upscale: a \"ramp\" of {len(ramp)} weights is more than half a tile", id)
+    on_cpu = fields.flag("on_cpu")
+    fields.done()
+    return Upscale(id=id, model=model, input=input, width=width, height=height, output=output, scale=scale,
+                   tile_width=tile_width, tile_height=tile_height, xs=xs, ys=ys,
+                   ramp=tuple(float(w) for w in ramp), on_cpu=on_cpu)
+
+
 def parse_request(line: str) -> Request:
     """One line of the app. BadMessage when it is not a request of this protocol."""
     try:
@@ -314,6 +382,8 @@ def parse_request(line: str) -> Request:
     fields.what = kind
     if kind == "job":
         return _job(fields, id)
+    if kind == "upscale":
+        return _upscale(fields, id)
     request: Request
     if kind == "load":
         request = Load(id, fields.text("model_dir"))
@@ -358,6 +428,10 @@ def stage(id: int, name: str) -> Message:
 
 def step(id: int, image: int, step: int, steps: int) -> Message:
     return {"type": "step", "id": id, "image": image, "step": step, "steps": steps}
+
+
+def tile(id: int, tile: int, tiles: int) -> Message:
+    return {"type": "tile", "id": id, "tile": tile, "tiles": tiles}
 
 
 def image(id: int, index: int, path: str, width: int, height: int) -> Message:

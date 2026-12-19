@@ -99,6 +99,7 @@ Message read(const json& data) {
     const std::int64_t id = whole(data, "id");
     if (type == "stage") return Stage{id, text(data, "stage")};
     if (type == "step") return Step{id, count(data, "image"), count(data, "step"), count(data, "steps")};
+    if (type == "tile") return Tile{id, count(data, "tile"), count(data, "tiles")};
     if (type == "image")
         return ImageWritten{id, count(data, "image"), text(data, "path"), count(data, "width"), count(data, "height")};
     if (type == "skipped") return Skipped{id, count(data, "image"), text(data, "part"), text(data, "message")};
@@ -162,6 +163,23 @@ std::string jobLine(std::int64_t id, const Job& job) {
                          {"start_step", h.startStep}};
     }
     return lineOf(line);
+}
+
+std::string upscaleLine(std::int64_t id, const UpscaleRequest& r) {
+    return lineOf({{"type", "upscale"},
+                   {"id", id},
+                   {"model", r.model},
+                   {"input", r.input},
+                   {"width", r.width},
+                   {"height", r.height},
+                   {"output", r.output},
+                   {"scale", r.scale},
+                   {"tile_width", r.tileWidth},
+                   {"tile_height", r.tileHeight},
+                   {"xs", r.xs},
+                   {"ys", r.ys},
+                   {"ramp", r.ramp},
+                   {"on_cpu", r.onCpu}});
 }
 
 failure::Result<Message> parse(std::string_view line) {

@@ -93,6 +93,38 @@ def test_the_hires_pass_of_a_job():
     refused(a_job(images=[{"seed": 1, "noise": "n", "output": "o", "hires_noise": "h"}]), "no hires pass")
 
 
+def an_upscale(**changes) -> dict:
+    message = {"type": "upscale", "id": 3, "model": "/u/x.safetensors", "input": "i", "width": 40, "height": 24,
+               "output": "o", "scale": 2, "tile_width": 16, "tile_height": 16, "xs": [0, 12, 24], "ys": [0, 8],
+               "ramp": [0.2, 0.4, 0.6, 0.8], "on_cpu": False}
+    message.update(changes)
+    return message
+
+
+def test_an_upscale():
+    request = parse(an_upscale())
+    assert isinstance(request, messages.Upscale)
+    assert (request.model, request.width, request.height, request.scale) == ("/u/x.safetensors", 40, 24, 2)
+    assert request.xs == (0, 12, 24) and request.ys == (0, 8) and request.ramp == (0.2, 0.4, 0.6, 0.8)
+    assert request.on_cpu is False and parse(an_upscale(on_cpu=True)).on_cpu is True
+    # An image smaller than a tile is one tile of its own size, with no ramp to meet.
+    small = parse(an_upscale(width=10, height=6, tile_width=10, tile_height=6, xs=[0], ys=[0]))
+    assert (small.tile_width, small.tile_height) == (10, 6)
+    # The tiles cover the image, each inside it: a pixel no tile reads would have no weight.
+    for xs in ([0, 12], [0, 20, 24], [4, 12, 24], [0, 12, 30], []):
+        refused(an_upscale(xs=xs), "\"xs\"")
+    refused(an_upscale(ys=[0, 8.5]), "not a whole number")
+    refused(an_upscale(ramp=[0.0, 0.5]), "not above 0 and at most 1")
+    refused(an_upscale(ramp=[0.1] * 17), "more than half a tile")
+    refused(an_upscale(on_cpu="no"), "\"on_cpu\" is not true or false")
+    refused(an_upscale(tile_width=64), "\"tile_width\" is 64, outside 1 to 40")
+    refused(an_upscale(denoise=0.5), "does not know \"denoise\"")
+    without = an_upscale()
+    del without["ramp"]
+    refused(without, "no \"ramp\"")
+    assert messages.tile(3, 2, 6) == {"type": "tile", "id": 3, "tile": 2, "tiles": 6}
+
+
 def test_a_chunk_with_the_second_encoders_ids():
     job = parse(a_job(prompt=[toy.chunk((1,), second=True)], negative=[toy.chunk((), second=True)]))
     assert job.prompt[0].ids_2[:4] == (toy.BEGIN, 1, toy.END, 0)
@@ -111,7 +143,7 @@ def test_a_line_that_is_no_request():
     refused({"type": "load", "model_dir": "m"}, "no \"id\"", id=None)
     refused({"type": "load", "id": "1", "model_dir": "m"}, "whole number", id=None)
     refused({"id": 3}, "no \"type\"")
-    refused({"type": "upscale", "id": 3}, "does not know the request \"upscale\"")
+    refused({"type": "detail", "id": 3}, "does not know the request \"detail\"")
 
 
 def test_a_field_the_engine_does_not_know_is_refused():

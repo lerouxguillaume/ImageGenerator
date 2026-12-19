@@ -147,6 +147,74 @@ void EngineSide::releaseModel() {
         Logger::warn("Engine: the model could not be released: " + released.failure().userText);
 }
 
+namespace {
+
+// What stops the engine from being asked, said before anything is written
+// for it: its packages being changed, or not installed.
+void requireStartable(const EngineSide& side) {
+    if (side.paused) throw failure::Error(failure::input(engine::kWhyPaused));
+    std::error_code ec;
+    if (!side.python.empty() && !fs::exists(side.python, ec))
+        throw failure::Error(failure::input(
+            "The image engine needs the app's Python packages, which are not installed. Importing a model "
+            "installs them.",
+            side.python.string() + " is not there"));
+}
+
+} // namespace
+
+cv::Mat upscaleThroughEngine(EngineSide& side, const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
+                             const UpscaleProgress& progress, std::stop_token stopToken, bool onCpu) {
+    if (bgr.empty() || bgr.type() != CV_8UC3)
+        throw std::logic_error("Upscaler: the image is empty or not 8-bit colour");
+    if (!side.client)
+        throw failure::Error(failure::input("An upscaler is run by the image engine, which this program does not start."));
+    {
+        std::error_code ec;
+        if (!fs::exists(upscaler.path, ec))
+            throw failure::Error(failure::input("Upscaler model not found: " + upscaler.path));
+    }
+    requireStartable(side);
+
+    const auto t0 = Clock::now();
+    Logger::info("=== upscale === " + upscaler.name + " (" + upscaler.id + "), image " + std::to_string(bgr.cols) + "x"
+                 + std::to_string(bgr.rows) + (onCpu ? ", on the CPU" : ""));
+    const RunFolder         folder;
+    engine::UpscaleRequest  request = engine::upscaleOf(upscaler, bgr.cols, bgr.rows, onCpu);
+    const fs::path          input   = folder.dir() / "image.rgb";
+    writeSource(input, bgr, bgr.cols, bgr.rows);
+    request.input  = input.string();
+    request.output = (folder.dir() / "upscaled.rgb").string();
+
+    const int total = static_cast<int>(request.xs.size() * request.ys.size());
+    if (progress.tilesTotal) progress.tilesTotal->store(total);
+    if (progress.tilesDone) progress.tilesDone->store(0);
+    int            width = 0, height = 0;
+    engine::Events events;
+    events.tile = [&](const engine::Tile& tile) {
+        if (progress.tilesDone) progress.tilesDone->store(tile.tile);
+    };
+    events.image = [&](const engine::ImageWritten& written) {
+        width  = written.width;
+        height = written.height;
+    };
+    const failure::Result<engine::Done> done = side.client->upscale(request, events, std::move(stopToken));
+    if (!done) throw failure::Error(done.failure());
+    if (done.value().stopped) {
+        Logger::info("Upscale cancelled");
+        return {};
+    }
+    // The engine holds the upscaler to the scale the plan was made for.
+    if (width != bgr.cols * request.scale || height != bgr.rows * request.scale)
+        throw failure::Error(failure::other("The image engine's upscaled image could not be read.",
+                                            std::to_string(width) + "x" + std::to_string(height) + " for x"
+                                                + std::to_string(request.scale)));
+    cv::Mat result = readPixels(fs::path(request.output), width, height);
+    Logger::info("Upscale done: " + std::to_string(total) + " tiles, x" + std::to_string(request.scale) + " → "
+                 + std::to_string(result.cols) + "x" + std::to_string(result.rows) + " in " + fmtMs(t0));
+    return result;
+}
+
 bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHooks& hooks, ModelConfig cfg) {
     const GenerationParams& params = request.params;
     const auto              tTotal = Clock::now();
@@ -188,15 +256,7 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     prompt_chunks::padTo(prompt, chunks);
     prompt_chunks::padTo(negative, chunks);
 
-    if (side.paused) throw failure::Error(failure::input(engine::kWhyPaused));
-    {
-        std::error_code ec;
-        if (!side.python.empty() && !fs::exists(side.python, ec))
-            throw failure::Error(failure::input(
-                "The image engine needs the app's Python packages, which are not installed. Importing a model "
-                "installs them.",
-                side.python.string() + " is not there"));
-    }
+    requireStartable(side);
     if (hooks.cancelled()) {
         Logger::info("=== Pipeline cancelled before the engine was asked ===");
         return false;

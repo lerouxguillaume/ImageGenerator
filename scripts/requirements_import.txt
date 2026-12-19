@@ -31,3 +31,8 @@ safetensors==0.8.0
 accelerate==1.16.0
 # The image engine's LoRAs: diffusers loads a LoRA file through it.
 peft==0.22.0
+# The image engine's upscalers: spandrel reads an upscaler's file and builds its
+# network. It asks for torchvision, which is built for one torch: pinned here
+# with it, and on Windows taken from torch's CUDA index with it (PythonEnvPlan).
+spandrel==0.4.2
+torchvision==0.29.2

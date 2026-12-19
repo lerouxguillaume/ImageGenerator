@@ -310,7 +310,7 @@ void testCatalogWatcher(const fs::path& tmp) {
         touch(folder);
     };
     lora(at.loras / "a.safetensors");
-    { std::ofstream(at.upscalers / "sharp_x4.onnx") << "x"; }
+    { std::ofstream(at.upscalers / "sharp_x4.safetensors") << "x"; }
     controlNet(at.controlNets, "control_v11p_sd15_canny");
 
     catalogs::Watcher watcher;
@@ -339,7 +339,7 @@ void testCatalogWatcher(const fs::path& tmp) {
 
     // Each of the others on its own: an upscaler added, its description
     // added, a ControlNet, a detector's folder, the model list's file.
-    { std::ofstream(at.upscalers / "anime_x4.onnx") << "x"; }
+    { std::ofstream(at.upscalers / "anime_x4.safetensors") << "x"; }
     c = watcher.look(at, later(1000));
     CHECK(c.upscalers && !c.loras && !c.models && !c.controlNets && !c.detectors);
     CHECK(watcher.upscalers().size() == 2);
@@ -762,26 +762,28 @@ void testUpscalePlan(const fs::path& tmp) {
     const fs::path dir = tmp / "upscalers";
     fs::create_directories(dir / "sub");
     const auto write = [](const fs::path& p, const std::string& text) { std::ofstream(p) << text; };
-    write(dir / "b_full.onnx", "x");
+    write(dir / "b_full.safetensors", "x");
     write(dir / "b_full.json", R"({
         "name": "Full one", "description": "général, lent", "tags": ["photo", 3, "general"],
         "scale": 2, "tile": 128, "overlap": 8, "vramMb": 900, "source": "somewhere", "license": "BSD-3-Clause"
     })");
-    write(dir / "a_bare.ONNX", "x");                 // no description file
-    write(dir / "c_bad.onnx", "x");
+    write(dir / "a_bare.SAFETENSORS", "x");          // no description file
+    write(dir / "b_full.onnx", "x");                 // the ONNX path's file beside one: not an upscaler of its own
+    write(dir / "old.pth", "x");                     // a pickle: never listed
+    write(dir / "c_bad.safetensors", "x");
     write(dir / "c_bad.json", R"({"name": 5, "scale": 40, "tile": 3, "overlap": 9000, "tags": "photo"})");
-    write(dir / "d_garbage.onnx", "x");
+    write(dir / "d_garbage.safetensors", "x");
     write(dir / "d_garbage.json", "{ not json");
     write(dir / "notes.txt", "x");                   // not a model
     write(dir / "orphan.json", "{}");                // a description without a model
-    write(dir / "sub" / "nested.onnx", "x");         // not scanned
+    write(dir / "sub" / "nested.safetensors", "x");         // not scanned
 
     const auto list = scan(dir);
     CHECK(list.size() == 4);
     if (list.size() == 4) {
         CHECK(list[0].id == "a_bare" && list[0].name == "a_bare" && list[0].description.empty());
         CHECK(list[0].scale == 4 && list[0].tile == 256 && list[0].overlap == 16 && list[0].tags.empty());
-        CHECK(fs::path(list[0].path).filename() == "a_bare.ONNX");
+        CHECK(fs::path(list[0].path).filename() == "a_bare.SAFETENSORS");
 
         CHECK(list[1].id == "b_full" && list[1].name == "Full one");
         CHECK(list[1].description == "général, lent");
@@ -809,7 +811,7 @@ void testUpscalePlan(const fs::path& tmp) {
     if (const fs::path shipped = fs::path(UPSCALERS_SOURCE_DIR); fs::exists(shipped)) {
         int found = 0;
         for (const char* id : {"realesrgan_x4plus", "realesrgan_anime_x4", "realesr_general_x4"}) {
-            const UpscalerInfo u = describe(shipped / (std::string(id) + ".onnx"));
+            const UpscalerInfo u = describe(shipped / (std::string(id) + ".safetensors"));
             if (!u.description.empty() && !u.tags.empty() && u.name != u.id && u.scale == 4
                 && u.vramMb > 0 && !u.source.empty() && !u.license.empty())
                 ++found;

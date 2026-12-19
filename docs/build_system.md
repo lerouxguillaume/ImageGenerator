@@ -484,7 +484,8 @@ exe: `--version` on Windows is run after it. Nothing is removed from the share.
 
 The app folder is `shared_vm/image-generation` (a new install of 2026-12-18; the two
 folders of before, one per branch, were removed). The script does not make it: a first
-install starts with a `mkdir`. The detectors and the upscalers come with the build;
+install starts with a `mkdir`. The detectors and the upscalers come with the build (the upscalers once fetched:
+`scripts/fetch_upscalers.sh`, which needs a Python with the app's packages);
 the models do not, and are imported there.
 
 # Static analysis and formatting
