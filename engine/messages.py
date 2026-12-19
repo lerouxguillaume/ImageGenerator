@@ -8,6 +8,7 @@ ignored would be a part of the image the user asked for and did not get.
 """
 from __future__ import annotations
 
+import base64
 import json
 import math
 from dataclasses import dataclass
@@ -153,6 +154,9 @@ class Job:
     source: str | None = None
     start_step: int = 0
     hires: Hires | None = None
+    # Each step message carries the image as the run sees it at that step,
+    # for the app's picture of the image forming.
+    preview: bool = False
 
 
 @dataclass(frozen=True)
@@ -339,12 +343,13 @@ def _job(fields: _Fields, id: int) -> Job:
         # A run from its first step starts from noise alone: nothing of the
         # image would be read.
         raise BadMessage("job: a \"source\" with \"start_step\" 0, which reads nothing of it", id)
+    preview = fields.flag("preview")
     fields.done()
     return Job(id=id, model_dir=model_dir, width=width, height=height, steps=steps, sampler=sampler,
                schedule=schedule, guidance=guidance, negative_guidance=negative_guidance,
                cfg_rescale=cfg_rescale, crop_top=crop_top, crop_left=crop_left, prompt=prompt,
                negative=negative, loras=tuple(loras), images=tuple(images), source=source,
-               start_step=start_step, hires=hires)
+               start_step=start_step, hires=hires, preview=preview)
 
 
 def _starts(fields: _Fields, name: str, length: int, tile: int, id: int) -> tuple[int, ...]:
@@ -450,8 +455,22 @@ def stage(id: int, name: str) -> Message:
     return {"type": "stage", "id": id, "stage": name}
 
 
-def step(id: int, image: int, step: int, steps: int) -> Message:
-    return {"type": "step", "id": id, "image": image, "step": step, "steps": steps}
+def step(id: int, image: int, step: int, steps: int, latent: tuple[str, int, int] | None = None) -> Message:
+    """`latent`, for a job that asked for its preview: the step's estimate of
+    the image (text, width, height: latent_text below)."""
+    message: Message = {"type": "step", "id": id, "image": image, "step": step, "steps": steps}
+    if latent is not None:
+        message["latent"], message["latent_width"], message["latent_height"] = latent
+    return message
+
+
+def latent_text(planes: bytes, width: int, height: int) -> tuple[str, int, int]:
+    """A latent of 4 planes of height x width cells, as a step message carries
+    it: its values in half precision, little-endian, plane after plane, row by
+    row, in base64."""
+    if len(planes) != 4 * width * height * 2:
+        raise ValueError(f"a latent of {len(planes)} bytes for {width} x {height} cells")
+    return base64.b64encode(planes).decode("ascii"), width, height
 
 
 def tile(id: int, tile: int, tiles: int) -> Message:

@@ -588,6 +588,16 @@ was still estimated is measured at the step it decides, on the engine's own code
    kept through a batch (to measure on the card, with whether it fits beside
    SDXL; the window's question before the run still reads ONNX Runtime's
    figures). Sharpen detail stays refused.
+   **The latent preview, built on 2026-12-19.** A job says whether it wants
+   it (`preview`, true when the run has a slot to fill: the window's); each
+   `step` then carries the clean latent the step estimated, in half
+   precision, as base64 in the line (Guillaume's choice over a file per step:
+   nothing to remove, no file read while it is replaced on Windows; about 50
+   kB a step at 512 x 768, 175 kB at 1024 x 1024), protocol 7. The app
+   decodes it and draws it with `preview::toFrame`, as the ONNX path's; a
+   second pass shows at its size. Not seen in the window: no real model runs
+   on this box's processor. Owed on the card: the picture itself on both
+   families, and a step's time with the preview against without.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against

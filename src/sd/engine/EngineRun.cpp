@@ -292,6 +292,7 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
             job.source = source.string();
         }
     }
+    job.preview = hooks.preview != nullptr;
     if (hires.on) {
         const std::string_view     mode = hiresModeName(params.hires.mode, cfg.vaeEncoderAvailable);
         const imagesize::Size      base{cfg.image_w, cfg.image_h}, pass{outW, outH};
@@ -341,6 +342,9 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
             imageInHand = s.image;
             hooks.startImage(s.image);
         }
+        // The image forming: the engine's estimate of this step, drawn by the
+        // app's own rule (it comes only when the job asked for it).
+        if (!s.latent.empty()) hooks.showEstimate(s.latent, s.latentWidth, s.latentHeight, cfg.type);
         hooks.stepDone();
     };
     events.image = [&](const engine::ImageWritten& written) {

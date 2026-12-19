@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **6** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **7** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -209,6 +209,10 @@ job's model first, as `load` does.
     `steps - start_step` steps it runs.
   - What SDXL is told for the pass is its size, with no crop.
 
+- `preview`, always sent: true, each `step` carries the image as the run sees it
+  (`latent`, below); false, the `step` messages are short. The app asks for it only
+  when it has where to show it.
+
 A job is refused before its model is loaded when the refusal does not depend on the
 model (a sampler that is not built).
 
@@ -289,12 +293,19 @@ engine and starts it again.
 | `fatal` | `kind`, `message` | in place of `ready`; the engine exits |
 | `beat` | | about every second while a request is in hand or in line |
 | `stage` | `id`, `stage` | the request enters a stage |
-| `step` | `id`, `image`, `step`, `steps` | a denoising step is done; `image` and `step` count from 1 |
+| `step` | `id`, `image`, `step`, `steps`; `latent`, `latent_width`, `latent_height` for a job with `preview` | a denoising step is done; `image` and `step` count from 1 |
 | `tile` | `id`, `tile`, `tiles` | a tile of an upscale is done; `tile` counts from 1 |
 | `image` | `id`, `image`, `path`, `width`, `height` | an image is written |
 | `skipped` | `id`, `image`, `part`, `message` | an image could not be made (below); the job goes on |
 | `done` | `id`, `stopped`, and the request's own | the request is over |
 | `failed` | `id`, `kind`, `message` | the request is over, without what it asked |
+
+**`latent`** of a `step`, for a job that asked for its `preview`: the image as the run
+sees it at that step (the clean latent the step estimated, in the sampler's scale,
+before the sampler moves), 4 planes of `latent_height` rows of `latent_width` cells,
+in half precision, little-endian, plane after plane, in base64. The app draws its
+picture of the image forming from it; the engine decodes nothing for it. A second
+pass's are at its own size. About 50 kB a step at 512 x 768, 175 kB at 1024 x 1024.
 
 **The beat** is sent by a thread of its own, whatever the main thread is doing (a
 load, a decode). No beat for a time the app sets is a hang.

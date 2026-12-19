@@ -32,6 +32,7 @@ Scenarios:
     garbage            a job: a line that is not a message, then as normal
     crash_once:FILE    crash_on_job the first time (FILE is made), normal after
 """
+import base64
 import json
 import os
 import queue
@@ -83,7 +84,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 6,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 7,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -181,7 +182,17 @@ def main() -> int:
                         if hires["mode"] == "upscaler":
                             send({"type": "stage", "id": id, "stage": "hires_upscaling"})
                         send({"type": "stage", "id": id, "stage": "hires_denoising"})
-                    send({"type": "step", "id": id, "image": index, "step": step, "steps": steps})
+                    said = {"type": "step", "id": id, "image": index, "step": step, "steps": steps}
+                    if request.get("preview"):
+                        # Every value 1, then 2 in the second pass: the size
+                        # of the pass the step is of.
+                        second = bool(hires) and step > first
+                        cells_w = (hires["width"] if second else request["width"]) // 8
+                        cells_h = (hires["height"] if second else request["height"]) // 8
+                        value = b"\x00\x40" if second else b"\x00\x3c"
+                        said["latent"] = base64.b64encode(value * (4 * cells_w * cells_h)).decode("ascii")
+                        said["latent_width"], said["latent_height"] = cells_w, cells_h
+                    send(said)
                     if scenario == "crash_on_job":
                         sys.stderr.flush()
                         os._exit(7)

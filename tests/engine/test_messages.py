@@ -16,7 +16,7 @@ def a_job(**changes) -> dict:
            "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7, "negative_guidance": 7.0,
            "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0, "prompt": [toy.chunk((1, 2))],
            "negative": [toy.chunk()], "loras": [], "images": [{"seed": 42, "noise": "n", "output": "o"}],
-           "start_step": 0}
+           "start_step": 0, "preview": False}
     job.update(changes)
     return job
 

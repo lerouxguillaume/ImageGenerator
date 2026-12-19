@@ -253,6 +253,33 @@ void testEngineRun(const Given& in) {
             const auto made = gallery::readRecord(file);
             CHECK(made && made->hires.enabled && made->hires.mode == "upscaler" && made->hires.upscaler == "fake_x4");
         }
+        // The image forming: asked for by a run that has where to show it
+        // (the fake engine's estimate is all 1, then all 2 in a second
+        // pass), drawn by the app's own rule at the size of the pass.
+        {
+            const auto frameOf = [](float value, int w, int h) {
+                return preview::toFrame(std::vector<float>(static_cast<std::size_t>(w) * h * 4, value), w, h,
+                                        ModelType::SD15);
+            };
+            preview::Slot    slot;
+            preview::Frame   frame;
+            unsigned         seen = 0;
+            GenerationParams once = smallRun(9);
+            once.source           = gallery::GenerationSource{};
+            const fs::path file   = in.tmp / "previewed.png";
+            CHECK(pipeline.run({"a cat", "", file.string(), once, model.string()}, {.preview = &slot}));
+            const cv::Mat img = pixels(file);
+            CHECK(slot.take(frame, seen) && frame.w == img.cols / 8 && frame.h == img.rows / 8
+                  && frame.rgba == frameOf(1.0f, frame.w, frame.h).rgba && !frame.empty());
+            GenerationParams twice = once;
+            twice.hires.enabled = true;
+            twice.hires.mode    = UpscaleMode::Latent;
+            twice.hires.scale   = 1.5f;
+            CHECK(pipeline.run({"a cat", "", (in.tmp / "previewed_twice.png").string(), twice, model.string()},
+                               {.preview = &slot}));
+            CHECK(slot.take(frame, seen) && frame.w == 48 && frame.h == 48 && frame.rgba == frameOf(2.0f, 48, 48).rgba);
+            CHECK(frameOf(2.0f, 48, 48).rgba != frameOf(1.0f, 48, 48).rgba);
+        }
         // On an Edit the pass is not run, as on the ONNX path: the image keeps its size.
         {
             const fs::path source = in.tmp / "source_for_hires.png";

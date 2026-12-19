@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 6;
+inline constexpr int kProtocolVersion = 7;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -106,6 +106,9 @@ struct Job {
     std::string source;
     int         startStep = 0;
     std::optional<JobHires> hires;         // none: one pass; with it, each image has its hiresNoise
+    // Each step comes with the image as the run sees it (Step::latent), for
+    // the picture of the image forming: asked only by who shows it.
+    bool preview = false;
 };
 
 // An image enlarged by an upscaler, tile by tile as the app cut it
@@ -167,6 +170,12 @@ struct Step {
     int          image = 0;   // from 1
     int          step  = 0;   // from 1
     int          steps = 0;
+    // For a job that asked for its preview: the clean image this step
+    // estimated, 4 planes of latentWidth x latentHeight cells, as
+    // preview::toFrame takes it. Empty otherwise.
+    std::vector<float> latent       = {};
+    int                latentWidth  = 0;
+    int                latentHeight = 0;
 };
 
 // A tile of an upscale is done.

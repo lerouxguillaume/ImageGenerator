@@ -140,6 +140,16 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
     all_steps = run_steps + hires_steps
     out_width, out_height = (hires.width, hires.height) if hires else (job.width, job.height)
 
+    def said(image: int, step: int, estimate: torch.Tensor) -> None:
+        """The step's message, with the image as the run sees it when the job
+        asked for its preview: a few hundred kB at most, in half precision
+        (the app makes an 8-bit picture of it, an eighth of the image's size)."""
+        latent = None
+        if job.preview:
+            planes = estimate[0].to(torch.float16).cpu().contiguous().numpy().astype("<f2", copy=False)
+            latent = messages.latent_text(planes.tobytes(), estimate.shape[3], estimate.shape[2])
+        send(messages.step(job.id, image, step, all_steps, latent))
+
     made = skipped = 0
     for index, spec in enumerate(job.images, start=1):
         check_stop()
@@ -150,7 +160,7 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
         t0 = time.perf_counter()
         try:
             latent = denoise(model, noise, sigmas, alphas, job.sampler, prompt, negative, guidance, time_ids,
-                             check_stop, lambda step, image=index: send(messages.step(job.id, image, step, all_steps)),
+                             check_stop, lambda step, estimate, image=index: said(image, step, estimate),
                              source, job.start_step)
             if hires is not None and hires_sigmas is not None and spec.hires_noise is not None:
                 if hires.upscaler is not None:
@@ -165,8 +175,7 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
                                          sampling.noise_blocks(job.sampler, hires_steps), model.device)
                 latent = denoise(model, hires_noise, hires_sigmas, alphas, job.sampler, prompt, negative, guidance,
                                  hires_time_ids, check_stop,
-                                 lambda step, image=index: send(messages.step(job.id, image, run_steps + step,
-                                                                              all_steps)),
+                                 lambda step, estimate, image=index: said(image, run_steps + step, estimate),
                                  large, hires.start_step)
             t1 = time.perf_counter()
             # From here the image is made: a stop asked during the decode

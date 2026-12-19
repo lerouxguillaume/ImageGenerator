@@ -108,7 +108,7 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(sent["start_step"] == 0 && !sent.contains("source"));
     // One pass: no hires, and no noise for one.
     CHECK(!sent.contains("hires") && !sent["images"][0].contains("hires_noise"));
-    CHECK(sent.size() == 18);   // nothing the engine would refuse as unknown
+    CHECK(sent.size() == 19 && sent["preview"] == false);   // nothing the engine would refuse as unknown
 
     // The LoRAs of the run, in its order, each with its strength.
     Job fused = job();
@@ -180,6 +180,27 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(as<Stage>(stage) && as<Stage>(stage)->id == 3 && as<Stage>(stage)->stage == kStageDenoising);
     const auto step = parse(R"({"type":"step","id":3,"image":2,"step":5,"steps":20})");
     CHECK(as<Step>(step) && as<Step>(step)->image == 2 && as<Step>(step)->step == 5 && as<Step>(step)->steps == 20);
+    CHECK(as<Step>(step) && as<Step>(step)->latent.empty());
+    {
+        // With the image as the run sees it: halves, little-endian, in
+        // base64. Here 1, -2, 0.5, 0, 65504 (the largest), 2^-24 (the
+        // smallest, below the normal ones), -0 and 1/3 as a half holds it: one
+        // cell of 4 planes, twice over (2 x 1).
+        const auto seen = parse(R"({"type":"step","id":3,"image":1,"step":1,"steps":2,)"
+                                R"("latent":"ADwAwAA4AAD/ewEAAIBVNQ==","latent_width":2,"latent_height":1})");
+        const Step* s = as<Step>(seen);
+        CHECK(s && s->latentWidth == 2 && s->latentHeight == 1
+              && (s->latent == std::vector<float>{1.0f, -2.0f, 0.5f, 0.0f, 65504.0f, 5.9604645e-8f, -0.0f, 0.33325195f}));
+        CHECK(s && s->latent.size() == 8 && std::signbit(s->latent[6]));
+        // Not the size it says, not whole values, not base64: not read.
+        CHECK(!parse(R"({"type":"step","id":3,"image":1,"step":1,"steps":2,"latent":"ADwAwAA4AAD/ewEAAIBVNQ==",)"
+                     R"("latent_width":2,"latent_height":2})"));
+        CHECK(!parse(R"({"type":"step","id":3,"image":1,"step":1,"steps":2,"latent":"ADwA",)"
+                     R"("latent_width":1,"latent_height":1})"));
+        CHECK(!parse(R"({"type":"step","id":3,"image":1,"step":1,"steps":2,"latent":"A?wAwAA4AAA=",)"
+                     R"("latent_width":1,"latent_height":1})"));
+        CHECK(!parse(R"({"type":"step","id":3,"image":1,"step":1,"steps":2,"latent":"ADwAwAA4AAA="})"));
+    }
     const auto image = parse(R"({"type":"image","id":3,"image":1,"path":"/run/\u00e9t\u00e9.rgb","width":512,"height":768})");
     CHECK(as<ImageWritten>(image) && as<ImageWritten>(image)->path == "/run/été.rgb" && as<ImageWritten>(image)->height == 768);
     const auto skipped = parse(R"({"type":"skipped","id":3,"image":2,"part":"vae","message":"not numbers"})");

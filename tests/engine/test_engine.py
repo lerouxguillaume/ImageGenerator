@@ -1,9 +1,11 @@
 """The engine as a process, on toy models: its start, a model loaded and
 released, jobs, a cancel, what it refuses, and its end."""
+import base64
 import os
 import time
 
 import harness
+import numpy as np
 import pytest
 import toy
 
@@ -497,3 +499,37 @@ def test_no_channel_is_a_usage_error():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__]))
+
+
+def test_the_image_forming(engine, ids, toy_sd15, tmp_path):
+    def latents(job: dict) -> list:
+        answer = engine.request(job)
+        assert answer[-1].get("images") == 1, answer
+        out = []
+        for m in answer:
+            if m["type"] != "step":
+                continue
+            assert ("latent" in m) == job["preview"]
+            if "latent" in m:
+                values = np.frombuffer(base64.b64decode(m["latent"]), dtype="<f2")
+                assert values.size == 4 * m["latent_width"] * m["latent_height"]
+                out.append((m["latent_width"], m["latent_height"], values))
+        return out
+
+    # Not asked: the step messages are those of before.
+    assert latents(toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=96, steps=4)) == []
+    job = toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=96, steps=4, preview=True)
+    seen = latents(job)
+    # One at each step, of the run's size in cells, numbers all, and not the same twice.
+    assert [(w, h) for w, h, _ in seen] == [(8, 12)] * 4
+    assert all(np.isfinite(v).all() for _, _, v in seen)
+    assert not np.array_equal(seen[0][2], seen[3][2])
+    # Asking changes nothing of the image, and the same run says the same.
+    made = pixels(job["images"][0]["output"])
+    plain = toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=96, steps=4)
+    assert engine.request(plain)[-1]["images"] == 1 and pixels(plain["images"][0]["output"]) == made
+    again = latents(toy.job(ids(), toy_sd15, str(tmp_path), width=64, height=96, steps=4, preview=True))
+    assert all(np.array_equal(a[2], b[2]) for a, b in zip(seen, again, strict=True))
+    # A second pass is seen at its own size.
+    twice = latents(toy.job(ids(), toy_sd15, str(tmp_path), hires=toy.hires("latent", 96, 96), preview=True))
+    assert [(w, h) for w, h, _ in twice] == [(8, 8)] * 3 + [(12, 12)] * 2

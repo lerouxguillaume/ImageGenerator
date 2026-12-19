@@ -74,7 +74,7 @@ def _guided(model: Model, x_t: torch.Tensor, timestep: int, prompt: Text, negati
 
 def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.ndarray, sampler: str,
             prompt: Text, negative: Text, guidance: Guidance, time_ids: torch.Tensor | None,
-            check_stop: Callable[[], None], on_step: Callable[[int], None],
+            check_stop: Callable[[], None], on_step: Callable[[int, torch.Tensor], None],
             source: torch.Tensor | None = None, start_step: int = 0) -> torch.Tensor:
     """From `noise` (N(0,1), (blocks, 4, h, w), fp32: sampling.noise_blocks)
     down the levels of `sigmas`: its first latent is what the run starts from,
@@ -83,7 +83,9 @@ def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.nd
     scale) and a `start_step` after the first, the run starts from the source
     under the noise of that step's level and runs the steps from there.
     `check_stop` is called before each step; `on_step` after it, with its
-    number among the steps run, from 1."""
+    number among the steps run, from 1, and the image as the run sees it at
+    that step ((1, 4, h, w), the clean latent the step estimated, in the
+    sampler's scale)."""
     steps = len(sigmas) - 1
     x = noise[0:1] * float(sigmas[start_step])
     if source is not None and start_step > 0:
@@ -102,5 +104,5 @@ def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.nd
         done = index - start_step + 1
         added = noise[done:done + 1] if done < noise.shape[0] else None
         x = sampling.step(sampler, x, denoised, sigma, sigma_next, state, added)
-        on_step(done)
+        on_step(done, denoised)
     return x
