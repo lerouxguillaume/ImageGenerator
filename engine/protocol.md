@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **1** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **2** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -38,7 +38,7 @@ With no `--pins` nothing is checked: a start by hand; the app always gives them.
 Its first message is one of:
 
 ```json
-{"type": "ready", "protocol": 1,
+{"type": "ready", "protocol": 2,
  "versions": {"python": "3.12.3", "torch": "2.15.0+cu132", "diffusers": "0.43.0",
               "transformers": "5.27.0", "safetensors": "0.8.0"},
  "device": {"kind": "cuda", "name": "NVIDIA GeForce RTX 4070 SUPER", "memory_mb": 12282,
@@ -107,6 +107,7 @@ not in `reserved_mb`: only stopping the engine gives that back.
  "crop_top": 0, "crop_left": 0,
  "prompt":   [{"ids": [49406, 320, 1125, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
  "negative": [{"ids": [49406, 49407, 49407, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
+ "loras": [{"path": "/loras/a.safetensors", "strength": 0.8}],
  "images": [{"seed": 42, "noise": "/run/7/1.noise", "output": "/run/7/1.rgb"}]}
 ```
 
@@ -132,6 +133,18 @@ job's model first, as `load` does.
   a chunk also has `ids_2`, the same chunk for the second encoder, whose padding is
   another id. A weight multiplies the encoded token (both encoders' for SDXL), after
   the encoder and with nothing else corrected; the pooled text is not weighted.
+- `loras`: the LoRAs of the run, in its order, each a file (its whole path) and its
+  `strength`; an empty list is the plain model. The reading of a file and the change
+  of a weight are the app's own rules, ported (`engine/lora.py`): the kohya names
+  (`lora_unet_`, `lora_te_`, `lora_te1_`, `lora_te2_`), a convolution in two or three
+  parts; a layer that names nothing of the model, or of another shape, is passed over
+  with a line in the log, as LoHa and LoKr layers are. They are fused into the
+  weights: each changed weight is its original plus the changes of all the run's
+  LoRAs. The model keeps what is fused: a job with the same files (their size and
+  date too) at the same strengths changes nothing; any other list, an empty one
+  too, first gives every weight its original back, the same bytes. A file that
+  cannot be read, or a fused weight that is not numbers, fails the job (`bad_input`)
+  with the model given back plain.
 - `images`: one entry per image, made in order.
   - `noise`: a file of the noise of the image, drawn by the app: N(0,1), float32,
     little-endian. The starting noise first: 4 x height/8 x width/8 values, in
@@ -147,7 +160,8 @@ job's model first, as `load` does.
 A job is refused before its model is loaded when the refusal does not depend on the
 model (a sampler that is not built).
 
-Out, in order: `stage` (`loading_model`, only if a load is made; `encoding_text`),
+Out, in order: `stage` (`loading_model`, only if a load is made; `applying_loras`,
+only if the model's weights change for the job's LoRAs; `encoding_text`),
 then for each image `stage` (`denoising`), a `step` after each step, `stage`
 (`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
 written) and `skipped`.
@@ -159,7 +173,8 @@ written) and `skipped`.
 ```
 
 Asks the request of that `id` to stop. It is not answered itself: the request it names
-ends with `done` and `"stopped": true`. The engine looks between two steps, between
+ends with `done` and `"stopped": true`. The engine looks between two steps, between two weights
+of a fuse (the model is then given back plain), between
 two images and between two parts of a load. A cancel that comes during the decode of
 an image stops nothing of that image: it is written, and the stop takes effect before
 the next one. A cancel may come before its request is taken from the line; one for a

@@ -103,7 +103,16 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(!sent["prompt"][0].contains("ids_2"));   // a model with one encoder
     CHECK(sent["images"].size() == 2 && sent["images"][1]["seed"] == 43 && sent["images"][1]["noise"] == "/run/43.noise"
           && sent["images"][1]["output"] == "/run/43.rgb");
-    CHECK(sent.size() == 16);   // nothing the engine would refuse as unknown
+    CHECK(sent["loras"].is_array() && sent["loras"].empty());   // always sent: none is the plain model
+    CHECK(sent.size() == 17);   // nothing the engine would refuse as unknown
+
+    // The LoRAs of the run, in its order, each with its strength.
+    Job fused = job();
+    fused.loras = {{"/loras/été.safetensors", 0.8f}, {"/loras/b.safetensors", -0.5f}};
+    const json sentFused = json::parse(jobLine(9, fused));
+    CHECK(sentFused["loras"].size() == 2 && sentFused["loras"][0]["path"] == "/loras/été.safetensors"
+          && sentFused["loras"][0]["strength"].get<float>() == 0.8f && sentFused["loras"][1]["strength"] == -0.5
+          && sentFused["loras"][0].size() == 2);
 
     Job xl = job();
     xl.prompt   = {chunk({320}, true)};
@@ -122,7 +131,7 @@ void testEngineMessages(const fs::path& tmp) {
         {
             std::ofstream f(lines);
             f << loadLine(1, "/models/été") << "\n" << releaseLine(2) << "\n" << cancelLine(3) << "\n"
-              << jobLine(4, job(20, {42, 43})) << "\n" << jobLine(5, xl) << "\n";
+              << jobLine(4, job(20, {42, 43})) << "\n" << jobLine(5, xl) << "\n" << jobLine(6, fused) << "\n";
         }
         const std::string code =
             "import sys\n"
@@ -132,19 +141,23 @@ void testEngineMessages(const fs::path& tmp) {
             "    r = messages.parse_request(line)\n"
             "    print(type(r).__name__, r.id, getattr(r, 'model_dir', ''), len(getattr(r, 'images', ())),\n"
             "          getattr(r, 'cfg_rescale', ''))\n"
+            "    if getattr(r, 'loras', ()):\n"
+            "        print('loras', [(l.path, round(l.strength, 3)) for l in r.loras])\n"
             "print('protocol', PROTOCOL_VERSION)\n";
         std::vector<std::string> out;
         const int exitCode = runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
                                              [&](const std::string& l) { out.push_back(l); });
         CHECK(exitCode == 0);
-        CHECK(out.size() == 6);
-        if (out.size() == 6) {
+        CHECK(out.size() == 8);
+        if (out.size() == 8) {
             CHECK(out[0] == "Load 1 /models/été 0 ");
             CHECK(out[1] == "Release 2  0 ");
             CHECK(out[2] == "Cancel 3  0 ");
             CHECK(out[3].starts_with("Job 4 /models/été 2 0.69999"));
             CHECK(out[4].starts_with("Job 5 /models/été 1 "));
-            CHECK(out[5] == "protocol " + std::to_string(kProtocolVersion));
+            CHECK(out[5].starts_with("Job 6 /models/été 1 "));
+            CHECK(out[6] == "loras [('/loras/été.safetensors', 0.8), ('/loras/b.safetensors', -0.5)]");
+            CHECK(out[7] == "protocol " + std::to_string(kProtocolVersion));
         } else {
             for (const std::string& l : out) std::cerr << "  " << l << "\n";
         }
@@ -217,7 +230,8 @@ void testEngineJob(const fs::path& tmp) {
         if (!ok) std::cerr << "  for " << named << ": " << why << "\n";
         return ok;
     };
-    { GenerationParams p; p.loras.push_back({"a.safetensors", 0.8f}); CHECK(refused(p, "LoRA")); }
+    // A LoRA is the engine's to fuse.
+    { GenerationParams p; p.loras.push_back({"a.safetensors", 0.8f}); CHECK(whyNotYet(p).empty()); }
     { GenerationParams p; p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskGrey = {255}; CHECK(refused(p, "Redrawing")); }
@@ -276,6 +290,19 @@ void testEngineJob(const fs::path& tmp) {
     CHECK(made.guidance == 6.0f && made.negativeGuidance == 6.0f && made.cfgRescale == 0.5f);
     CHECK(made.cropTop == 16 && made.cropLeft == 8);
     CHECK(made.prompt.size() == 2 && made.negative.size() == 2 && made.prompt[0].ids2[4] == 0 && made.images.empty());
+    CHECK(made.loras.empty());
+    // The run's LoRAs in its order, each file by its whole path (the engine's
+    // working folder is not the app's) and its strength as it is.
+    {
+        GenerationParams with = p;
+        const std::string whole = (tmp / "a.safetensors").string();
+        with.loras = {{whole, 0.8f}, {"loras/b.safetensors", -0.5f}};
+        const Job fused = jobOf("/m", with, 512, 512, 20, two, neg, false);
+        CHECK(fused.loras.size() == 2 && fused.loras[0].path == whole && fused.loras[0].strength == 0.8f
+              && fused.loras[1].strength == -0.5f);
+        CHECK(fused.loras.size() == 2 && fs::path(fused.loras[1].path).is_absolute()
+              && fs::path(fused.loras[1].path).filename() == "b.safetensors");
+    }
     p.negativeGuidanceScale = 2.0f;
     CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).negativeGuidance == 2.0f);
     CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).prompt[0].ids2.empty());

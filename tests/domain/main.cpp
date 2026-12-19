@@ -63,6 +63,7 @@ const std::vector<Test>& tests() {
         {"lora", "testLoraPicks", [](const Given& in) { (void)in; testLoraPicks(); }},
         {"lora", "testLoraMath", [](const Given& in) { (void)in; testLoraMath(); }},
         {"lora", "testLoraMatching", [](const Given& in) { (void)in; testLoraMatching(); }},
+        {"lora", "testLoraParity", [](const Given&) { testLoraParity(); }},
         // import_tests.cpp
         {"import", "testImportPlan", [](const Given& in) { (void)in; testImportPlan(in.tmp); }},
         {"import", "testSourceHash", [](const Given& in) { (void)in; testSourceHash(in.tmp); }},
@@ -202,7 +203,9 @@ int main(int argc, char** argv) {
     const fs::path         modelsDir = argc > 1 ? fs::path(argv[1]) : fs::path("models");
     const std::string_view area      = argc > 2 ? std::string_view(argv[2]) : std::string_view();
     // After a wanted change of a schedule or a sampler: `domain_tests models
-    // sampling --debug-write-parity` writes tests/engine/sampling_parity.json again.
+    // sampling --debug-write-parity` writes tests/engine/sampling_parity.json
+    // again; of a LoRA's reading or maths: `domain_tests models lora
+    // --debug-write-parity`, tests/engine/lora_parity.json.
     g_writeParity = argc > 3 && std::string_view(argv[3]) == "--debug-write-parity";
 
     std::set<std::string_view> areas;

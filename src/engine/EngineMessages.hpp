@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 1;
+inline constexpr int kProtocolVersion = 2;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -36,6 +36,12 @@ struct JobImage {
     std::string  output;       // where the engine writes 8-bit RGB, height x width x 3
 };
 
+// A LoRA of the run: its file, whole path, and how strongly it is applied.
+struct JobLora {
+    std::string path;
+    float       strength = 1.0f;
+};
+
 // A job with everything decided. The paths are UTF-8.
 struct Job {
     std::string modelDir;
@@ -51,6 +57,7 @@ struct Job {
     int         cropLeft = 0;
     std::vector<Chunk>    prompt;
     std::vector<Chunk>    negative;
+    std::vector<JobLora>  loras;           // in the run's order; none: the plain model
     std::vector<JobImage> images;
 };
 
@@ -89,6 +96,7 @@ struct Stage {
     std::string  stage;     // kStage...
 };
 inline constexpr std::string_view kStageLoading      = "loading_model";
+inline constexpr std::string_view kStageApplyingLoras = "applying_loras";   // only when the model's weights change
 inline constexpr std::string_view kStageEncodingText = "encoding_text";
 inline constexpr std::string_view kStageDenoising    = "denoising";
 inline constexpr std::string_view kStageDecoding     = "decoding_image";

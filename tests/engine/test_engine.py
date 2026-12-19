@@ -83,6 +83,56 @@ def test_the_image_is_the_noises(engine, ids, toy_sd15, tmp_path):
     assert made(7, negative=[heavier]) != first
 
 
+def test_a_job_with_loras(engine, ids, toy_sd15, tmp_path):
+    import torch
+    from safetensors.torch import save_file
+
+    def lora_file(name: str, seed: int) -> str:
+        # An attention of the toy UNet (64 wide) and a layer of its text encoder (32).
+        made = torch.Generator().manual_seed(seed)
+        tensors = {}
+        for layer, width in (("lora_unet_down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q", 64),
+                             ("lora_te_text_model_encoder_layers_0_self_attn_q_proj", 32)):
+            tensors[f"{layer}.lora_down.weight"] = torch.randn(2, width, generator=made) * 0.3
+            tensors[f"{layer}.lora_up.weight"] = torch.randn(width, 2, generator=made) * 0.3
+        path = str(tmp_path / name)
+        save_file(tensors, path)
+        return path
+
+    def made(*loras) -> tuple[bytes, list]:
+        job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7,),
+                      loras=[{"path": path, "strength": strength} for path, strength in loras])
+        answer = engine.request(job)
+        assert answer[-1].get("images") == 1, answer
+        return pixels(job["images"][0]["output"]), [m["stage"] for m in answer if m["type"] == "stage"]
+
+    first, second = lora_file("a.safetensors", 1), lora_file("b.safetensors", 2)
+    plain, stages = made()
+    assert "applying_loras" not in stages
+    with_one, stages = made((first, 1.0))
+    # Said when the model's weights change, before the text is encoded.
+    assert stages[:2] == ["applying_loras", "encoding_text"] and with_one != plain
+    again, stages = made((first, 1.0))
+    assert again == with_one and "applying_loras" not in stages
+    assert made((first, 0.5))[0] not in (plain, with_one)
+    both = made((first, 1.0), (second, 1.0))[0]
+    assert both not in (plain, with_one) and both != made((second, 1.0))[0]
+    # Whatever was fused before, the same LoRAs are the same image; and
+    # without one, the first image, byte for byte.
+    assert made((first, 1.0))[0] == with_one
+    back, stages = made()
+    assert back == plain and stages[0] == "applying_loras"
+
+    # A file that is not a LoRA file refuses the run; the model stays, plain.
+    not_one = tmp_path / "text.safetensors"
+    not_one.write_text("this is not a safetensors file", encoding="utf-8")
+    job = toy.job(ids(), toy_sd15, str(tmp_path), loras=[{"path": str(not_one), "strength": 1.0}])
+    failed = engine.request(job)[-1]
+    assert failed["type"] == "failed" and failed["kind"] == "bad_input"
+    assert "text.safetensors could not be read" in failed["message"]
+    assert made()[0] == plain
+
+
 def test_guidance_one_does_not_run_the_negative_prompt(engine, ids, toy_sd15, tmp_path):
     def made(negative) -> bytes:
         job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(3,), guidance=1.0, negative_guidance=1.0,

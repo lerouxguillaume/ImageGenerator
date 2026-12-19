@@ -15,7 +15,7 @@ def a_job(**changes) -> dict:
     job = {"type": "job", "id": 3, "model_dir": "m", "width": 512, "height": 768, "steps": 20,
            "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7, "negative_guidance": 7.0,
            "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0, "prompt": [toy.chunk((1, 2))],
-           "negative": [toy.chunk()], "images": [{"seed": 42, "noise": "n", "output": "o"}]}
+           "negative": [toy.chunk()], "loras": [], "images": [{"seed": 42, "noise": "n", "output": "o"}]}
     job.update(changes)
     return job
 
@@ -34,6 +34,19 @@ def test_a_job():
     assert job.prompt[0].ids[:4] == (toy.BEGIN, 1, 2, toy.END)
     assert job.prompt[0].ids_2 is None
     assert job.images == (messages.ImageSpec(42, "n", "o"),)
+
+
+def test_the_loras_of_a_job():
+    assert parse(a_job()).loras == ()
+    job = parse(a_job(loras=[{"path": "/l/a.safetensors", "strength": 0.8}, {"path": "b", "strength": -1}]))
+    assert job.loras == (messages.Lora("/l/a.safetensors", 0.8), messages.Lora("b", -1.0))
+    without = a_job()
+    del without["loras"]
+    refused(without, "no \"loras\"")
+    refused(a_job(loras=[{"path": "a"}]), "no \"strength\"")
+    refused(a_job(loras=[{"path": "", "strength": 1}]), "\"path\" is not a text")
+    refused(a_job(loras=[{"path": "a", "strength": "1"}]), "\"strength\" is not a number")
+    refused(a_job(loras=["a.safetensors"]), "a LoRA of the job: not an object")
 
 
 def test_a_chunk_with_the_second_encoders_ids():
@@ -59,7 +72,8 @@ def test_a_line_that_is_no_request():
 
 def test_a_field_the_engine_does_not_know_is_refused():
     # Ignored, it would be a part of the image asked for and not given.
-    refused(a_job(loras=[{"path": "x"}]), "does not know \"loras\"")
+    refused(a_job(hires={"scale": 2}), "does not know \"hires\"")
+    refused(a_job(loras=[{"path": "x", "strength": 1.0, "block_weights": [1, 0]}]), "does not know \"block_weights\"")
     refused({"type": "release", "id": 3, "force": True}, "does not know \"force\"")
     refused(a_job(images=[{"seed": 1, "noise": "n", "output": "o", "mask": "m"}]), "does not know \"mask\"")
 

@@ -5,6 +5,9 @@
 #include "import/ModelImporter.hpp"
 #include "sd/core/SdLoraMatch.hpp"
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -816,4 +819,204 @@ void testLoraMatching() {
     CHECK(suffix.count("ocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight") == 0);
     // Single-segment suffixes ("weight") are not indexed — too many false matches.
     CHECK(suffix.count("weight") == 0);
+}
+
+// ── The same LoRA rules in C++ and in the engine's Python ────────────────────
+// The engine has its own port of the reading of a LoRA file and of the change
+// of a weight (engine/lora.py). Both are held to one file of fixed cases,
+// tests/engine/lora_parity.json: this test checks the C++ against it,
+// tests/engine/test_lora.py the Python. The file is written from the C++
+// (`domain_tests models lora --debug-write-parity`), after a change of these
+// rules that is wanted.
+namespace {
+
+using nlohmann::json;
+
+// Fixed values with no pattern an index could hide behind: no random number,
+// the same on every computer.
+sd::SafeTensor parityTensor(std::vector<int64_t> shape, int salt) {
+    size_t count = 1;
+    for (const int64_t d : shape) count *= static_cast<size_t>(d);
+    sd::SafeTensor t{std::move(shape), std::vector<float>(count)};
+    for (size_t i = 0; i < count; ++i)
+        t.data[i] = static_cast<float>(static_cast<int>((i * 37 + static_cast<size_t>(salt) * 101) % 199) - 99) / 64.0f;
+    return t;
+}
+
+json tensorJson(const sd::SafeTensor& t) { return {{"shape", t.shape}, {"values", t.data}}; }
+
+const char* componentId(sd::LoraComponent c) {
+    switch (c) {
+        case sd::LoraComponent::TextEncoder:  return "text_encoder";
+        case sd::LoraComponent::TextEncoder2: return "text_encoder_2";
+        default:                              return "unet";
+    }
+}
+
+json loraParityCases() {
+    // ── A UNet layer's name in the original code's words, in diffusers' ──────
+    json names = json::array();
+    for (const char* body : {
+             "input_blocks_0_0", "out_2", "input_blocks_0_1_proj_in",
+             "input_blocks_1_0_in_layers_2", "input_blocks_1_0_emb_layers_1", "input_blocks_2_0_out_layers_3",
+             "input_blocks_4_0_skip_connection", "input_blocks_4_1_transformer_blocks_0_attn1_to_q",
+             "input_blocks_5_1_proj_in", "input_blocks_8_1_transformer_blocks_9_ff_net_0_proj",
+             "input_blocks_3_0_op", "input_blocks_6_0_op", "input_blocks_3_1_proj_in", "input_blocks_3_0_in_layers_2",
+             "input_blocks_4_2_conv", "input_blocks_4_1_norm", "input_blocks_x_1_proj_in", "input_blocks_12345_1_proj_in",
+             "input_blocks_4_", "input_blocks_4_0_in_layers_0",
+             "output_blocks_0_0_in_layers_2", "output_blocks_5_0_skip_connection", "output_blocks_3_1_proj_out",
+             "output_blocks_4_1_transformer_blocks_1_attn2_to_out_0", "output_blocks_2_1_conv", "output_blocks_5_2_conv",
+             "output_blocks_4_2_conv", "output_blocks_8_1_conv", "output_blocks_1_1_conv", "output_blocks_2_3_conv",
+             "middle_block_0_in_layers_2", "middle_block_1_transformer_blocks_0_attn1_to_k", "middle_block_1_proj_out",
+             "middle_block_2_out_layers_3", "middle_block_1_norm", "middle_block_3_conv", "middle_block_0_op",
+             "down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q", "mid_block_attentions_0_proj_in",
+             "time_embed_0", "label_emb_0_0", ""})
+        names.push_back({{"ldm", body}, {"diffusers", sd::ldmUnetKeyToDiffusers(body)}});
+
+    // ── The tensors of a file grouped into layers ────────────────────────────
+    sd::SafetensorsMap file;
+    int salt = 0;
+    const auto put = [&](const std::string& key, std::vector<int64_t> shape) {
+        file[key] = parityTensor(std::move(shape), ++salt);
+    };
+    put("lora_unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q.lora_down.weight", {2, 3});
+    put("lora_unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q.lora_up.weight", {3, 2});
+    put("lora_unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q.alpha", {1});
+    put("lora_unet_input_blocks_4_1_transformer_blocks_0_attn2_to_k.lora_down.weight", {2, 3});
+    put("lora_unet_input_blocks_4_1_transformer_blocks_0_attn2_to_k.lora_up.weight", {3, 2});
+    put("lora_unet_input_blocks_4_1_transformer_blocks_0_attn2_to_k.alpha", {});          // one value, no shape
+    put("lora_unet_output_blocks_2_1_conv.lora_down.weight", {2, 3, 1, 1});
+    put("lora_unet_output_blocks_2_1_conv.lora_mid.weight", {2, 2, 3, 3});
+    put("lora_unet_output_blocks_2_1_conv.lora_up.weight", {3, 2, 1, 1});
+    put("lora_unet_middle_block_1_proj_in.lora_down.weight", {2, 3});                     // no up: a layer all the same
+    put("lora_unet_mid_block_resnets_0_conv1.alpha", {0});                                // an alpha with no value
+    put("lora_unet_down_blocks_1_resnets_0_conv1.hada_w1_a", {2, 2});
+    put("lora_unet_down_blocks_1_resnets_0_conv1.hada_w1_b", {2, 2});                     // not the marker: not counted
+    put("lora_unet_down_blocks_1_resnets_1_conv1.lokr_w1", {2, 2});
+    put("lora_unet_down_blocks_1_resnets_1_conv2.lokr_w1_a", {2, 2});
+    put("lora_unet_time_embed_0.lora_down.weight", {2, 3});
+    put("lora_unet_time_embed_0.dora_scale", {3});                                         // a tail no rule reads
+    put("lora_te_text_model_encoder_layers_0_self_attn_q_proj.lora_down.weight", {2, 3});
+    put("lora_te_text_model_encoder_layers_0_self_attn_q_proj.lora_up.weight", {3, 2});
+    put("lora_te1_text_model_encoder_layers_1_mlp_fc1.lora_up.weight", {3, 2});
+    put("lora_te1_text_model_encoder_layers_1_mlp_fc1.alpha", {1});
+    put("lora_te2_text_model_encoder_layers_0_self_attn_q_proj.lora_down.weight", {2, 3});
+    put("lora_te2_text_model_encoder_layers_31_mlp_fc2.hada_w1_a", {2, 2});
+    put("lora_te2_input_blocks_4_1_proj_in.lora_down.weight", {2, 3});                    // only the UNet's are translated
+    put("lora_te3_text_model_encoder_layers_0_mlp_fc1.lora_down.weight", {2, 3});         // no such component
+    put("unet.down_blocks.0.attentions.0.proj_in.lora_A.weight", {2, 3});                 // not a kohya name
+    put("lora_unet_", {1});
+    json tensors = json::object();
+    for (const auto& [key, tensor] : file) tensors[key] = tensorJson(tensor);
+    const sd::ParsedLora parsed = sd::parseLoraLayers(file);
+    json layers = json::object(), notApplied = json::object();
+    for (const sd::LoraComponent c : {sd::LoraComponent::Unet, sd::LoraComponent::TextEncoder, sd::LoraComponent::TextEncoder2}) {
+        json of = json::object();
+        for (const auto& [name, layer] : parsed.layersFor(c)) {
+            json parts = json::array();
+            if (layer.down) parts.push_back("down");
+            if (layer.mid) parts.push_back("mid");
+            if (layer.up) parts.push_back("up");
+            of[name] = {{"parts", parts}, {"alpha", layer.alpha}};
+        }
+        layers[componentId(c)]     = of;
+        notApplied[componentId(c)] = parsed.unsupportedFor(c);
+    }
+
+    // ── The change of a weight ───────────────────────────────────────────────
+    // strength x alpha / rank x (up x [mid x] down); an alpha that is not
+    // above 0 is the rank (LoraInjector.cpp, "The change").
+    json changes = json::array();
+    const auto change = [&](const char* what, const sd::SafeTensor& down, const sd::SafeTensor* mid,
+                            const sd::SafeTensor& up, float alpha, float strength) {
+        sd::LoraLayer layer;
+        layer.down  = &down;
+        layer.mid   = mid;
+        layer.up    = &up;
+        layer.alpha = alpha;
+        const sd::LoraDeltaDims dims = sd::loraDeltaDims(layer);
+        json one = {{"what", what}, {"down", tensorJson(down)}, {"up", tensorJson(up)}, {"alpha", alpha},
+                    {"strength", strength}, {"why_not", dims.ok ? json(nullptr) : json(dims.error)}};
+        if (mid) one["mid"] = tensorJson(*mid);
+        if (dims.ok) {
+            const float rank = static_cast<float>(dims.rank);
+            one["out"]   = dims.outFeat;
+            one["rest"]  = dims.inFeat;
+            one["delta"] = sd::computeLoraDelta(layer, strength * ((alpha > 0.0f ? alpha : rank) / rank));
+        }
+        changes.push_back(std::move(one));
+    };
+    const sd::SafeTensor tuckerMid = parityTensor({2, 4, 3, 2}, 23);
+    change("linear, alpha 1 of rank 2", parityTensor({2, 4}, 1), nullptr, parityTensor({3, 2}, 2), 1.0f, 0.8f);
+    change("linear, no alpha", parityTensor({2, 4}, 3), nullptr, parityTensor({3, 2}, 4), 0.0f, 1.0f);
+    change("linear, a negative alpha and strength", parityTensor({2, 4}, 5), nullptr, parityTensor({3, 2}, 6), -1.0f, -0.5f);
+    change("linear, strength 0", parityTensor({2, 4}, 7), nullptr, parityTensor({3, 2}, 8), 2.0f, 0.0f);
+    change("1x1 convolution", parityTensor({2, 3, 1, 1}, 9), nullptr, parityTensor({4, 2, 1, 1}, 10), 2.0f, 1.0f);
+    change("3x3 convolution, the kernel in down", parityTensor({2, 3, 3, 3}, 11), nullptr, parityTensor({2, 2, 1, 1}, 12),
+           4.0f, 0.6f);
+    change("3x2 convolution in three parts", parityTensor({4, 5, 1, 1}, 13), &tuckerMid, parityTensor({3, 2, 1, 1}, 14),
+           2.0f, 1.2f);
+    // What cannot be a change, and why.
+    const sd::SafeTensor badMid3 = parityTensor({2, 2, 3}, 24), badMidRank = parityTensor({2, 3, 3, 3}, 25);
+    const sd::SafeTensor goodMid = parityTensor({2, 2, 3, 3}, 26);
+    change("up of another rank", parityTensor({2, 4}, 15), nullptr, parityTensor({3, 3}, 16), 1.0f, 1.0f);
+    change("down with no shape", parityTensor({}, 17), nullptr, parityTensor({3, 2}, 18), 1.0f, 1.0f);
+    change("up with no shape", parityTensor({2, 4}, 19), nullptr, parityTensor({}, 20), 1.0f, 1.0f);
+    change("down with an empty side", parityTensor({2, 0}, 21), nullptr, parityTensor({3, 2}, 22), 1.0f, 1.0f);
+    change("mid of three sides", parityTensor({2, 3, 1, 1}, 27), &badMid3, parityTensor({3, 2, 1, 1}, 28), 1.0f, 1.0f);
+    change("mid of another rank than down", parityTensor({2, 3, 1, 1}, 29), &badMidRank, parityTensor({3, 2, 1, 1}, 30),
+           1.0f, 1.0f);
+    change("up of another rank than mid", parityTensor({2, 3, 1, 1}, 31), &goodMid, parityTensor({3, 3, 1, 1}, 32),
+           1.0f, 1.0f);
+
+    return {{"about", "Fixed cases of the reading of a LoRA file and of the change of a weight, written from the C++ "
+                      "by `domain_tests models lora --debug-write-parity`; never edited by hand."},
+            {"names", names}, {"file", {{"tensors", tensors}, {"layers", layers}, {"not_applied", notApplied}}},
+            {"changes", changes}};
+}
+
+// The names and the layers as they are; the numbers to the rounding of two
+// ways of adding the same products up.
+bool loraParityClose(const json& a, const json& b) {
+    if (a.is_number_float() || b.is_number_float()) {
+        if (!a.is_number() || !b.is_number()) return false;
+        const double x = a.get<double>(), y = b.get<double>();
+        return std::abs(x - y) <= 1e-5 * std::max({std::abs(x), std::abs(y), 1.0});
+    }
+    if (a.is_array() && b.is_array()) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            if (!loraParityClose(a[i], b[i])) return false;
+        return true;
+    }
+    if (a.is_object() && b.is_object()) {
+        if (a.size() != b.size()) return false;
+        for (const auto& [key, value] : a.items())
+            if (!b.contains(key) || !loraParityClose(value, b[key])) return false;
+        return true;
+    }
+    return a == b;
+}
+
+} // namespace
+
+void testLoraParity() {
+    const fs::path file  = fs::path(ENGINE_SOURCE_DIR) / "tests" / "engine" / "lora_parity.json";
+    const json     cases = loraParityCases();
+    if (g_writeParity) {
+        std::ofstream(file, std::ios::binary) << cases.dump(1) << "\n";
+        std::cout << "written: " << file.string() << "\n";
+        return;
+    }
+    std::ifstream in(file, std::ios::binary);
+    CHECK(in.good());
+    if (!in.good()) return;
+    const json kept = json::parse(in, nullptr, false);
+    CHECK(kept.is_object() && kept.contains("names") && kept.contains("file") && kept.contains("changes"));
+    if (!kept.is_object()) return;
+    for (const char* part : {"names", "file", "changes"}) {
+        const bool same = kept.contains(part) && loraParityClose(kept[part], cases[part]);
+        if (!same) std::cerr << "  lora_parity.json: \"" << part << "\" is not what the C++ gives\n";
+        CHECK(same);
+    }
 }

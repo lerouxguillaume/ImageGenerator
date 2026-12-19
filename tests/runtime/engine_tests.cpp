@@ -171,6 +171,14 @@ void testEngineRun(const Given& in) {
             noisy.sampler = Sampler::EulerA;
             CHECK(!generate(pipeline, model, "a cat", noisy, in.tmp / "euler_a.png").empty());
         }
+        // A LoRA is the engine's to fuse: the run is made, its file one that is there.
+        {
+            const fs::path lora = in.tmp / "a_lora.safetensors";
+            std::ofstream(lora, std::ios::binary) << "the fake engine reads no file";
+            GenerationParams with = smallRun(6);
+            with.loras = {{lora.string(), 0.8f}};
+            CHECK(!generate(pipeline, model, "a cat", with, in.tmp / "with_lora.png").empty());
+        }
         // A weight on a word is the engine's to apply: the run is made.
         CHECK(!generate(pipeline, model, "a (cat:1.3)", smallRun(4), in.tmp / "weighted.png").empty());
         // One engine for all of it, and none of the run's temporary files left.
@@ -194,7 +202,14 @@ void testEngineRun(const Given& in) {
             if (!ok) std::cerr << "  for " << named << ": " << (f ? f->userText : "no failure") << "\n";
             return ok;
         };
-        { GenerationParams p = smallRun(1); p.loras.push_back({"a.safetensors", 1.0f}); CHECK(refused(p, "LoRA")); }
+        // A LoRA whose file is not there: said before the engine is asked.
+        {
+            GenerationParams p = smallRun(1);
+            p.loras.push_back({(in.tmp / "missing.safetensors").string(), 1.0f});
+            const auto f = failureOf(pipeline, model, "a cat", p, in.tmp / "refused.png");
+            CHECK(f && f->kind == failure::Kind::Input
+                  && f->userText.find("Could not read the LoRA file") != std::string::npos);
+        }
         { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
         { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }

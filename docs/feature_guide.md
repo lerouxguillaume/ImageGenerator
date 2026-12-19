@@ -851,13 +851,18 @@ files) is not in Create's list: the Models screen shows it, faint, as "Imported 
 earlier version". Importing its `.safetensors` file again replaces it under the same
 name; until then nothing of it is removed. `list` names it under `notListed`.
 
-**For now an imported model makes an image from a prompt only**: this version imports
-models for the new image engine, which is being built. Generate works with the size,
-the steps, the guidance, the seed, several images and their sheet, with every sampler
-and schedule. Anything else on such a model is refused with a sentence that names it
-and says it is not built yet: a LoRA, an Edit or a redrawn part, an extension,
-"Sharpen during the run", a ControlNet, regions, the faces fixed, an image sharpened. A weight on a word, as in
-`(word:1.2)`, counts as it always did. No image forms in Create during the run. The
+**For now an imported model makes an image from a prompt and LoRAs only**: this version
+imports models for the new image engine, which is being built. Generate works with the
+size, the steps, the guidance, the seed, several images and their sheet, with every
+sampler and schedule, and with LoRAs, several at once, each at its strength. Anything
+else on such a model is refused with a sentence that names it and says it is not built
+yet: an Edit or a redrawn part, an extension, "Sharpen during the run", a ControlNet,
+regions, the faces fixed, an image sharpened. A weight on a word, as in
+`(word:1.2)`, counts as it always did. A LoRA is put into the model once: the first
+image with it, or with another strength, waits a few seconds more (the bar says the
+model is loading), the next ones do not. A LoRA that gives values that are not numbers
+in a model stops the run with "The LoRA ... gives values that are not numbers in this
+model": no image is made with a part of it. No image forms in Create during the run. The
 engine is a second process;
 it needs the app's Python packages, which an import installs, and on Windows the CUDA
 ones for the card. The window starts it once it is shown, when the list has a model

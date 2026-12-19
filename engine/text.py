@@ -83,10 +83,8 @@ def encode_all(model: Model, texts: Sequence[tuple[Chunk, ...]]) -> tuple[list[T
 
     A text is known by its chunks as the app sent them, ids and weights: the
     same ones through the same model are the same numbers, so a kept text is the encoded one
-    bit for bit. The day the engine applies a LoRA (roadmap_engine.md, step
-    4), one that changes the text encoders changes the result: the LoRAs and
-    their strengths then belong in the key, or model.texts is emptied when
-    they change.
+    bit for bit. A LoRA that changes the text encoders changes the result:
+    model.texts is emptied whenever their weights change (lora.apply).
     """
     missing = [chunks for chunks in dict.fromkeys(texts) if chunks not in model.texts]
     if missing:

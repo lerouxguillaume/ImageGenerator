@@ -22,9 +22,11 @@ MAX_CHUNKS = 16              # far above what the app cuts a prompt into (3)
 MAX_SIDE = 8192
 MAX_STEPS = 1000
 MAX_IMAGES = 1000
+MAX_LORAS = 64
 
 # The stages of a request, in `stage` messages.
 STAGE_LOADING = "loading_model"
+STAGE_APPLYING_LORAS = "applying_loras"
 STAGE_ENCODING_TEXT = "encoding_text"
 STAGE_DENOISING = "denoising"
 STAGE_DECODING = "decoding_image"
@@ -54,6 +56,13 @@ class ImageSpec:
     seed: int      # for the log only: the noise is in the file
     noise: str     # the starting noise, N(0,1): float32, 4 x height/8 x width/8
     output: str    # where the image is written: 8-bit RGB, height x width x 3
+
+
+@dataclass(frozen=True)
+class Lora:
+    """A LoRA of a run: its file and how strongly it is applied."""
+    path: str
+    strength: float
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,7 @@ class Job:
     crop_left: int
     prompt: tuple[Chunk, ...]
     negative: tuple[Chunk, ...]
+    loras: tuple[Lora, ...]
     images: tuple[ImageSpec, ...]
 
 
@@ -190,6 +200,11 @@ def _job(fields: _Fields, id: int) -> Job:
     negative = _chunks(fields, "negative")
     if len(prompt) != len(negative):
         raise BadMessage("job: the two prompts do not have the same number of chunks", id)
+    loras = []
+    for item in fields.items("loras", 0, MAX_LORAS):
+        lora = _Fields(item, "a LoRA of the job", id)
+        loras.append(Lora(path=lora.text("path"), strength=lora.number("strength", -100.0, 100.0)))
+        lora.done()
     images = []
     for item in fields.items("images", 1, MAX_IMAGES):
         image = _Fields(item, "an image of the job", id)
@@ -200,7 +215,7 @@ def _job(fields: _Fields, id: int) -> Job:
     return Job(id=id, model_dir=model_dir, width=width, height=height, steps=steps, sampler=sampler,
                schedule=schedule, guidance=guidance, negative_guidance=negative_guidance,
                cfg_rescale=cfg_rescale, crop_top=crop_top, crop_left=crop_left, prompt=prompt,
-               negative=negative, images=tuple(images))
+               negative=negative, loras=tuple(loras), images=tuple(images))
 
 
 def parse_request(line: str) -> Request:

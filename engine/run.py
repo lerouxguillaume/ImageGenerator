@@ -1,4 +1,4 @@
-"""A job from its message to its images: txt2img for now."""
+"""A job from its message to its images: txt2img, with its LoRAs, for now."""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from . import device as devices
-from . import messages, sampling, text, vae
+from . import lora, messages, sampling, text, vae
 from .denoise import Guidance, denoise, sdxl_time_ids
 from .failures import BadInput, NonFinite
 from .model import Model
@@ -57,6 +57,9 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
     guidance = Guidance(job.guidance, job.negative_guidance, job.cfg_rescale)
 
     devices.start_peak(model.device)
+    # Before the text: a LoRA changes the text encoders too. Said only when
+    # the model really changes: the same LoRAs as the run before cost nothing.
+    lora.apply(model, job.loras, check_stop, lambda: send(messages.stage(job.id, messages.STAGE_APPLYING_LORAS)))
     send(messages.stage(job.id, messages.STAGE_ENCODING_TEXT))
     t0 = time.perf_counter()
     asked = [job.prompt] if guidance.prompt_only else [job.prompt, job.negative]

@@ -95,7 +95,7 @@ def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: in
     message = {"type": "job", "id": id, "model_dir": model_dir, "width": width, "height": height,
                "steps": steps, "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7.0,
                "negative_guidance": 7.0, "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0,
-               "prompt": [chunk((5, 6, 7), xl)], "negative": [chunk((), xl)], "images": images}
+               "prompt": [chunk((5, 6, 7), xl)], "negative": [chunk((), xl)], "loras": [], "images": images}
     message.update(changes)
     return message
 

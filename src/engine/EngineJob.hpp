@@ -16,8 +16,8 @@
 namespace engine {
 
 // Why the engine cannot make this run yet: one sentence that names what was
-// asked. Empty when it can. Never left out without a word: a run with a LoRA
-// made without it would be another image under the same settings.
+// asked. Empty when it can. Never left out without a word: a run with a
+// ControlNet made without it would be another image under the same settings.
 std::string whyNotYet(const GenerationParams& params);
 
 // A chunk as the engine reads it. `secondEncoder` (SDXL): the same tokens for
@@ -27,7 +27,8 @@ Chunk chunkOf(const prompt_chunks::Chunk& chunk, bool secondEncoder);
 
 // The job of a run, its images apart (their files are the run's). `width`,
 // `height`, `steps`: as the run settled them. The two plans have the same
-// number of chunks.
+// number of chunks. The LoRAs are the run's, each file by its whole path: the
+// engine's working folder is not the app's.
 Job jobOf(const std::string& modelDir, const GenerationParams& params, int width, int height, int steps,
           const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative, bool secondEncoder);
 

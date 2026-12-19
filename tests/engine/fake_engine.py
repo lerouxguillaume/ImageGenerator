@@ -74,7 +74,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 1,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 2,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -113,6 +113,8 @@ def main() -> int:
         elif kind == "release":
             send({"type": "done", "id": id, "stopped": False, "reserved_mb": 12, "free_mb": 11000, "total_mb": 12282})
         elif kind == "job":
+            if request["loras"]:
+                send({"type": "stage", "id": id, "stage": "applying_loras"})
             send({"type": "stage", "id": id, "stage": "encoding_text"})
             if scenario.startswith("fail:"):
                 send({"type": "failed", "id": id, "kind": scenario.split(":", 1)[1], "message": "The engine's own sentence."})

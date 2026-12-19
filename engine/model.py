@@ -98,6 +98,13 @@ class Model:
     # The texts encoded last, by their chunks (text.encode_all, which alone
     # reads and writes it). They are this model's encoders' and go with it.
     texts: OrderedDict[Any, Any] = field(default_factory=OrderedDict)
+    # The LoRAs fused into the weights now, and the original of each weight
+    # they changed, in the computer's memory (lora.apply and lora.restore,
+    # which alone read and write the three). `lora_targets`: the weights a
+    # LoRA can change by the name its file gives them, made at the first one.
+    fused: tuple[Any, ...] = ()
+    originals: dict[tuple[str, str], torch.Tensor] = field(default_factory=dict)
+    lora_targets: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def family(self) -> str:

@@ -88,6 +88,9 @@ cv::Mat readPixels(const fs::path& file, int width, int height) {
 
 std::optional<GenerationStage> stageOf(const std::string& stage) {
     if (stage == engine::kStageLoading) return GenerationStage::LoadingModel;
+    // The LoRAs are fused into the model's weights: a part of its load, as on
+    // the ONNX path, where the merge is made while the model loads.
+    if (stage == engine::kStageApplyingLoras) return GenerationStage::LoadingModel;
     if (stage == engine::kStageEncodingText) return GenerationStage::EncodingText;
     if (stage == engine::kStageDenoising) return GenerationStage::Denoising;
     if (stage == engine::kStageDecoding) return GenerationStage::DecodingImage;
@@ -134,6 +137,8 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
         throw failure::Error(failure::input("This model is run by the image engine, which this program does not start."));
     // What the engine does not make yet, before anything is started or loaded.
     if (const std::string why = engine::whyNotYet(params); !why.empty()) throw failure::Error(failure::input(why));
+    // A LoRA whose file is not there, said before the engine is asked.
+    requireLoraFiles(params.loras);
 
     applyRequestedSize(cfg, params, cv::Mat(), false);
     const int steps  = std::max(params.numSteps, 1);

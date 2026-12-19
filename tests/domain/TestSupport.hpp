@@ -196,6 +196,7 @@ void testOrtFailure();
 void testOnnxParser(const fs::path& tmp);
 void testLoraMath();
 void testLoraMatching();
+void testLoraParity();
 void testEngineMessages(const fs::path& tmp);
 void testEngineJob(const fs::path& tmp);
 void testSubprocessTalking();
