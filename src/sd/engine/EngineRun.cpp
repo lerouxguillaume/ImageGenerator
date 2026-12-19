@@ -4,6 +4,7 @@
 #include "../ort/SdRunOutput.hpp"
 #include "../ort/SdRunSources.hpp"
 #include "../ort/SdTiming.hpp"
+#include "../core/SdNoise.hpp"
 #include "../../engine/EngineJob.hpp"
 #include "../../engine/EngineStatus.hpp"
 #include "../../failure/Failure.hpp"
@@ -70,6 +71,19 @@ void writeNoise(const fs::path& file, const std::vector<float>& noise) {
     if (!out) throw failure::Error(failure::other("The run's temporary files could not be written.", file.string()));
 }
 
+// An Edit's source as the engine reads it: stretched to the size of the run
+// as the ONNX path's encodeImage() stretches it, 8-bit RGB, row by row.
+void writeSource(const fs::path& file, const cv::Mat& bgr, int width, int height) {
+    cv::Mat rgb;
+    cv::resize(bgr, rgb, {width, height}, 0, 0, cv::INTER_LINEAR);
+    cv::cvtColor(rgb, rgb, cv::COLOR_BGR2RGB);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    for (int y = 0; y < rgb.rows; ++y)
+        out.write(reinterpret_cast<const char*>(rgb.ptr<std::uint8_t>(y)), static_cast<std::streamsize>(rgb.cols) * 3);
+    out.close();
+    if (!out) throw failure::Error(failure::other("The run's temporary files could not be written.", file.string()));
+}
+
 // The engine's pixels (8-bit RGB, row by row) as the image the app saves.
 cv::Mat readPixels(const fs::path& file, int width, int height) {
     const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3;
@@ -92,6 +106,7 @@ std::optional<GenerationStage> stageOf(const std::string& stage) {
     // the ONNX path, where the merge is made while the model loads.
     if (stage == engine::kStageApplyingLoras) return GenerationStage::LoadingModel;
     if (stage == engine::kStageEncodingText) return GenerationStage::EncodingText;
+    if (stage == engine::kStageEncodingImage) return GenerationStage::EncodingImage;
     if (stage == engine::kStageDenoising) return GenerationStage::Denoising;
     if (stage == engine::kStageDecoding) return GenerationStage::DecodingImage;
     return std::nullopt;   // one this app does not know: the bar stays where it is
@@ -140,7 +155,12 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     // A LoRA whose file is not there, said before the engine is asked.
     requireLoraFiles(params.loras);
 
-    applyRequestedSize(cfg, params, cv::Mat(), false);
+    // An Edit's source, read before anything is started: a file that cannot be
+    // read is said here, and the size of the run is taken from it as on the
+    // ONNX path. A mask or an extension was refused above.
+    const SourceImages sources = readSourceImages(params, nullptr);
+    const bool         edit    = !sources.init.empty();
+    applyRequestedSize(cfg, params, sources.init, false);
     const int steps  = std::max(params.numSteps, 1);
     const int images = std::max(params.numImages, 1);
     Logger::info("Steps: " + std::to_string(steps) + "  guidance: " + std::to_string(params.guidanceScale)
@@ -179,12 +199,28 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     std::vector<std::string>  outPaths;
     engine::Job job = engine::jobOf(request.modelDir, params, cfg.image_w, cfg.image_h, steps, prompt, negative,
                                     cfg.type == ModelType::SDXL);
+    // An Edit: its noise is the seed's and the source's together, as the ONNX
+    // path's (sd::editNoiseSeed has why). At full strength the run starts at
+    // its first step, from that noise alone: the source is not sent.
+    std::uint64_t sourceMark = 0;
+    if (edit) {
+        sourceMark = imageMark(sources.init.cols, sources.init.rows, sources.init.cols * sources.init.elemSize(),
+                               [&sources](int y) { return sources.init.ptr<std::uint8_t>(y); });
+        Logger::info("img2img: strength=" + std::to_string(std::max(0.0f, std::min(params.strength, 1.0f)))
+                     + "  startStep=" + std::to_string(job.startStep) + "/" + std::to_string(steps));
+        if (job.startStep > 0) {
+            const fs::path source = folder.dir() / "source.rgb";
+            writeSource(source, sources.init, cfg.image_w, cfg.image_h);
+            job.source = source.string();
+        }
+    }
     for (int i = 0; i < images; ++i) {
         const std::int64_t seed = params.seed >= 0 ? params.seed + i : randomSeed();
         seeds.push_back(seed);
         outPaths.push_back(gallery::batchImagePath(request.outputPath, i + 1, images));
         const fs::path noise = folder.dir() / (std::to_string(i + 1) + ".noise");
-        writeNoise(noise, engine::noiseOf(seed, cfg.image_w, cfg.image_h, params.sampler, steps));
+        writeNoise(noise, engine::noiseOf(edit ? editNoiseSeed(seed, sourceMark) : seed, cfg.image_w, cfg.image_h,
+                                          params.sampler, steps - job.startStep));
         job.images.push_back({seed, noise.string(), (folder.dir() / (std::to_string(i + 1) + ".rgb")).string()});
         Logger::info("Image " + std::to_string(i + 1) + "/" + std::to_string(images) + ": seed " + std::to_string(seed));
     }
@@ -217,7 +253,7 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
         try {
             const cv::Mat img = readPixels(fs::path(job.images[i].output), cfg.image_w, cfg.image_h);
             const auto record = buildRecord(params, cfg, request.prompt, request.negativePrompt, seeds[i], steps,
-                                            HiresPlan{}, cfg.vaeEncoderAvailable, false, false, params.control.image,
+                                            HiresPlan{}, cfg.vaeEncoderAvailable, edit, false, params.control.image,
                                             outpaint::Sides{}, {}, 0.0f);
             saveImage(img, outPaths[i], record ? &*record : nullptr, hooks.notes);
             saved.push_back(outPaths[i]);

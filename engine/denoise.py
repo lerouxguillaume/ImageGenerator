@@ -74,16 +74,22 @@ def _guided(model: Model, x_t: torch.Tensor, timestep: int, prompt: Text, negati
 
 def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.ndarray, sampler: str,
             prompt: Text, negative: Text, guidance: Guidance, time_ids: torch.Tensor | None,
-            check_stop: Callable[[], None], on_step: Callable[[int], None]) -> torch.Tensor:
+            check_stop: Callable[[], None], on_step: Callable[[int], None],
+            source: torch.Tensor | None = None, start_step: int = 0) -> torch.Tensor:
     """From `noise` (N(0,1), (blocks, 4, h, w), fp32: sampling.noise_blocks)
     down the levels of `sigmas`: its first latent is what the run starts from,
-    the next ones what a sampler that adds noise takes, one at each step but
-    the last. `check_stop` is called before each step; `on_step` after it,
-    with its number from 1."""
+    the next ones what a sampler that adds noise takes, one at each step it
+    runs but the last. With a `source` (an Edit: a latent in the sampler's
+    scale) and a `start_step` after the first, the run starts from the source
+    under the noise of that step's level and runs the steps from there.
+    `check_stop` is called before each step; `on_step` after it, with its
+    number among the steps run, from 1."""
     steps = len(sigmas) - 1
-    x = noise[0:1] * float(sigmas[0])
+    x = noise[0:1] * float(sigmas[start_step])
+    if source is not None and start_step > 0:
+        x = source + x
     state = sampling.SamplerState()
-    for index in range(steps):
+    for index in range(start_step, steps):
         check_stop()
         sigma, sigma_next = float(sigmas[index]), float(sigmas[index + 1])
         c_in = 1.0 / float(np.sqrt(np.float32(1.0) + sigmas[index] * sigmas[index]))
@@ -93,7 +99,8 @@ def denoise(model: Model, noise: torch.Tensor, sigmas: np.ndarray, alphas: np.nd
             raise NonFinite("unet", f"The UNet gave values that are not numbers at step {index + 1} "
                                     f"(noise level {sigma:.3f}): try a lower guidance.")
         denoised = x - sigma * eps
-        added = noise[index + 1:index + 2] if index + 1 < noise.shape[0] else None
+        done = index - start_step + 1
+        added = noise[done:done + 1] if done < noise.shape[0] else None
         x = sampling.step(sampler, x, denoised, sigma, sigma_next, state, added)
-        on_step(index + 1)
+        on_step(done)
     return x

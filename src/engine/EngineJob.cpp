@@ -13,7 +13,7 @@ namespace {
 
 std::string notYet(const std::string& what) {
     return what + " not built yet for a model of this version's import: the new image engine makes an image "
-                  "from a prompt and LoRAs only, for now.";
+                  "from a prompt, or from an image as a whole, with LoRAs only, for now.";
 }
 
 } // namespace
@@ -21,7 +21,6 @@ std::string notYet(const std::string& what) {
 std::string whyNotYet(const GenerationParams& params) {
     if (params.extend.any()) return notYet("Extending an image is");
     if (!params.maskPath.empty() || !params.maskGrey.empty()) return notYet("Redrawing a part of an image is");
-    if (!params.initImagePath.empty()) return notYet("An Edit of an image is");
     if (params.hires.enabled) return notYet("The hires pass (\"Sharpen during the run\") is");
     if (params.control.enabled()) return notYet("A ControlNet is");
     if (!params.regions.empty()) return notYet("Regions are");
@@ -62,6 +61,7 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
     for (const prompt_chunks::Chunk& c : prompt.chunks) job.prompt.push_back(chunkOf(c, secondEncoder));
     for (const prompt_chunks::Chunk& c : negative.chunks) job.negative.push_back(chunkOf(c, secondEncoder));
     for (const LoraEntry& lora : params.loras) job.loras.push_back({platform::appPath(lora.path), lora.scale});
+    job.startStep = params.baseStartStep();
     return job;
 }
 

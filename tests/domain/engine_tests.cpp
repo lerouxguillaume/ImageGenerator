@@ -104,7 +104,9 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(sent["images"].size() == 2 && sent["images"][1]["seed"] == 43 && sent["images"][1]["noise"] == "/run/43.noise"
           && sent["images"][1]["output"] == "/run/43.rgb");
     CHECK(sent["loras"].is_array() && sent["loras"].empty());   // always sent: none is the plain model
-    CHECK(sent.size() == 17);   // nothing the engine would refuse as unknown
+    // Always sent too: 0 is a run from noise alone, which has no source.
+    CHECK(sent["start_step"] == 0 && !sent.contains("source"));
+    CHECK(sent.size() == 18);   // nothing the engine would refuse as unknown
 
     // The LoRAs of the run, in its order, each with its strength.
     Job fused = job();
@@ -232,7 +234,8 @@ void testEngineJob(const fs::path& tmp) {
     };
     // A LoRA is the engine's to fuse.
     { GenerationParams p; p.loras.push_back({"a.safetensors", 0.8f}); CHECK(whyNotYet(p).empty()); }
-    { GenerationParams p; p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
+    // An Edit of an image as a whole is the engine's too, at any strength.
+    { GenerationParams p; p.initImagePath = "a.png"; p.strength = 0.4f; CHECK(whyNotYet(p).empty()); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskGrey = {255}; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.extend.left = 64; CHECK(refused(p, "Extending")); }
@@ -291,6 +294,24 @@ void testEngineJob(const fs::path& tmp) {
     CHECK(made.cropTop == 16 && made.cropLeft == 8);
     CHECK(made.prompt.size() == 2 && made.negative.size() == 2 && made.prompt[0].ids2[4] == 0 && made.images.empty());
     CHECK(made.loras.empty());
+    // Not an Edit: from its first step, no source.
+    CHECK(made.startStep == 0 && made.source.empty());
+    CHECK(jobLine(1, made).find("\"start_step\":0") != std::string::npos
+          && jobLine(1, made).find("\"source\"") == std::string::npos);
+    // An Edit starts where the ONNX path starts it: the lower the strength the
+    // later, never past the last step, and at full strength at the first.
+    {
+        GenerationParams edit = p;
+        edit.initImagePath = "a.png";
+        edit.numSteps      = 20;
+        edit.strength      = 0.5f;
+        CHECK(jobOf("/m", edit, 512, 512, 20, two, neg, false).startStep == 10);
+        CHECK(jobOf("/m", edit, 512, 512, 20, two, neg, false).startStep == edit.baseStartStep());
+        edit.strength = 0.0f;
+        CHECK(jobOf("/m", edit, 512, 512, 20, two, neg, false).startStep == 19);
+        edit.strength = 1.0f;
+        CHECK(jobOf("/m", edit, 512, 512, 20, two, neg, false).startStep == 0);
+    }
     // The run's LoRAs in its order, each file by its whole path (the engine's
     // working folder is not the app's) and its strength as it is.
     {
@@ -310,6 +331,8 @@ void testEngineJob(const fs::path& tmp) {
     if (havePython()) {
         Job sent = made;
         sent.images.push_back({4, "/run/1.noise", "/run/1.rgb"});
+        sent.source    = "/run/source.rgb";
+        sent.startStep = 10;
         const fs::path lines = tmp / "job.txt";
         { std::ofstream f(lines); f << jobLine(1, sent) << "\n"; }
         const std::string code =
@@ -317,11 +340,11 @@ void testEngineJob(const fs::path& tmp) {
             "sys.path.insert(0, sys.argv[1])\n"
             "from engine import messages\n"
             "r = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline())\n"
-            "print(type(r).__name__, r.width, r.height, r.steps, len(r.prompt), len(r.images))\n";
+            "print(type(r).__name__, r.width, r.height, r.steps, len(r.prompt), len(r.images), r.source, r.start_step)\n";
         std::vector<std::string> out;
         CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
                               [&](const std::string& l) { out.push_back(l); }) == 0);
-        CHECK(out == std::vector<std::string>{"Job 832 1216 25 2 1"});
+        CHECK(out == std::vector<std::string>{"Job 832 1216 25 2 1 /run/source.rgb 10"});
         if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
     }
 

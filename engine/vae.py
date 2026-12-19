@@ -1,4 +1,4 @@
-"""The VAE's decode: a latent to the pixels of an image."""
+"""The VAE: a latent to the pixels of an image, and an image to its latent."""
 from __future__ import annotations
 
 import numpy as np
@@ -26,3 +26,16 @@ def decode(model: Model, latent: torch.Tensor) -> np.ndarray:
         raise NonFinite("vae", "The VAE gave values that are not numbers: this model's VAE "
                                "does not hold in half precision.")
     return to_bytes(image)
+
+
+def encode(model: Model, pixels: torch.Tensor) -> torch.Tensor:
+    """`pixels`: 8-bit RGB, (h, w, 3). Its latent in the sampler's scale,
+    (1, 4, h / 8, w / 8), fp32: the middle of what the VAE reads in it, with
+    nothing drawn, so the same image is the same latent (the app's
+    encodeImage())."""
+    image = (pixels.permute(2, 0, 1).unsqueeze(0).float() / 127.5 - 1.0).to(model.vae.dtype)
+    latent = model.vae.encode(image, return_dict=False)[0].mean.float()
+    if not torch.isfinite(latent).all():
+        raise NonFinite("vae", "The VAE gave values that are not numbers when reading the source image: "
+                               "this model's VAE does not hold in half precision.")
+    return latent * model.info.vae_scaling_factor

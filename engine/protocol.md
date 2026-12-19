@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **2** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **3** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -108,7 +108,8 @@ not in `reserved_mb`: only stopping the engine gives that back.
  "prompt":   [{"ids": [49406, 320, 1125, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
  "negative": [{"ids": [49406, 49407, 49407, 49407, 49407], "weights": [1, 1, 1, 1, 1]}],
  "loras": [{"path": "/loras/a.safetensors", "strength": 0.8}],
- "images": [{"seed": 42, "noise": "/run/7/1.noise", "output": "/run/7/1.rgb"}]}
+ "images": [{"seed": 42, "noise": "/run/7/1.noise", "output": "/run/7/1.rgb"}],
+ "start_step": 0}
 ```
 
 (The lists of a chunk are cut short here: each has 77 entries.)
@@ -149,20 +150,38 @@ job's model first, as `load` does.
   - `noise`: a file of the noise of the image, drawn by the app: N(0,1), float32,
     little-endian. The starting noise first: 4 x height/8 x width/8 values, in
     that order (channel, row, column). For a sampler that adds noise at each step
-    (`euler_a`, `lcm`), as many values again for each step but the last, in the
-    order of the steps: `steps` latents in all. A file of another size is refused.
+    (`euler_a`, `lcm`), as many values again for each step it runs but the last, in
+    the order of the steps: `steps` latents in all (`steps - start_step` for an
+    Edit). A file of another size is refused.
     The engine draws no random number.
   - `output`: where the engine writes the image: 8-bit RGB, row by row, height x
     width x 3 bytes, no header. Written under `<output>.tmp` and renamed: the file is
     whole or not there. The app makes the PNG and its record from it.
   - `seed`: for the engine's log only.
 
+- `start_step`, always sent, and `source`, sent for an Edit only: the image the run
+  starts from and the step it starts at, counted from 0 down the job's `steps` noise
+  levels. `source` is a file of the image at the job's size, as the app stretched it:
+  8-bit RGB, row by row, height x width x 3 bytes, no header; a file of another size
+  is refused. The VAE reads it once for all the images of the job, and what it gives
+  is the middle of what it reads, with nothing drawn. Each image then starts from
+  that latent under its own starting noise at the level of `start_step`, and runs the
+  `steps - start_step` steps from there: its noise file holds the noise of those
+  steps only. How much of the image may change is the app's rule, which gives the
+  step. Without a `source`, `start_step` is 0: from noise alone. Refused: a
+  `start_step` that leaves no step to run, one above 0 without a `source`, and a
+  `source` with a `start_step` of 0, of which nothing would be read (the app sends
+  none then). A source that gives values that are not numbers in the VAE fails the
+  job (`bad_input`).
+
 A job is refused before its model is loaded when the refusal does not depend on the
 model (a sampler that is not built).
 
 Out, in order: `stage` (`loading_model`, only if a load is made; `applying_loras`,
-only if the model's weights change for the job's LoRAs; `encoding_text`),
-then for each image `stage` (`denoising`), a `step` after each step, `stage`
+only if the model's weights change for the job's LoRAs; `encoding_text`;
+`encoding_image`, only for an Edit),
+then for each image `stage` (`denoising`), a `step` after each step it runs (`steps`
+there is how many it runs), `stage`
 (`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
 written) and `skipped`.
 

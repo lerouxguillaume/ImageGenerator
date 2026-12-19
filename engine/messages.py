@@ -28,6 +28,7 @@ MAX_LORAS = 64
 STAGE_LOADING = "loading_model"
 STAGE_APPLYING_LORAS = "applying_loras"
 STAGE_ENCODING_TEXT = "encoding_text"
+STAGE_ENCODING_IMAGE = "encoding_image"
 STAGE_DENOISING = "denoising"
 STAGE_DECODING = "decoding_image"
 
@@ -99,6 +100,11 @@ class Job:
     negative: tuple[Chunk, ...]
     loras: tuple[Lora, ...]
     images: tuple[ImageSpec, ...]
+    # An Edit: the image the run starts from (8-bit RGB, height x width x 3, at
+    # the job's size) and the step it starts at, down the job's noise levels.
+    # None and 0: from noise alone.
+    source: str | None = None
+    start_step: int = 0
 
 
 Request = Load | Release | Cancel | Job
@@ -211,11 +217,22 @@ def _job(fields: _Fields, id: int) -> Job:
         images.append(ImageSpec(seed=image.integer("seed", -(2**63), 2**63 - 1),
                                 noise=image.text("noise"), output=image.text("output")))
         image.done()
+    start_step = fields.integer("start_step", 0, MAX_STEPS)
+    source = fields.text("source") if fields.has("source") else None
+    if start_step >= steps:
+        raise BadMessage(f"job: \"start_step\" is {start_step}, which leaves no step of {steps} to run", id)
+    if start_step > 0 and source is None:
+        raise BadMessage(f"job: \"start_step\" is {start_step} with no \"source\" to start from", id)
+    if source is not None and start_step == 0:
+        # A run from its first step starts from noise alone: nothing of the
+        # image would be read.
+        raise BadMessage("job: a \"source\" with \"start_step\" 0, which reads nothing of it", id)
     fields.done()
     return Job(id=id, model_dir=model_dir, width=width, height=height, steps=steps, sampler=sampler,
                schedule=schedule, guidance=guidance, negative_guidance=negative_guidance,
                cfg_rescale=cfg_rescale, crop_top=crop_top, crop_left=crop_left, prompt=prompt,
-               negative=negative, loras=tuple(loras), images=tuple(images))
+               negative=negative, loras=tuple(loras), images=tuple(images), source=source,
+               start_step=start_step)
 
 
 def parse_request(line: str) -> Request:

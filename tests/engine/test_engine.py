@@ -133,6 +133,62 @@ def test_a_job_with_loras(engine, ids, toy_sd15, tmp_path):
     assert made()[0] == plain
 
 
+def test_an_edit_starts_from_its_source(engine, ids, toy_sd15, tmp_path):
+    def source(seed: int, width: int = 64, height: int = 64) -> str:
+        return toy.write_source(str(tmp_path / f"source_{seed}_{width}.rgb"), width, height, seed)
+
+    def made(**changes) -> bytes:
+        job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7,), steps=6, **changes)
+        answer = engine.request(job)
+        assert answer[-1].get("images") == 1, answer
+        return pixels(job["images"][0]["output"])
+
+    job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7, 8), steps=6, width=64, height=96,
+                  source=source(1, 64, 96), start_step=4)
+    answer = engine.request(job)
+    # The source is read once, after the text, for all the images of the job.
+    assert [m["stage"] for m in answer if m["type"] == "stage"] == [
+        "encoding_text", "encoding_image", "denoising", "decoding_image", "denoising", "decoding_image"]
+    # The steps said are the ones run.
+    assert [(m["image"], m["step"], m["steps"]) for m in answer if m["type"] == "step"] == [
+        (1, 1, 2), (1, 2, 2), (2, 1, 2), (2, 2, 2)]
+    assert answer[-1]["images"] == 2
+    assert size(job["images"][0]["output"]) == 64 * 96 * 3
+    assert pixels(job["images"][0]["output"]) != pixels(job["images"][1]["output"])
+
+    plain = made()
+    edited = made(source=source(1), start_step=3)
+    assert edited != plain
+    assert made(source=source(1), start_step=3) == edited          # nothing is drawn while reading the image
+    assert made(source=source(2), start_step=3) != edited          # the image counts
+    assert made(source=source(1), start_step=5) != edited          # and where the run starts
+    # A sampler that adds noise takes it for the steps it runs, and no more.
+    noisy = made(source=source(1), start_step=3, sampler="euler_a")
+    assert made(source=source(1), start_step=3, sampler="euler_a") == noisy
+    assert made(source=source(1), start_step=3, sampler="euler_a", step_seed=1) != noisy
+    job = toy.job(ids(), toy_sd15, str(tmp_path), steps=6, sampler="euler_a", source=source(1), start_step=3)
+    toy.write_noise(job["images"][0]["noise"], 64, 64, 1, blocks=6)
+    failed = engine.request(job)[-1]
+    assert failed["kind"] == "bad_input" and "the noise of 2 steps" in failed["message"]
+
+    # A source that is not the job's size, or not there, refuses the run.
+    failed = engine.request(toy.job(ids(), toy_sd15, str(tmp_path), source=source(1, 128, 64), start_step=1))[-1]
+    assert failed["kind"] == "bad_input" and "24576 bytes, not the 12288 of a 64 x 64 image" in failed["message"]
+    failed = engine.request(toy.job(ids(), toy_sd15, str(tmp_path), source=str(tmp_path / "none.rgb"),
+                                    start_step=1))[-1]
+    assert failed["kind"] == "bad_input" and "none.rgb" in failed["message"]
+    assert made() == plain
+
+
+def test_an_sdxl_edit(engine, ids, toy_sdxl, toy_sd15, tmp_path):
+    job = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", steps=4,
+                  source=toy.write_source(str(tmp_path / "source.rgb"), 64, 64, 1), start_step=2)
+    answer = engine.request(job)
+    assert answer[-1].get("images") == 1, answer
+    assert len([m for m in answer if m["type"] == "step"]) == 2
+    assert harness.kinds(engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})) == ["stage", "done"]
+
+
 def test_guidance_one_does_not_run_the_negative_prompt(engine, ids, toy_sd15, tmp_path):
     def made(negative) -> bytes:
         job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(3,), guidance=1.0, negative_guidance=1.0,

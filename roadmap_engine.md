@@ -525,6 +525,22 @@ was still estimated is measured at the step it decides, on the engine's own code
    Not run: two LoRAs together (`generate` takes one); a LoRA taken off and the
    first image again (each `generate` is its own engine: the window). Both on the
    toy model only.
+   **img2img, built on 2026-12-19** (an Edit of an image as a whole; a mask and an
+   extension are step 6's). The app reads the source, stretches it to the run's size
+   as `encodeImage()` does and writes it in the run's folder as 8-bit RGB; the start
+   step is `GenerationParams::baseStartStep` and the noise's seed `sd::editNoiseSeed`,
+   as on the ONNX path. The engine's VAE reads it once for the job (the middle of what
+   it reads, nothing drawn; in the VAE's own precision, fp16 on the card), each image
+   starts from it under its noise at the start step's level and runs the steps left;
+   the noise file holds those steps' noise only. The job has `source` and `start_step`
+   (protocol 3) and a stage, `encoding_image`. At full strength the run starts from
+   noise alone, under the Edit's seed, and no source is sent, as the ONNX loop does. A
+   source that gives values that are not numbers in the VAE fails the job: the open
+   question of the fp16 VAE (`backlog.md`) reaches the encode too, and no fp32 retry
+   was added. Fix faces and Sharpen detail, which run on an image in memory, stay
+   refused. On the toy models and the fake engine only. Owed on the card: the
+   engine's Edit against the ONNX path's on hassaku and the SDXL model, at two
+   strengths, and Euler a once.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against

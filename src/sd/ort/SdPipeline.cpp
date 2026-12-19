@@ -340,7 +340,7 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     if (cfg.format == model_format::kEngine)
         throw failure::Error(failure::input(
             "This is not built yet for a model of this version's import: the new image engine makes an image "
-            "from a prompt only, for now."));
+            "from a prompt, or from an image as a whole, with LoRAs only, for now."));
     if (cfg.format != model_format::kOnnx)
         throw failure::Error(failure::input("This model's folder is of a format this version of the app does not know ("
                                             + std::to_string(cfg.format) + ")."));

@@ -179,6 +179,36 @@ void testEngineRun(const Given& in) {
             with.loras = {{lora.string(), 0.8f}};
             CHECK(!generate(pipeline, model, "a cat", with, in.tmp / "with_lora.png").empty());
         }
+        // An Edit of an image as a whole: the engine is given the source at the
+        // size of the run (the fake one gives its pixels back) and runs the
+        // steps the strength leaves; the image says what it was made from.
+        {
+            const fs::path source = in.tmp / "source.png";
+            CHECK(cv::imwrite(source.string(), cv::Mat(128, 160, CV_8UC3, cv::Scalar(10, 20, 30))));
+            GenerationParams edit = smallRun(8);
+            edit.width         = 320;
+            edit.initImagePath = source.string();
+            edit.strength      = 0.5f;
+            edit.source        = gallery::GenerationSource{};
+            jobs::Reported<int>             steps{0}, shown{0};
+            jobs::Reported<GenerationStage> at{GenerationStage::Idle};
+            const fs::path edited = in.tmp / "edited.png";
+            CHECK(pipeline.run({"a cat", "", edited.string(), edit, model.string()},
+                               {.progressStep = &steps, .currentImage = &shown, .stage = &at}));
+            const cv::Mat img = pixels(edited);
+            CHECK(img.cols == 320 && img.rows == 256 && steps.load() == edit.baseSteps() && edit.baseSteps() < 3);
+            const cv::Vec3b corner = img.empty() ? cv::Vec3b() : img.at<cv::Vec3b>(0, 0);
+            CHECK(corner == cv::Vec3b(10, 20, 30));
+            const auto made = gallery::readRecord(edited);
+            CHECK(made && made->img2img.enabled && !made->img2img.inpaint && made->img2img.strength == 0.5f);
+            // At full strength the run starts from noise alone: no source is sent.
+            edit.strength = 1.0f;
+            CHECK(allGrey(generate(pipeline, model, "a cat", edit, in.tmp / "edited_whole.png")));
+            // A source that cannot be read is said before the engine is asked.
+            edit.initImagePath = (in.tmp / "missing.png").string();
+            const auto f = failureOf(pipeline, model, "a cat", edit, in.tmp / "edited_missing.png");
+            CHECK(f && f->kind == failure::Kind::Input && f->userText.find("source image") != std::string::npos);
+        }
         // A weight on a word is the engine's to apply: the run is made.
         CHECK(!generate(pipeline, model, "a (cat:1.3)", smallRun(4), in.tmp / "weighted.png").empty());
         // One engine for all of it, and none of the run's temporary files left.
@@ -211,7 +241,7 @@ void testEngineRun(const Given& in) {
                   && f->userText.find("Could not read the LoRA file") != std::string::npos);
         }
         { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
-        { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; CHECK(refused(p, "Edit")); }
+        { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
         // A run on an image in memory (the faces fixed, an image sharpened).
         {

@@ -15,7 +15,8 @@ def a_job(**changes) -> dict:
     job = {"type": "job", "id": 3, "model_dir": "m", "width": 512, "height": 768, "steps": 20,
            "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7, "negative_guidance": 7.0,
            "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0, "prompt": [toy.chunk((1, 2))],
-           "negative": [toy.chunk()], "loras": [], "images": [{"seed": 42, "noise": "n", "output": "o"}]}
+           "negative": [toy.chunk()], "loras": [], "images": [{"seed": 42, "noise": "n", "output": "o"}],
+           "start_step": 0}
     job.update(changes)
     return job
 
@@ -47,6 +48,22 @@ def test_the_loras_of_a_job():
     refused(a_job(loras=[{"path": "", "strength": 1}]), "\"path\" is not a text")
     refused(a_job(loras=[{"path": "a", "strength": "1"}]), "\"strength\" is not a number")
     refused(a_job(loras=["a.safetensors"]), "a LoRA of the job: not an object")
+
+
+def test_the_source_of_an_edit():
+    plain = parse(a_job())
+    assert plain.source is None and plain.start_step == 0
+    edit = parse(a_job(source="/run/source.rgb", start_step=12))
+    assert (edit.source, edit.start_step) == ("/run/source.rgb", 12)
+    without = a_job()
+    del without["start_step"]
+    refused(without, "no \"start_step\"")
+    refused(a_job(source="s", start_step=20), "leaves no step of 20 to run")
+    refused(a_job(start_step=5), "with no \"source\" to start from")
+    # Nothing of the image would be read: not taken in silence.
+    refused(a_job(source="s"), "reads nothing of it")
+    refused(a_job(source="", start_step=5), "\"source\" is not a text")
+    refused(a_job(source="s", start_step=1.5), "\"start_step\" is not a whole number")
 
 
 def test_a_chunk_with_the_second_encoders_ids():

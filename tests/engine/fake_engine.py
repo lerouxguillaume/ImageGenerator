@@ -7,8 +7,11 @@ standard library only: any python3 runs it.
 Scenarios:
     normal             answers every request; a job sends its stages, a step
                        every 20 ms and an image per entry of "images", whose
-                       pixels (all 128) it writes when the output's folder can
-                       be written in; an image of seed 666, or below 0, is skipped
+                       pixels it writes when the output's folder can be written
+                       in (all 128; with a "source", an Edit, that file's own
+                       bytes, after an "encoding_image" stage, and only the
+                       steps from "start_step" are run); an image of seed 666,
+                       or below 0, is skipped
     short_image        as normal, the pixels' file too short
     version            ready with a protocol version nobody speaks
     fatal              the packages refused: fatal "environment", exit 3
@@ -74,7 +77,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 2,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 3,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -127,13 +130,19 @@ def main() -> int:
                 send({"type": "step", "id": id + 1000, "image": 1, "step": 1, "steps": 1})
             stopped = False
             made = 0
+            source = None
+            if "source" in request:
+                send({"type": "stage", "id": id, "stage": "encoding_image"})
+                with open(request["source"], "rb") as f:
+                    source = f.read()
+            steps = request["steps"] - request["start_step"]
             for index, image in enumerate(request["images"], start=1):
                 send({"type": "stage", "id": id, "stage": "denoising"})
-                for step in range(1, request["steps"] + 1):
+                for step in range(1, steps + 1):
                     if id in cancelled:
                         stopped = True
                         break
-                    send({"type": "step", "id": id, "image": index, "step": step, "steps": request["steps"]})
+                    send({"type": "step", "id": id, "image": index, "step": step, "steps": steps})
                     if scenario == "crash_on_job":
                         sys.stderr.flush()
                         os._exit(7)
@@ -152,7 +161,8 @@ def main() -> int:
                 if os.access(os.path.dirname(image["output"]), os.W_OK):
                     size = request["width"] * request["height"] * 3
                     with open(image["output"], "wb") as f:
-                        f.write(bytes([128]) * (size - 5 if scenario == "short_image" else size))
+                        f.write(source if source is not None
+                                else bytes([128]) * (size - 5 if scenario == "short_image" else size))
                 send({"type": "image", "id": id, "image": index, "path": image["output"],
                       "width": request["width"], "height": request["height"]})
                 made += 1

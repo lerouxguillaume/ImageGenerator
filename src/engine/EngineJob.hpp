@@ -28,7 +28,9 @@ Chunk chunkOf(const prompt_chunks::Chunk& chunk, bool secondEncoder);
 // The job of a run, its images apart (their files are the run's). `width`,
 // `height`, `steps`: as the run settled them. The two plans have the same
 // number of chunks. The LoRAs are the run's, each file by its whole path: the
-// engine's working folder is not the app's.
+// engine's working folder is not the app's. An Edit's start step is the ONNX
+// path's (GenerationParams::baseStartStep, 0 at full strength); its source is
+// a file of the run, as the images are.
 Job jobOf(const std::string& modelDir, const GenerationParams& params, int width, int height, int steps,
           const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative, bool secondEncoder);
 
@@ -38,6 +40,7 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
 // Then, for a sampler that adds noise at each step (Euler a, LCM), what it
 // adds at each step but the last, from the same stream in the order of the
 // steps, as the ONNX loop draws it: noiseLatents() latents in all.
+// For an Edit `seed` is sd::editNoiseSeed's and `steps` the steps it runs.
 std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps);
 int                noiseLatents(Sampler sampler, int steps);
 

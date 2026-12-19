@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 2;
+inline constexpr int kProtocolVersion = 3;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -59,6 +59,11 @@ struct Job {
     std::vector<Chunk>    negative;
     std::vector<JobLora>  loras;           // in the run's order; none: the plain model
     std::vector<JobImage> images;
+    // An Edit: the image the run starts from, a file of 8-bit RGB at the job's
+    // size (height x width x 3), and the step it starts at. Empty and 0: from
+    // noise alone. Never a source with a start at 0, which reads nothing of it.
+    std::string source;
+    int         startStep = 0;
 };
 
 // One line each, without its end of line. ASCII only. They throw
@@ -98,6 +103,7 @@ struct Stage {
 inline constexpr std::string_view kStageLoading      = "loading_model";
 inline constexpr std::string_view kStageApplyingLoras = "applying_loras";   // only when the model's weights change
 inline constexpr std::string_view kStageEncodingText = "encoding_text";
+inline constexpr std::string_view kStageEncodingImage = "encoding_image";   // an Edit's source
 inline constexpr std::string_view kStageDenoising    = "denoising";
 inline constexpr std::string_view kStageDecoding     = "decoding_image";
 

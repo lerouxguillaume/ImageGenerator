@@ -132,7 +132,7 @@ std::string jobLine(std::int64_t id, const Job& job) {
         images.push_back({{"seed", image.seed}, {"noise", image.noise}, {"output", image.output}});
     json loras = json::array();
     for (const JobLora& lora : job.loras) loras.push_back({{"path", lora.path}, {"strength", lora.strength}});
-    return lineOf({{"type", "job"},
+    json line = {{"type", "job"},
                    {"id", id},
                    {"model_dir", job.modelDir},
                    {"width", job.width},
@@ -148,7 +148,10 @@ std::string jobLine(std::int64_t id, const Job& job) {
                    {"prompt", chunksOf(job.prompt)},
                    {"negative", chunksOf(job.negative)},
                    {"loras", std::move(loras)},
-                   {"images", std::move(images)}});
+                   {"images", std::move(images)},
+                   {"start_step", job.startStep}};
+    if (!job.source.empty()) line["source"] = job.source;
+    return lineOf(line);
 }
 
 failure::Result<Message> parse(std::string_view line) {

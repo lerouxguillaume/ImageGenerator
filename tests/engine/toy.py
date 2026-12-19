@@ -82,12 +82,19 @@ def write_noise(path: str, width: int, height: int, seed: int, blocks: int = 1, 
     return path
 
 
+def write_source(path: str, width: int, height: int, seed: int) -> str:
+    """The source image of an Edit as the app writes it: 8-bit RGB, no header."""
+    np.random.default_rng(seed).integers(0, 256, width * height * 3, dtype=np.uint8).tofile(path)
+    return path
+
+
 def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: int = 64, height: int = 64,
         steps: int = 3, seeds=(1,), name: str = "out", step_seed: int = 0, **changes) -> dict:
-    """A txt2img job with its noise files written in `folder`: with the noise
-    of the steps for a sampler that adds some."""
+    """A job with its noise files written in `folder`: with the noise of the
+    steps it runs for a sampler that adds some. From a prompt alone unless
+    `changes` gives a "source" and a "start_step"."""
     xl = family == "sdxl"
-    blocks = steps if changes.get("sampler") in ("euler_a", "lcm") else 1
+    blocks = steps - changes.get("start_step", 0) if changes.get("sampler") in ("euler_a", "lcm") else 1
     images = [{"seed": seed,
                "noise": write_noise(os.path.join(folder, f"{name}_{id}_{seed}.noise"), width, height, seed,
                                     blocks, step_seed),
@@ -95,7 +102,7 @@ def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: in
     message = {"type": "job", "id": id, "model_dir": model_dir, "width": width, "height": height,
                "steps": steps, "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7.0,
                "negative_guidance": 7.0, "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0,
-               "prompt": [chunk((5, 6, 7), xl)], "negative": [chunk((), xl)], "loras": [], "images": images}
+               "prompt": [chunk((5, 6, 7), xl)], "negative": [chunk((), xl)], "loras": [], "images": images, "start_step": 0}
     message.update(changes)
     return message
 
