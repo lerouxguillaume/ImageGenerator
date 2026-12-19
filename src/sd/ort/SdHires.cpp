@@ -22,16 +22,6 @@
 
 namespace sd {
 
-namespace {
-
-// Offset added to a per-image seed to source the hires pass-2 noise. Keeps the
-// hires draw stream disjoint from the base/batch stream so toggling hires never
-// shifts the base pass or later batch images. See the seed contract in
-// runHiresPass().
-constexpr int64_t kHiresSeedOffset = 0x9E3779B9;  // fixed constant (golden ratio bits)
-
-} // namespace
-
 // The hires mode as run, and as written in the generation data. Pixel and
 // Upscaler both need the VAE encoder; without it the latent route runs.
 const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable) {
@@ -78,7 +68,7 @@ static Latent upscaleLatent(const Latent& src, int targetW, int targetH, Upscale
 
 HiresPlan planHires(const GenerationParams&   params,
                     const ModelConfig&        cfg,
-                    const GenerationContext&  ctx,
+                    bool                      vaeEncoder,
                     bool                      inpaintOn,
                     const std::vector<float>& alphas_cumprod) {
     // The rules are imagesize::hiresRun, which Create's panel shows. The
@@ -134,11 +124,11 @@ HiresPlan planHires(const GenerationParams&   params,
         hiresEff     = params.hiresEffectiveSteps();
         hiresStart   = params.hiresStartStep();
         hiresSigmas  = buildSchedule(params.schedule, alphas_cumprod, hiresEff);
-        if (params.hires.mode == UpscaleMode::Upscaler && ctx.hasVaeEncoder()
+        if (params.hires.mode == UpscaleMode::Upscaler && vaeEncoder
             && params.hires.upscaler.path.empty())
             throw failure::Error(failure::input("Hires mode Upscaler: no upscaler model was given."));
-        Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, ctx.hasVaeEncoder()))
-                     + (params.hires.mode == UpscaleMode::Upscaler && ctx.hasVaeEncoder()
+        Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, vaeEncoder))
+                     + (params.hires.mode == UpscaleMode::Upscaler && vaeEncoder
                             ? " (" + params.hires.upscaler.id
                                   + (params.hires.upscalerOnCpu ? ", on the CPU)" : ")")
                             : std::string())
@@ -174,11 +164,11 @@ static Latent refine(const Latent&             up,
     // the SD1.5 UNet downsamples 3× and the skip-connection
     // Concat shapes mismatch otherwise.
     assert(up.w % 8 == 0 && up.h % 8 == 0);
-    // Own noise source: seed = imgSeed + fixed offset, disjoint
+    // Own noise source: hiresNoiseSeed(imgSeed), disjoint
     // from the base/batch RNG stream. The base pass has already
     // consumed all its draws, and the next image reseeds at its
     // own start, so this reseed shifts neither.
-    seedRng(noise, imageSeed + kHiresSeedOffset);
+    seedRng(noise, hiresNoiseSeed(imageSeed));
     // The pass-2 UNet runs at the hires size. On SDXL its
     // time_ids match that size too (original size == target
     // size, no crop: the diffusers SDXL img2img default).

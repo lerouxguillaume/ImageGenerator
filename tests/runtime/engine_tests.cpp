@@ -209,6 +209,36 @@ void testEngineRun(const Given& in) {
             const auto f = failureOf(pipeline, model, "a cat", edit, in.tmp / "edited_missing.png");
             CHECK(f && f->kind == failure::Kind::Input && f->userText.find("source image") != std::string::npos);
         }
+        // A second pass at a larger size: the image has the pass's size, the
+        // bar counts the steps of both, and the image says what the pass was.
+        for (const UpscaleMode mode : {UpscaleMode::Latent, UpscaleMode::Pixel}) {
+            GenerationParams twice = smallRun(9);
+            twice.hires.enabled = true;
+            twice.hires.mode    = mode;
+            twice.hires.scale   = 1.5f;
+            twice.source        = gallery::GenerationSource{};
+            jobs::Reported<int>             steps{0}, shown{0};
+            jobs::Reported<GenerationStage> at{GenerationStage::Idle};
+            const fs::path file = in.tmp / (mode == UpscaleMode::Latent ? "hires_latent.png" : "hires_pixel.png");
+            CHECK(pipeline.run({"a cat", "", file.string(), twice, model.string()},
+                               {.progressStep = &steps, .currentImage = &shown, .stage = &at}));
+            const cv::Mat img = pixels(file);
+            CHECK(img.cols == 384 && img.rows == 384 && allGrey(img));
+            CHECK(steps.load() == twice.totalDenoiseSteps() && twice.totalDenoiseSteps() > 3);
+            const auto made = gallery::readRecord(file);
+            CHECK(made && made->hires.enabled && made->hires.width == 384 && made->hires.height == 384
+                  && made->hires.mode == (mode == UpscaleMode::Latent ? "latent" : "pixel"));
+        }
+        // On an Edit the pass is not run, as on the ONNX path: the image keeps its size.
+        {
+            const fs::path source = in.tmp / "source_for_hires.png";
+            CHECK(cv::imwrite(source.string(), cv::Mat(256, 256, CV_8UC3, cv::Scalar(10, 20, 30))));
+            GenerationParams edit = smallRun(8);
+            edit.initImagePath = source.string();
+            edit.strength      = 0.5f;
+            edit.hires.enabled = true;
+            CHECK(generate(pipeline, model, "a cat", edit, in.tmp / "edit_hires.png").size() == cv::Size(256, 256));
+        }
         // A weight on a word is the engine's to apply: the run is made.
         CHECK(!generate(pipeline, model, "a (cat:1.3)", smallRun(4), in.tmp / "weighted.png").empty());
         // One engine for all of it, and none of the run's temporary files left.
@@ -240,7 +270,12 @@ void testEngineRun(const Given& in) {
             CHECK(f && f->kind == failure::Kind::Input
                   && f->userText.find("Could not read the LoRA file") != std::string::npos);
         }
-        { GenerationParams p = smallRun(1); p.hires.enabled = true; CHECK(refused(p, "hires")); }
+        {
+            GenerationParams p = smallRun(1);
+            p.hires.enabled = true;
+            p.hires.mode    = UpscaleMode::Upscaler;
+            CHECK(refused(p, "upscaler"));
+        }
         { GenerationParams p = smallRun(1); p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
         { GenerationParams p = smallRun(1); p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
         // A run on an image in memory (the faces fixed, an image sharpened).

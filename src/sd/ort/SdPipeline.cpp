@@ -340,7 +340,8 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     if (cfg.format == model_format::kEngine)
         throw failure::Error(failure::input(
             "This is not built yet for a model of this version's import: the new image engine makes an image "
-            "from a prompt, or from an image as a whole, with LoRAs only, for now."));
+            "from a prompt, with a second pass at a larger size or not, or from an image as a whole, with "
+            "LoRAs, for now."));
     if (cfg.format != model_format::kOnnx)
         throw failure::Error(failure::input("This model's folder is of a format this version of the app does not know ("
                                             + std::to_string(cfg.format) + ")."));
@@ -560,7 +561,7 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
     if (stoppedBefore("the denoising")) return std::nullopt;
 
     // Constant across the batch: whether the hires pass runs, its size and schedule.
-    run.hires      = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
+    run.hires      = planHires(params, cfg, ctx.hasVaeEncoder(), inpainting.on, alphas_cumprod);
     if (memory && memory->sharpen && !run.hires.on)
         throw failure::Error(failure::input("This model cannot sharpen an image: it runs one size. Re-import the model."));
     run.numSteps   = num_steps;

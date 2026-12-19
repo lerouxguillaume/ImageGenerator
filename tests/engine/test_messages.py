@@ -66,6 +66,33 @@ def test_the_source_of_an_edit():
     refused(a_job(source="s", start_step=1.5), "\"start_step\" is not a whole number")
 
 
+def test_the_hires_pass_of_a_job():
+    def with_hires(**changes) -> dict:
+        second = toy.hires("pixel", 768, 1152, base=(512, 768)) | changes
+        return a_job(hires=second, images=[{"seed": 42, "noise": "n", "output": "o", "hires_noise": "h"}])
+
+    assert parse(a_job()).hires is None and parse(a_job()).images[0].hires_noise is None
+    job = parse(with_hires())
+    assert job.hires == messages.Hires("pixel", 768, 1152, 768, 1152, 0, 0, 4, 2)
+    assert job.images[0].hires_noise == "h"
+    # A pass of another shape than the first: the enlargement covers it, in
+    # the units of what is enlarged.
+    wide = toy.hires("latent", 896, 640, base=(768, 512))
+    assert (wide["resize_width"], wide["resize_height"], wide["left"], wide["top"]) == (120, 80, 4, 0)
+    refused(with_hires(mode="upscaler"), "does not know the hires mode \"upscaler\"")
+    refused(with_hires(width=770), "not a size in eighths")
+    refused(with_hires(start_step=4), "leaves no step of 4 to run")
+    refused(with_hires(left=1), "outside its enlargement")
+    refused(with_hires(resize_width=400, width=400), "smaller than the first pass's")
+    refused(with_hires(tile=64), "does not know \"tile\"")
+    without = with_hires()
+    del without["hires"]["steps"]
+    refused(without, "no \"steps\"")
+    # The noise of the pass and the pass come together.
+    refused(a_job(hires=toy.hires("pixel", 768, 1152, base=(512, 768))), "no \"hires_noise\"")
+    refused(a_job(images=[{"seed": 1, "noise": "n", "output": "o", "hires_noise": "h"}]), "no hires pass")
+
+
 def test_a_chunk_with_the_second_encoders_ids():
     job = parse(a_job(prompt=[toy.chunk((1,), second=True)], negative=[toy.chunk((), second=True)]))
     assert job.prompt[0].ids_2[:4] == (toy.BEGIN, 1, toy.END, 0)
@@ -89,7 +116,7 @@ def test_a_line_that_is_no_request():
 
 def test_a_field_the_engine_does_not_know_is_refused():
     # Ignored, it would be a part of the image asked for and not given.
-    refused(a_job(hires={"scale": 2}), "does not know \"hires\"")
+    refused(a_job(control={"strength": 1}), "does not know \"control\"")
     refused(a_job(loras=[{"path": "x", "strength": 1.0, "block_weights": [1, 0]}]), "does not know \"block_weights\"")
     refused({"type": "release", "id": 3, "force": True}, "does not know \"force\"")
     refused(a_job(images=[{"seed": 1, "noise": "n", "output": "o", "mask": "m"}]), "does not know \"mask\"")

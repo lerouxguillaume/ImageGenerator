@@ -1,5 +1,5 @@
 """A job from its message to its images: from a prompt, or from an image and a
-prompt (an Edit), with its LoRAs, for now."""
+prompt (an Edit), with its LoRAs and a second pass at a larger size, for now."""
 from __future__ import annotations
 
 import os
@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 from . import device as devices
 from . import lora, messages, sampling, text, vae
@@ -45,6 +46,25 @@ def read_source(path: str, width: int, height: int, device: torch.device) -> tor
         raise BadInput(f"The source image's file holds {values.size} bytes, not the {width * height * 3} "
                        f"of a {width} x {height} image.")
     return torch.from_numpy(values).reshape(height, width, 3).to(device)
+
+
+def enlarge(model: Model, latent: torch.Tensor, hires: messages.Hires) -> torch.Tensor:
+    """What the first pass made, at the size of the second: the latent itself
+    resized, or the image it decodes to, resized and read again by the VAE.
+    The app decided the resize and what is kept of it (a pass whose shape is
+    not the first one's loses a thin edge). In fp32, with no rounding to 8
+    bits in between."""
+    def kept(resized: torch.Tensor, width: int, height: int) -> torch.Tensor:
+        return resized[:, :, hires.top:hires.top + height, hires.left:hires.left + width]
+
+    size = (hires.resize_height, hires.resize_width)
+    if hires.mode == messages.HIRES_LATENT:
+        return kept(F.interpolate(latent, size=size, mode="bilinear", align_corners=False),
+                    hires.width // 8, hires.height // 8)
+    image = vae.decode_image(model, latent).float().clamp(-1.0, 1.0)
+    # A bicubic resize goes past the ends of the range at a sharp edge.
+    large = F.interpolate(image, size=size, mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
+    return vae.encode(model, kept(large, hires.width, hires.height), "the image between the two passes")
 
 
 def write_image(path: str, pixels: np.ndarray) -> None:
@@ -92,13 +112,24 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
         send(messages.stage(job.id, messages.STAGE_ENCODING_IMAGE))
         t0 = time.perf_counter()
         try:
-            source = vae.encode(model, read_source(job.source, job.width, job.height, model.device))
+            source = vae.encode(model, vae.from_bytes(read_source(job.source, job.width, job.height, model.device)),
+                                "the source image")
         except NonFinite as e:
             # No image of the job can be made: the job's failure, not an image skipped.
             raise BadInput(e.message) from None
         print(f"Source image encoded in {(time.perf_counter() - t0) * 1000:.0f} ms; the run starts at step "
               f"{job.start_step + 1} of {job.steps}", flush=True)
     run_steps = job.steps - job.start_step
+    # The second pass: its own noise levels, and on SDXL its own size told.
+    hires = job.hires
+    hires_steps = hires.steps - hires.start_step if hires else 0
+    hires_sigmas = sampling.schedule(job.schedule, alphas, hires.steps) if hires else None
+    hires_time_ids = None
+    if hires and model.family == "sdxl":
+        hires_time_ids = torch.tensor([sdxl_time_ids(hires.width, hires.height, 0, 0)],
+                                      dtype=model.unet.dtype, device=model.device)
+    all_steps = run_steps + hires_steps
+    out_width, out_height = (hires.width, hires.height) if hires else (job.width, job.height)
 
     made = skipped = 0
     for index, spec in enumerate(job.images, start=1):
@@ -110,8 +141,19 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
         t0 = time.perf_counter()
         try:
             latent = denoise(model, noise, sigmas, alphas, job.sampler, prompt, negative, guidance, time_ids,
-                             check_stop, lambda step, image=index: send(messages.step(job.id, image, step, run_steps)),
+                             check_stop, lambda step, image=index: send(messages.step(job.id, image, step, all_steps)),
                              source, job.start_step)
+            if hires is not None and hires_sigmas is not None and spec.hires_noise is not None:
+                send(messages.stage(job.id, messages.STAGE_HIRES_DENOISING))
+                large = enlarge(model, latent, hires)
+                check_stop()
+                hires_noise = read_noise(spec.hires_noise, hires.width, hires.height,
+                                         sampling.noise_blocks(job.sampler, hires_steps), model.device)
+                latent = denoise(model, hires_noise, hires_sigmas, alphas, job.sampler, prompt, negative, guidance,
+                                 hires_time_ids, check_stop,
+                                 lambda step, image=index: send(messages.step(job.id, image, run_steps + step,
+                                                                              all_steps)),
+                                 large, hires.start_step)
             t1 = time.perf_counter()
             # From here the image is made: a stop asked during the decode
             # comes too late to stop anything.
@@ -124,9 +166,9 @@ def run_job(model: Model, job: messages.Job, send: Callable[[messages.Message], 
             continue
         write_image(spec.output, pixels)
         held = devices.memory(model.device)
-        print(f"Denoised in {t1 - t0:.2f}s ({(t1 - t0) * 1000 / run_steps:.0f} ms a step), "
+        print(f"Denoised in {t1 - t0:.2f}s ({(t1 - t0) * 1000 / all_steps:.0f} ms a step), "
               f"decoded in {(time.perf_counter() - t1) * 1000:.0f} ms; the engine took up to "
               f"{devices.peak_mb(model.device)} MB of the card, which has {held['free_mb']} MB free", flush=True)
-        send(messages.image(job.id, index, spec.output, job.width, job.height))
+        send(messages.image(job.id, index, spec.output, out_width, out_height))
         made += 1
     return messages.done(job.id, images=made, skipped=skipped)

@@ -1,6 +1,6 @@
 # The protocol between the app and the engine
 
-Version **3** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
+Version **4** (`PROTOCOL_VERSION` in `engine/__init__.py`; the app's side has the same
 number). It changes with every change an older reader would misread; the app refuses
 an engine of another version.
 
@@ -174,6 +174,34 @@ job's model first, as `load` does.
   none then). A source that gives values that are not numbers in the VAE fails the
   job (`bad_input`).
 
+- `hires`, sent only for a run with a second pass at a larger size, and then each
+  image has `hires_noise`:
+
+  ```json
+  "hires": {"mode": "pixel", "width": 768, "height": 1152,
+            "resize_width": 768, "resize_height": 1152, "left": 0, "top": 0,
+            "steps": 20, "start_step": 10}
+  ```
+
+  After an image's first pass, what it made is enlarged and run again at `width` x
+  `height` (multiples of 8), which is the size of the image written.
+  - `mode`: `latent`, the latent itself is resized (bilinear); `pixel`, the image it
+    decodes to is resized (bicubic, in fp32, kept in its range, never rounded to 8
+    bits) and read again by the VAE as an Edit's source is. A mode with an upscaler
+    is not built.
+  - `resize_width`, `resize_height`, `left`, `top`: the enlargement, which the app
+    decides, counted in what is enlarged (latent cells for `latent`, pixels for
+    `pixel`): resized to that size, of which the pass keeps its own from (`left`,
+    `top`). A pass with the first one's shape keeps it all; another shape is covered
+    and what is over is cut. Refused: a part kept outside the enlargement, an
+    enlargement smaller than the first pass.
+  - `steps`, `start_step`: the pass's own noise levels, of the job's `schedule`, and
+    where it starts down them, as an Edit starts: from the enlarged latent under the
+    pass's starting noise at that level (at 0, from that noise alone).
+  - `hires_noise`, of each image: as `noise`, at the pass's size and for the
+    `steps - start_step` steps it runs.
+  - What SDXL is told for the pass is its size, with no crop.
+
 A job is refused before its model is loaded when the refusal does not depend on the
 model (a sampler that is not built).
 
@@ -181,7 +209,9 @@ Out, in order: `stage` (`loading_model`, only if a load is made; `applying_loras
 only if the model's weights change for the job's LoRAs; `encoding_text`;
 `encoding_image`, only for an Edit),
 then for each image `stage` (`denoising`), a `step` after each step it runs (`steps`
-there is how many it runs), `stage`
+there is how many it runs, the second pass's with the first's, and `step` goes on
+through both), `stage` (`hires_denoising`, only with a second pass: its enlargement,
+then its steps), `stage`
 (`decoding_image`), and `image` or `skipped`; then `done` with `images` (how many were
 written) and `skipped`.
 

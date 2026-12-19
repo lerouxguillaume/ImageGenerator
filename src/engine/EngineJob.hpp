@@ -7,6 +7,7 @@
 #include "EngineMessages.hpp"
 #include "../prompt/PromptChunks.hpp"
 #include "../sd/core/GenerationParams.hpp"
+#include "../size/ImageSize.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -34,13 +35,22 @@ Chunk chunkOf(const prompt_chunks::Chunk& chunk, bool secondEncoder);
 Job jobOf(const std::string& modelDir, const GenerationParams& params, int width, int height, int steps,
           const prompt_chunks::Plan& prompt, const prompt_chunks::Plan& negative, bool secondEncoder);
 
+// The second pass of a run as the engine reads it. `latent`: the latent itself
+// is enlarged, else the image it decodes to. The enlargement is the ONNX
+// path's (resizeToCover in SdHires.cpp): one factor for both sides that covers
+// the pass, what is over cut half on each side (imagesize::coverOf), counted
+// in what is enlarged, latent cells or pixels. `steps` and `startStep`: the
+// pass's own (GenerationParams::hiresEffectiveSteps, hiresStartStep).
+JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int steps, int startStep);
+
 // The noise an image of this seed starts from: N(0,1), 4 planes of
 // (height / 8) x (width / 8), in the order and with the values the ONNX path
 // draws for the same seed (sd::NoiseRng seeded with it, nothing drawn before).
 // Then, for a sampler that adds noise at each step (Euler a, LCM), what it
 // adds at each step but the last, from the same stream in the order of the
 // steps, as the ONNX loop draws it: noiseLatents() latents in all.
-// For an Edit `seed` is sd::editNoiseSeed's and `steps` the steps it runs.
+// For an Edit `seed` is sd::editNoiseSeed's and `steps` the steps it runs; for
+// the second pass, sd::hiresNoiseSeed's, the pass's size and the steps it runs.
 std::vector<float> noiseOf(std::int64_t seed, int width, int height, Sampler sampler, int steps);
 int                noiseLatents(Sampler sampler, int steps);
 

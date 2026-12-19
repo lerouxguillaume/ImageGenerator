@@ -67,7 +67,7 @@ engine::Job job(int steps = 3, std::vector<std::int64_t> seeds = {1}) {
     j.prompt           = {chunk({320, 1125})};
     j.negative         = {chunk({})};
     for (const std::int64_t seed : seeds)
-        j.images.push_back({seed, "/run/" + std::to_string(seed) + ".noise", "/run/" + std::to_string(seed) + ".rgb"});
+        j.images.push_back({seed, "/run/" + std::to_string(seed) + ".noise", "/run/" + std::to_string(seed) + ".rgb", {}});
     return j;
 }
 
@@ -106,6 +106,8 @@ void testEngineMessages(const fs::path& tmp) {
     CHECK(sent["loras"].is_array() && sent["loras"].empty());   // always sent: none is the plain model
     // Always sent too: 0 is a run from noise alone, which has no source.
     CHECK(sent["start_step"] == 0 && !sent.contains("source"));
+    // One pass: no hires, and no noise for one.
+    CHECK(!sent.contains("hires") && !sent["images"][0].contains("hires_noise"));
     CHECK(sent.size() == 18);   // nothing the engine would refuse as unknown
 
     // The LoRAs of the run, in its order, each with its strength.
@@ -239,7 +241,13 @@ void testEngineJob(const fs::path& tmp) {
     { GenerationParams p; p.initImagePath = "a.png"; p.maskPath = "m.png"; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.maskGrey = {255}; CHECK(refused(p, "Redrawing")); }
     { GenerationParams p; p.initImagePath = "a.png"; p.extend.left = 64; CHECK(refused(p, "Extending")); }
-    { GenerationParams p; p.hires.enabled = true; CHECK(refused(p, "hires")); }
+    // A second pass at a larger size is the engine's, the latent enlarged or
+    // the image; with an upscaler it is not built.
+    { GenerationParams p; p.hires.enabled = true; CHECK(whyNotYet(p).empty()); }
+    { GenerationParams p; p.hires.enabled = true; p.hires.mode = UpscaleMode::Latent; CHECK(whyNotYet(p).empty()); }
+    { GenerationParams p; p.hires.enabled = true; p.hires.mode = UpscaleMode::Upscaler; CHECK(refused(p, "upscaler")); }
+    // An upscaler chosen for a pass that is not asked refuses nothing.
+    { GenerationParams p; p.hires.mode = UpscaleMode::Upscaler; CHECK(whyNotYet(p).empty()); }
     { GenerationParams p; p.control.modelDir = "/c"; CHECK(refused(p, "ControlNet")); }
     { GenerationParams p; p.regions.push_back({0.0f, 0.0f, 0.5f, 1.0f, "a cat"}); CHECK(refused(p, "Regions")); }
     // Every sampler with each schedule is made.
@@ -324,15 +332,27 @@ void testEngineJob(const fs::path& tmp) {
         CHECK(fused.loras.size() == 2 && fs::path(fused.loras[1].path).is_absolute()
               && fs::path(fused.loras[1].path).filename() == "b.safetensors");
     }
+    // The second pass: the same shape is the plain resize, in pixels or in
+    // latent cells; another shape (each side of a pass is a multiple of 64) is
+    // covered, what is over cut half on each side, as the ONNX path resizes.
+    {
+        const JobHires pixel = hiresOf(false, {512, 768}, {768, 1152}, 20, 10);
+        CHECK(pixel == (JobHires{"pixel", 768, 1152, 768, 1152, 0, 0, 20, 10}));
+        const JobHires latent = hiresOf(true, {512, 768}, {768, 1152}, 20, 10);
+        CHECK(latent == (JobHires{"latent", 768, 1152, 96, 144, 0, 0, 20, 10}));
+        CHECK(hiresOf(false, {768, 512}, {896, 640}, 30, 15) == (JobHires{"pixel", 896, 640, 960, 640, 32, 0, 30, 15}));
+        CHECK(hiresOf(true, {768, 512}, {896, 640}, 30, 15) == (JobHires{"latent", 896, 640, 120, 80, 4, 0, 30, 15}));
+    }
     p.negativeGuidanceScale = 2.0f;
     CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).negativeGuidance == 2.0f);
     CHECK(jobOf("/m", p, 512, 512, 20, two, neg, false).prompt[0].ids2.empty());
     // The engine's own reader takes it (with its images).
     if (havePython()) {
         Job sent = made;
-        sent.images.push_back({4, "/run/1.noise", "/run/1.rgb"});
+        sent.images.push_back({4, "/run/1.noise", "/run/1.rgb", "/run/1.hires.noise"});
         sent.source    = "/run/source.rgb";
         sent.startStep = 10;
+        sent.hires     = hiresOf(true, {832, 1216}, {1280, 1856}, 25, 12);
         const fs::path lines = tmp / "job.txt";
         { std::ofstream f(lines); f << jobLine(1, sent) << "\n"; }
         const std::string code =
@@ -340,11 +360,13 @@ void testEngineJob(const fs::path& tmp) {
             "sys.path.insert(0, sys.argv[1])\n"
             "from engine import messages\n"
             "r = messages.parse_request(open(sys.argv[2], encoding='utf-8').readline())\n"
-            "print(type(r).__name__, r.width, r.height, r.steps, len(r.prompt), len(r.images), r.source, r.start_step)\n";
+            "print(type(r).__name__, r.width, r.height, r.steps, len(r.prompt), len(r.images), r.source, r.start_step,\n"
+            "      r.hires.mode, r.hires.width, r.hires.height, r.hires.resize_width, r.hires.resize_height,\n"
+            "      r.hires.left, r.hires.top, r.hires.steps, r.hires.start_step, r.images[0].hires_noise)\n";
         std::vector<std::string> out;
         CHECK(runToCompletion({kPython, "-c", code, kRoot.string(), lines.string()},
                               [&](const std::string& l) { out.push_back(l); }) == 0);
-        CHECK(out == std::vector<std::string>{"Job 832 1216 25 2 1 /run/source.rgb 10"});
+        CHECK(out == std::vector<std::string>{"Job 832 1216 25 2 1 /run/source.rgb 10 latent 1280 1856 160 234 0 1 25 12 /run/1.hires.noise"});
         if (out.size() != 1) for (const std::string& l : out) std::cerr << "  " << l << "\n";
     }
 

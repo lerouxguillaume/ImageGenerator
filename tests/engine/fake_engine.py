@@ -10,8 +10,10 @@ Scenarios:
                        pixels it writes when the output's folder can be written
                        in (all 128; with a "source", an Edit, that file's own
                        bytes, after an "encoding_image" stage, and only the
-                       steps from "start_step" are run); an image of seed 666,
-                       or below 0, is skipped
+                       steps from "start_step" are run; with a "hires", its
+                       steps follow each image's after a "hires_denoising"
+                       stage and the image has its size); an image of seed
+                       666, or below 0, is skipped
     short_image        as normal, the pixels' file too short
     version            ready with a protocol version nobody speaks
     fatal              the packages refused: fatal "environment", exit 3
@@ -77,7 +79,7 @@ def main() -> int:
         time.sleep(600)
         return 0
 
-    send({"type": "ready", "protocol": 99 if scenario == "version" else 3,
+    send({"type": "ready", "protocol": 99 if scenario == "version" else 4,
           "versions": {"python": "3.12.3", "torch": "2.15.0+fake"},
           "device": {"kind": "cpu", "name": "the processor", "memory_mb": 0, "runtime": ""}})
 
@@ -136,12 +138,19 @@ def main() -> int:
                 with open(request["source"], "rb") as f:
                     source = f.read()
             steps = request["steps"] - request["start_step"]
+            hires = request.get("hires")
+            first = steps
+            if hires:
+                steps += hires["steps"] - hires["start_step"]
+            width, height = (hires["width"], hires["height"]) if hires else (request["width"], request["height"])
             for index, image in enumerate(request["images"], start=1):
                 send({"type": "stage", "id": id, "stage": "denoising"})
                 for step in range(1, steps + 1):
                     if id in cancelled:
                         stopped = True
                         break
+                    if hires and step == first + 1:
+                        send({"type": "stage", "id": id, "stage": "hires_denoising"})
                     send({"type": "step", "id": id, "image": index, "step": step, "steps": steps})
                     if scenario == "crash_on_job":
                         sys.stderr.flush()
@@ -159,12 +168,12 @@ def main() -> int:
                     continue
                 send({"type": "stage", "id": id, "stage": "decoding_image"})
                 if os.access(os.path.dirname(image["output"]), os.W_OK):
-                    size = request["width"] * request["height"] * 3
+                    size = width * height * 3
                     with open(image["output"], "wb") as f:
                         f.write(source if source is not None
                                 else bytes([128]) * (size - 5 if scenario == "short_image" else size))
                 send({"type": "image", "id": id, "image": index, "path": image["output"],
-                      "width": request["width"], "height": request["height"]})
+                      "width": width, "height": height})
                 made += 1
             if stopped:
                 send({"type": "done", "id": id, "stopped": True})

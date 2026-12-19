@@ -13,7 +13,8 @@ namespace {
 
 std::string notYet(const std::string& what) {
     return what + " not built yet for a model of this version's import: the new image engine makes an image "
-                  "from a prompt, or from an image as a whole, with LoRAs only, for now.";
+                  "from a prompt, with a second pass at a larger size or not, or from an image as a whole, with "
+                  "LoRAs, for now.";
 }
 
 } // namespace
@@ -21,7 +22,9 @@ std::string notYet(const std::string& what) {
 std::string whyNotYet(const GenerationParams& params) {
     if (params.extend.any()) return notYet("Extending an image is");
     if (!params.maskPath.empty() || !params.maskGrey.empty()) return notYet("Redrawing a part of an image is");
-    if (params.hires.enabled) return notYet("The hires pass (\"Sharpen during the run\") is");
+    // The mode as asked: one a model cannot run is settled by the run's plan.
+    if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler)
+        return notYet("The hires pass with an upscaler is");
     if (params.control.enabled()) return notYet("A ControlNet is");
     if (!params.regions.empty()) return notYet("Regions are");
     if (!params.debug.latentPath.empty() || !params.debug.condPath.empty())
@@ -63,6 +66,22 @@ Job jobOf(const std::string& modelDir, const GenerationParams& params, int width
     for (const LoraEntry& lora : params.loras) job.loras.push_back({platform::appPath(lora.path), lora.scale});
     job.startStep = params.baseStartStep();
     return job;
+}
+
+JobHires hiresOf(bool latent, imagesize::Size base, imagesize::Size pass, int steps, int startStep) {
+    const int              unit  = latent ? 8 : 1;
+    const imagesize::Cover cover = imagesize::coverOf({base.w / unit, base.h / unit}, {pass.w / unit, pass.h / unit});
+    JobHires hires;
+    hires.mode         = std::string(latent ? kHiresLatent : kHiresPixel);
+    hires.width        = pass.w;
+    hires.height       = pass.h;
+    hires.resizeWidth  = cover.scaled.w;
+    hires.resizeHeight = cover.scaled.h;
+    hires.left         = cover.left;
+    hires.top          = cover.top;
+    hires.steps        = steps;
+    hires.startStep    = startStep;
+    return hires;
 }
 
 int noiseLatents(Sampler sampler, int steps) {

@@ -17,7 +17,7 @@ namespace engine {
 
 // The version of engine/protocol.md this app speaks (PROTOCOL_VERSION in
 // engine/__init__.py is the same number). An engine of another one is refused.
-inline constexpr int kProtocolVersion = 3;
+inline constexpr int kProtocolVersion = 4;
 
 // ── What the app sends ───────────────────────────────────────────────────────
 
@@ -34,7 +34,28 @@ struct JobImage {
     std::int64_t seed = 0;     // for the engine's log only: the noise is in the file
     std::string  noise;        // N(0,1), float32, 4 x height/8 x width/8 values
     std::string  output;       // where the engine writes 8-bit RGB, height x width x 3
+    std::string  hiresNoise;   // the noise of the second pass, at its size; empty: a job without one
 };
+
+// A second pass at a larger size: what the first pass made is enlarged, then
+// run again down a part of the pass's own noise levels.
+struct JobHires {
+    std::string mode;          // kHiresLatent (the latent is enlarged) | kHiresPixel (the image it decodes to)
+    int         width  = 0;    // of the pass and of the image written, in pixels
+    int         height = 0;
+    // The enlargement, in what is enlarged (latent cells, or pixels): resized
+    // to resizeWidth x resizeHeight, of which the pass keeps its own size from
+    // (left, top).
+    int resizeWidth  = 0;
+    int resizeHeight = 0;
+    int left = 0;
+    int top  = 0;
+    int steps     = 0;         // the noise levels of the pass
+    int startStep = 0;         // where it starts down them
+    bool operator==(const JobHires&) const = default;
+};
+inline constexpr std::string_view kHiresLatent = "latent";
+inline constexpr std::string_view kHiresPixel  = "pixel";
 
 // A LoRA of the run: its file, whole path, and how strongly it is applied.
 struct JobLora {
@@ -64,6 +85,7 @@ struct Job {
     // noise alone. Never a source with a start at 0, which reads nothing of it.
     std::string source;
     int         startStep = 0;
+    std::optional<JobHires> hires;         // none: one pass; with it, each image has its hiresNoise
 };
 
 // One line each, without its end of line. ASCII only. They throw
@@ -105,6 +127,7 @@ inline constexpr std::string_view kStageApplyingLoras = "applying_loras";   // o
 inline constexpr std::string_view kStageEncodingText = "encoding_text";
 inline constexpr std::string_view kStageEncodingImage = "encoding_image";   // an Edit's source
 inline constexpr std::string_view kStageDenoising    = "denoising";
+inline constexpr std::string_view kStageHiresDenoising = "hires_denoising";   // the second pass, its enlargement first
 inline constexpr std::string_view kStageDecoding     = "decoding_image";
 
 struct Step {

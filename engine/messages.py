@@ -30,6 +30,7 @@ STAGE_APPLYING_LORAS = "applying_loras"
 STAGE_ENCODING_TEXT = "encoding_text"
 STAGE_ENCODING_IMAGE = "encoding_image"
 STAGE_DENOISING = "denoising"
+STAGE_HIRES_DENOISING = "hires_denoising"
 STAGE_DECODING = "decoding_image"
 
 
@@ -57,6 +58,31 @@ class ImageSpec:
     seed: int      # for the log only: the noise is in the file
     noise: str     # the starting noise, N(0,1): float32, 4 x height/8 x width/8
     output: str    # where the image is written: 8-bit RGB, height x width x 3
+    # The noise of the second pass, at its size; None for a job without one.
+    hires_noise: str | None = None
+
+
+HIRES_LATENT = "latent"
+HIRES_PIXEL = "pixel"
+HIRES_MODES = (HIRES_LATENT, HIRES_PIXEL)
+
+
+@dataclass(frozen=True)
+class Hires:
+    """A second pass at a larger size (protocol.md, "hires"): what the first
+    pass made is enlarged, then run again down a part of the noise levels."""
+    mode: str            # HIRES_LATENT: the latent is enlarged; HIRES_PIXEL: the image it decodes to
+    width: int           # of the pass and of the image written, in pixels
+    height: int
+    # The enlargement, in what is enlarged (latent cells, or pixels): resized
+    # to resize_width x resize_height, of which the pass keeps its own size
+    # from (left, top).
+    resize_width: int
+    resize_height: int
+    left: int
+    top: int
+    steps: int           # the noise levels of the pass
+    start_step: int      # where it starts down them
 
 
 @dataclass(frozen=True)
@@ -105,6 +131,7 @@ class Job:
     # None and 0: from noise alone.
     source: str | None = None
     start_step: int = 0
+    hires: Hires | None = None
 
 
 Request = Load | Release | Cancel | Job
@@ -188,6 +215,39 @@ def _chunks(fields: _Fields, name: str) -> tuple[Chunk, ...]:
     return tuple(chunks)
 
 
+def _hires(data: Any, base_width: int, base_height: int, id: int) -> Hires:
+    fields = _Fields(data, "the hires pass of the job", id)
+    mode = fields.text("mode")
+    if mode not in HIRES_MODES:
+        raise BadMessage(f"job: this engine does not know the hires mode \"{mode}\"", id)
+    width = fields.integer("width", 8, MAX_SIDE)
+    height = fields.integer("height", 8, MAX_SIDE)
+    if width % 8 or height % 8:
+        raise BadMessage(f"job: the hires pass's {width} x {height} is not a size in eighths", id)
+    resize_width = fields.integer("resize_width", 1, 2 * MAX_SIDE)
+    resize_height = fields.integer("resize_height", 1, 2 * MAX_SIDE)
+    left = fields.integer("left", 0, 2 * MAX_SIDE)
+    top = fields.integer("top", 0, 2 * MAX_SIDE)
+    steps = fields.integer("steps", 1, MAX_STEPS)
+    start_step = fields.integer("start_step", 0, MAX_STEPS)
+    fields.done()
+    if start_step >= steps:
+        raise BadMessage(f"job: the hires pass's \"start_step\" is {start_step}, which leaves no step of "
+                         f"{steps} to run", id)
+    # What the pass keeps of the enlargement is inside it, and an enlargement
+    # is never smaller than what it is made from.
+    unit = 8 if mode == HIRES_LATENT else 1
+    kept_w, kept_h = width // unit, height // unit
+    if left + kept_w > resize_width or top + kept_h > resize_height:
+        raise BadMessage(f"job: the hires pass keeps {kept_w} x {kept_h} from ({left}, {top}), outside its "
+                         f"enlargement of {resize_width} x {resize_height}", id)
+    if resize_width < base_width // unit or resize_height < base_height // unit:
+        raise BadMessage(f"job: the hires pass's {resize_width} x {resize_height} is smaller than the first "
+                         f"pass's {base_width // unit} x {base_height // unit}", id)
+    return Hires(mode=mode, width=width, height=height, resize_width=resize_width, resize_height=resize_height,
+                 left=left, top=top, steps=steps, start_step=start_step)
+
+
 def _job(fields: _Fields, id: int) -> Job:
     model_dir = fields.text("model_dir")
     width = fields.integer("width", 8, MAX_SIDE)
@@ -215,8 +275,14 @@ def _job(fields: _Fields, id: int) -> Job:
     for item in fields.items("images", 1, MAX_IMAGES):
         image = _Fields(item, "an image of the job", id)
         images.append(ImageSpec(seed=image.integer("seed", -(2**63), 2**63 - 1),
-                                noise=image.text("noise"), output=image.text("output")))
+                                noise=image.text("noise"), output=image.text("output"),
+                                hires_noise=image.text("hires_noise") if image.has("hires_noise") else None))
         image.done()
+    hires = _hires(fields._take("hires"), width, height, id) if fields.has("hires") else None
+    for spec in images:
+        if (spec.hires_noise is None) != (hires is None):
+            raise BadMessage("job: an image has no \"hires_noise\" for the job's hires pass" if hires
+                             else "job: an image has a \"hires_noise\" and the job no hires pass", id)
     start_step = fields.integer("start_step", 0, MAX_STEPS)
     source = fields.text("source") if fields.has("source") else None
     if start_step >= steps:
@@ -232,7 +298,7 @@ def _job(fields: _Fields, id: int) -> Job:
                schedule=schedule, guidance=guidance, negative_guidance=negative_guidance,
                cfg_rescale=cfg_rescale, crop_top=crop_top, crop_left=crop_left, prompt=prompt,
                negative=negative, loras=tuple(loras), images=tuple(images), source=source,
-               start_step=start_step)
+               start_step=start_step, hires=hires)
 
 
 def parse_request(line: str) -> Request:

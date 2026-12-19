@@ -88,17 +88,41 @@ def write_source(path: str, width: int, height: int, seed: int) -> str:
     return path
 
 
+def hires(mode: str, width: int, height: int, base=(64, 64), steps: int = 4, start_step: int = 2) -> dict:
+    """The second pass of a job, as the app plans it: the first pass's result
+    resized by one factor to cover width x height, what is over cut half on
+    each side. In latent cells for the latent mode, in pixels for the other."""
+    unit = 8 if mode == "latent" else 1
+    from_w, from_h, to_w, to_h = base[0] // unit, base[1] // unit, width // unit, height // unit
+    resize_w, resize_h = to_w, to_h
+    if to_w * from_h >= to_h * from_w:
+        resize_h = -(-from_h * to_w // from_w)
+    else:
+        resize_w = -(-from_w * to_h // from_h)
+    return {"mode": mode, "width": width, "height": height, "resize_width": resize_w, "resize_height": resize_h,
+            "left": (resize_w - to_w) // 2, "top": (resize_h - to_h) // 2, "steps": steps, "start_step": start_step}
+
+
 def job(id: int, model_dir: str, folder: str, *, family: str = "sd15", width: int = 64, height: int = 64,
-        steps: int = 3, seeds=(1,), name: str = "out", step_seed: int = 0, **changes) -> dict:
+        steps: int = 3, seeds=(1,), name: str = "out", step_seed: int = 0, hires_seed: int = 0,
+        **changes) -> dict:
     """A job with its noise files written in `folder`: with the noise of the
     steps it runs for a sampler that adds some. From a prompt alone unless
-    `changes` gives a "source" and a "start_step"."""
+    `changes` gives a "source" and a "start_step"; with a "hires" (hires()),
+    the noise of the second pass too, which `hires_seed` alone changes."""
     xl = family == "sdxl"
-    blocks = steps - changes.get("start_step", 0) if changes.get("sampler") in ("euler_a", "lcm") else 1
+    noisy = changes.get("sampler") in ("euler_a", "lcm")
+    blocks = steps - changes.get("start_step", 0) if noisy else 1
     images = [{"seed": seed,
                "noise": write_noise(os.path.join(folder, f"{name}_{id}_{seed}.noise"), width, height, seed,
                                     blocks, step_seed),
                "output": os.path.join(folder, f"{name}_{id}_{seed}.rgb")} for seed in seeds]
+    second = changes.get("hires")
+    if second:
+        for image in images:
+            image["hires_noise"] = write_noise(
+                os.path.join(folder, f"{name}_{id}_{image['seed']}.hires.noise"), second["width"], second["height"],
+                image["seed"] + 1000 + hires_seed, second["steps"] - second["start_step"] if noisy else 1, step_seed)
     message = {"type": "job", "id": id, "model_dir": model_dir, "width": width, "height": height,
                "steps": steps, "sampler": "dpmpp_2m", "schedule": "karras", "guidance": 7.0,
                "negative_guidance": 7.0, "cfg_rescale": 0.0, "crop_top": 0, "crop_left": 0,

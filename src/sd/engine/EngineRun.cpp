@@ -5,6 +5,8 @@
 #include "../ort/SdRunSources.hpp"
 #include "../ort/SdTiming.hpp"
 #include "../core/SdNoise.hpp"
+#include "../ort/SdHires.hpp"
+#include "../../sampling/SdScheduler.hpp"
 #include "../../engine/EngineJob.hpp"
 #include "../../engine/EngineStatus.hpp"
 #include "../../failure/Failure.hpp"
@@ -108,6 +110,7 @@ std::optional<GenerationStage> stageOf(const std::string& stage) {
     if (stage == engine::kStageEncodingText) return GenerationStage::EncodingText;
     if (stage == engine::kStageEncodingImage) return GenerationStage::EncodingImage;
     if (stage == engine::kStageDenoising) return GenerationStage::Denoising;
+    if (stage == engine::kStageHiresDenoising) return GenerationStage::HiresDenoising;
     if (stage == engine::kStageDecoding) return GenerationStage::DecodingImage;
     return std::nullopt;   // one this app does not know: the bar stays where it is
 }
@@ -163,6 +166,13 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
     applyRequestedSize(cfg, params, sources.init, false);
     const int steps  = std::max(params.numSteps, 1);
     const int images = std::max(params.numImages, 1);
+    // The second pass, planned as the ONNX path plans it (its size, why it is
+    // not run when it was asked). Its noise levels are the engine's to build.
+    const HiresPlan hires = planHires(params, cfg, cfg.vaeEncoderAvailable, /*inpaintOn=*/false,
+                                      buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end));
+    // The size of the image that comes back.
+    const int outW = hires.on ? hires.latentW * 8 : cfg.image_w;
+    const int outH = hires.on ? hires.latentH * 8 : cfg.image_h;
     Logger::info("Steps: " + std::to_string(steps) + "  guidance: " + std::to_string(params.guidanceScale)
                  + "  images: " + std::to_string(images) + "  latent: " + std::to_string(cfg.image_w / 8) + "x"
                  + std::to_string(cfg.image_h / 8));
@@ -214,6 +224,11 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
             job.source = source.string();
         }
     }
+    if (hires.on)
+        job.hires = engine::hiresOf(std::string_view(hiresModeName(params.hires.mode, cfg.vaeEncoderAvailable))
+                                        == engine::kHiresLatent,
+                                    {cfg.image_w, cfg.image_h}, {outW, outH}, hires.schedule.steps,
+                                    hires.schedule.startStep);
     for (int i = 0; i < images; ++i) {
         const std::int64_t seed = params.seed >= 0 ? params.seed + i : randomSeed();
         seeds.push_back(seed);
@@ -221,7 +236,14 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
         const fs::path noise = folder.dir() / (std::to_string(i + 1) + ".noise");
         writeNoise(noise, engine::noiseOf(edit ? editNoiseSeed(seed, sourceMark) : seed, cfg.image_w, cfg.image_h,
                                           params.sampler, steps - job.startStep));
-        job.images.push_back({seed, noise.string(), (folder.dir() / (std::to_string(i + 1) + ".rgb")).string()});
+        job.images.push_back({seed, noise.string(), (folder.dir() / (std::to_string(i + 1) + ".rgb")).string(), {}});
+        if (hires.on) {
+            // Its own stream of the image's seed, as the ONNX path's second pass.
+            const fs::path second = folder.dir() / (std::to_string(i + 1) + ".hires.noise");
+            writeNoise(second, engine::noiseOf(hiresNoiseSeed(seed), outW, outH, params.sampler,
+                                               hires.schedule.steps - hires.schedule.startStep));
+            job.images.back().hiresNoise = second.string();
+        }
         Logger::info("Image " + std::to_string(i + 1) + "/" + std::to_string(images) + ": seed " + std::to_string(seed));
     }
 
@@ -251,15 +273,16 @@ bool runThroughEngine(EngineSide& side, const RunRequest& request, const RunHook
         if (ownFailure || !validImage(written.image)) return;
         const std::size_t i = static_cast<std::size_t>(written.image - 1);
         try {
-            const cv::Mat img = readPixels(fs::path(job.images[i].output), cfg.image_w, cfg.image_h);
+            const cv::Mat img = readPixels(fs::path(job.images[i].output), outW, outH);
             const auto record = buildRecord(params, cfg, request.prompt, request.negativePrompt, seeds[i], steps,
-                                            HiresPlan{}, cfg.vaeEncoderAvailable, edit, false, params.control.image,
+                                            hires, cfg.vaeEncoderAvailable, edit, false, params.control.image,
                                             outpaint::Sides{}, {}, 0.0f);
             saveImage(img, outPaths[i], record ? &*record : nullptr, hooks.notes);
             saved.push_back(outPaths[i]);
             std::error_code ec;
             fs::remove(job.images[i].output, ec);
             fs::remove(job.images[i].noise, ec);
+            if (!job.images[i].hiresNoise.empty()) fs::remove(job.images[i].hiresNoise, ec);
         } catch (...) {
             ownFailure = std::current_exception();
             stop.request_stop();

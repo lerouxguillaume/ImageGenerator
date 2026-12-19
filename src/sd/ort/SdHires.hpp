@@ -24,15 +24,22 @@ struct HiresPlan {
 // Decides whether the hires pass runs and at what size. It does not when the
 // model is not hires-capable or the run is an inpainting run (both logged).
 // Throws std::runtime_error for the Upscaler mode without an upscaler.
+// `vaeEncoder`: the model has one (the loaded model's ctx.hasVaeEncoder(); the
+// engine's models all do). No loaded model is read: the engine's run plans
+// with it too.
 HiresPlan planHires(const GenerationParams&   params,
                     const ModelConfig&        cfg,
-                    const GenerationContext&  ctx,
+                    bool                      vaeEncoder,
                     bool                      inpaintOn,
                     const std::vector<float>& alphas_cumprod);
 
 // The hires mode as run, and as written in the generation data. Pixel and
 // Upscaler both need the VAE encoder; without it the latent route runs.
 const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable);
+
+// The seed of the noise of an image's hires pass: its own stream, apart from
+// the first pass's and the batch's, so turning hires on never shifts either.
+inline int64_t hiresNoiseSeed(int64_t imageSeed) { return imageSeed + 0x9E3779B9; }   // golden ratio bits
 
 // Grows `base` to the hires size (by the plan's mode) and denoises it again.
 // Its noise comes from its own stream: `noise`, the run's source, is seeded

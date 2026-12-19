@@ -189,6 +189,60 @@ def test_an_sdxl_edit(engine, ids, toy_sdxl, toy_sd15, tmp_path):
     assert harness.kinds(engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})) == ["stage", "done"]
 
 
+def test_a_second_pass_at_a_larger_size(engine, ids, toy_sd15, tmp_path):
+    def made(**changes) -> bytes:
+        job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7,), **changes)
+        answer = engine.request(job)
+        assert answer[-1].get("images") == 1, answer
+        return pixels(job["images"][0]["output"])
+
+    job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(7, 8), steps=3, hires=toy.hires("latent", 96, 128))
+    answer = engine.request(job)
+    assert [m["stage"] for m in answer if m["type"] == "stage"] == [
+        "encoding_text", "denoising", "hires_denoising", "decoding_image",
+        "denoising", "hires_denoising", "decoding_image"]
+    # The steps of the two passes are counted together.
+    assert [(m["image"], m["step"], m["steps"]) for m in answer if m["type"] == "step"][:5] == [
+        (1, 1, 5), (1, 2, 5), (1, 3, 5), (1, 4, 5), (1, 5, 5)]
+    # The image is the second pass's.
+    image = next(m for m in answer if m["type"] == "image")
+    assert (image["width"], image["height"]) == (96, 128) and size(image["path"]) == 96 * 128 * 3
+    assert answer[-1]["images"] == 2
+
+    plain = made()
+    by_mode = {mode: made(hires=toy.hires(mode, 96, 96)) for mode in ("latent", "pixel")}
+    assert len(by_mode["latent"]) == 96 * 96 * 3 and by_mode["latent"] != by_mode["pixel"]
+    for mode, first in by_mode.items():
+        assert made(hires=toy.hires(mode, 96, 96)) == first                    # nothing is drawn by the engine
+        assert made(hires=toy.hires(mode, 96, 96), hires_seed=1) != first      # the pass's noise is the app's
+        assert made(hires=toy.hires(mode, 96, 96, start_step=3)) != first      # and where it starts
+        assert made(hires=toy.hires(mode, 96, 96, steps=6, start_step=3)) != first
+        # A pass of another shape than the first: covered, what is over cut.
+        assert len(made(hires=toy.hires(mode, 128, 96))) == 128 * 96 * 3
+        # A sampler that adds noise takes it for the steps of each pass.
+        noisy = made(sampler="euler_a", hires=toy.hires(mode, 96, 96))
+        assert made(sampler="euler_a", hires=toy.hires(mode, 96, 96)) == noisy
+        assert made(sampler="euler_a", hires=toy.hires(mode, 96, 96), step_seed=1) != noisy
+    # The first pass is the one of the run without the second: turning it on
+    # moves nothing of it (the same noise file, the same steps).
+    assert made() == plain
+
+    # The noise of the pass has the pass's size.
+    job = toy.job(ids(), toy_sd15, str(tmp_path), hires=toy.hires("latent", 96, 96))
+    toy.write_noise(job["images"][0]["hires_noise"], 64, 64, 1)
+    failed = engine.request(job)[-1]
+    assert failed["kind"] == "bad_input" and "256 values, not the 576 of a 96 x 96 image" in failed["message"]
+
+
+def test_an_sdxl_second_pass(engine, ids, toy_sdxl, toy_sd15, tmp_path):
+    for mode in ("latent", "pixel"):
+        job = toy.job(ids(), toy_sdxl, str(tmp_path), family="sdxl", hires=toy.hires(mode, 96, 96))
+        answer = engine.request(job)
+        assert answer[-1].get("images") == 1, answer
+        assert size(job["images"][0]["output"]) == 96 * 96 * 3
+    assert harness.kinds(engine.request({"type": "load", "id": ids(), "model_dir": toy_sd15})) == ["stage", "done"]
+
+
 def test_guidance_one_does_not_run_the_negative_prompt(engine, ids, toy_sd15, tmp_path):
     def made(negative) -> bytes:
         job = toy.job(ids(), toy_sd15, str(tmp_path), seeds=(3,), guidance=1.0, negative_guidance=1.0,
@@ -242,9 +296,9 @@ def test_what_is_not_built_is_refused_before_the_load(engine, ids, toy_sdxl, tmp
 
 def test_a_request_that_cannot_be_read(engine, ids, toy_sd15, tmp_path):
     id = ids()
-    unknown = engine.request(toy.job(id, toy_sd15, str(tmp_path), hires={"scale": 2}))
+    unknown = engine.request(toy.job(id, toy_sd15, str(tmp_path), control={"strength": 1}))
     assert unknown == [{"type": "failed", "id": id, "kind": "bad_input",
-                        "message": "job: this engine does not know \"hires\""}]
+                        "message": "job: this engine does not know \"control\""}]
     not_json = engine.request("this is not JSON")
     assert not_json[0]["id"] is None and not_json[0]["kind"] == "bad_input"
     # And the engine goes on.

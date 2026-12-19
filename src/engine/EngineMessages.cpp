@@ -128,8 +128,10 @@ std::string cancelLine(std::int64_t id) { return lineOf({{"type", "cancel"}, {"i
 
 std::string jobLine(std::int64_t id, const Job& job) {
     json images = json::array();
-    for (const JobImage& image : job.images)
+    for (const JobImage& image : job.images) {
         images.push_back({{"seed", image.seed}, {"noise", image.noise}, {"output", image.output}});
+        if (job.hires) images.back()["hires_noise"] = image.hiresNoise;
+    }
     json loras = json::array();
     for (const JobLora& lora : job.loras) loras.push_back({{"path", lora.path}, {"strength", lora.strength}});
     json line = {{"type", "job"},
@@ -151,6 +153,14 @@ std::string jobLine(std::int64_t id, const Job& job) {
                    {"images", std::move(images)},
                    {"start_step", job.startStep}};
     if (!job.source.empty()) line["source"] = job.source;
+    if (job.hires) {
+        const JobHires& h = *job.hires;
+        line["hires"] = {{"mode", h.mode},          {"width", h.width},
+                         {"height", h.height},      {"resize_width", h.resizeWidth},
+                         {"resize_height", h.resizeHeight}, {"left", h.left},
+                         {"top", h.top},            {"steps", h.steps},
+                         {"start_step", h.startStep}};
+    }
     return lineOf(line);
 }
 

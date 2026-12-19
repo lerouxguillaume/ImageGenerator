@@ -18,24 +18,35 @@ def to_bytes(image: torch.Tensor) -> np.ndarray:
     return levels.to(torch.uint8).permute(1, 2, 0).contiguous().cpu().numpy()
 
 
-def decode(model: Model, latent: torch.Tensor) -> np.ndarray:
-    """`latent` in the sampler's scale, (1, 4, h, w); the image is 8 times its size."""
+def decode_image(model: Model, latent: torch.Tensor) -> torch.Tensor:
+    """`latent` in the sampler's scale, (1, 4, h, w); the image is 8 times its
+    size, (1, 3, 8h, 8w), about -1..1."""
     scaled = (latent / model.info.vae_scaling_factor).to(model.vae.dtype)
     image = model.vae.decode(scaled, return_dict=False)[0]
     if not torch.isfinite(image).all():
         raise NonFinite("vae", "The VAE gave values that are not numbers: this model's VAE "
                                "does not hold in half precision.")
-    return to_bytes(image)
+    return image
 
 
-def encode(model: Model, pixels: torch.Tensor) -> torch.Tensor:
-    """`pixels`: 8-bit RGB, (h, w, 3). Its latent in the sampler's scale,
+def decode(model: Model, latent: torch.Tensor) -> np.ndarray:
+    """The pixels of `latent`, 8-bit RGB."""
+    return to_bytes(decode_image(model, latent))
+
+
+def from_bytes(pixels: torch.Tensor) -> torch.Tensor:
+    """8-bit RGB, (h, w, 3), as an image the VAE reads: (1, 3, h, w), -1..1,
+    fp32 (the app's encodeImage())."""
+    return pixels.permute(2, 0, 1).unsqueeze(0).float() / 127.5 - 1.0
+
+
+def encode(model: Model, image: torch.Tensor, what: str) -> torch.Tensor:
+    """`image`: (1, 3, h, w), -1..1. Its latent in the sampler's scale,
     (1, 4, h / 8, w / 8), fp32: the middle of what the VAE reads in it, with
-    nothing drawn, so the same image is the same latent (the app's
-    encodeImage())."""
-    image = (pixels.permute(2, 0, 1).unsqueeze(0).float() / 127.5 - 1.0).to(model.vae.dtype)
-    latent = model.vae.encode(image, return_dict=False)[0].mean.float()
+    nothing drawn, so the same image is the same latent. `what` names the
+    image in the sentence of a failure."""
+    latent = model.vae.encode(image.to(model.vae.dtype), return_dict=False)[0].mean.float()
     if not torch.isfinite(latent).all():
-        raise NonFinite("vae", "The VAE gave values that are not numbers when reading the source image: "
+        raise NonFinite("vae", f"The VAE gave values that are not numbers when reading {what}: "
                                "this model's VAE does not hold in half precision.")
     return latent * model.info.vae_scaling_factor

@@ -851,16 +851,17 @@ files) is not in Create's list: the Models screen shows it, faint, as "Imported 
 earlier version". Importing its `.safetensors` file again replaces it under the same
 name; until then nothing of it is removed. `list` names it under `notListed`.
 
-**For now an imported model makes an image from a prompt, or from an image as a whole,
-with LoRAs only**: this version
+**For now an imported model makes an image from a prompt, with a second pass at a
+larger size or not, or from an image as a whole, with LoRAs**: this version
 imports models for the new image engine, which is being built. Generate works with the
 size, the steps, the guidance, the seed, several images and their sheet, with every
 sampler and schedule, and with LoRAs, several at once, each at its strength. An Edit of
 an image as a whole works too (**Redraw from this image** in the window, `--init` with
-`--strength` from the command line). Anything
+`--strength` from the command line), and so does "Sharpen during the run" (`--hires`,
+with `--hires-mode pixel` or `latent`). Anything
 else on such a model is refused with a sentence that names it and says it is not built
-yet: a redrawn part, an extension, "Sharpen during the run", a ControlNet,
-regions, the faces fixed, an image sharpened. A weight on a word, as in
+yet: a redrawn part, an extension, a hires pass with an upscaler (`--hires-mode
+upscaler`), a ControlNet, regions, the faces fixed, an image sharpened. A weight on a word, as in
 `(word:1.2)`, counts as it always did. A LoRA is put into the model once: the first
 image with it, or with another strength, waits a few seconds more (the bar says the
 model is loading), the next ones do not. A LoRA that gives values that are not numbers

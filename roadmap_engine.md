@@ -541,6 +541,22 @@ was still estimated is measured at the step it decides, on the engine's own code
    refused. On the toy models and the fake engine only. Owed on the card: the
    engine's Edit against the ONNX path's on hassaku and the SDXL model, at two
    strengths, and Euler a once.
+   **Hires, latent and pixel, built on 2026-12-19** (the upscaler mode is the next
+   point's; Sharpen detail, on an image in memory, stays refused). The app plans the
+   pass as before (`planHires`, which no longer reads a loaded model: its size, its
+   steps and start step, why it is not run on an Edit) and sends it as the job's
+   `hires` (protocol 4) with the enlargement (`imagesize::coverOf`, in latent cells
+   or pixels) and, for each image, the pass's noise from `sd::hiresNoiseSeed`, the
+   ONNX path's stream. The engine runs the whole pass, nothing coming back to the
+   app between the two (Guillaume, 2026-12-19): the latent resized (bilinear), or
+   the image decoded, resized (bicubic) and read again by the VAE; then the pass
+   as an Edit's, with the pass's size told to SDXL; a stage, `hires_denoising`,
+   and the steps counted through both passes. The pixel mode's resize is not the
+   ONNX path's number for number: in fp32 on the decoded image, where the ONNX
+   path rounds to 8 bits first and resizes with OpenCV. On the toy models and the
+   fake engine only. Owed on the card: both modes against the ONNX path on hassaku
+   and the SDXL model, the times, the card's peak at the larger size; the fp16 VAE
+   now decodes and reads at the first size and decodes at the larger one.
 6. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
    (faces), the **LLM** with its release first.
    Measured first: DWPose, the depth model and the face detector on the CPU against
